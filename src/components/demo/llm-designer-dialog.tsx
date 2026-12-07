@@ -59,6 +59,14 @@ import {
 import { LlmGenerationView } from './llm-generation-view';
 import { TemplateLivePreview } from './template-live-preview';
 
+const rawBasePath = process.env.NEXT_PUBLIC_BASE_PATH?.trim() ?? '';
+const basePath = rawBasePath
+  ? rawBasePath.startsWith('/')
+    ? rawBasePath
+    : `/${rawBasePath}`
+  : '';
+const previewBundleUrl = `${basePath}/lens-display.js`;
+
 interface ChatMessage {
   id: string;
   sender: 'user' | 'agent';
@@ -197,15 +205,24 @@ export const LlmDesignerDialog: React.FC<LlmDesignerDialogProps> = ({
     const promptText = userPrompt || customStylePrompt || `Design a ${selectedArchetype} layout`;
     const targetClassLabel = selectedClass ? selectedClass.split(/[#/]/).pop() : 'Entity';
 
-    const systemInstruction = `You are an expert UI developer and semantic web engineer specializing in RDF Webcomponents and Mustache template syntax.
-You generate clean, responsive HTML Mustache templates designed to be rendered by <lens-display>.
+    const systemInstruction = `You are an expert UI developer and semantic web engineer specializing in RDF Webcomponents, Mustache templates, and Vercel UI SDK (@ui-sdk/web) Web Components.
+You generate clean, responsive HTML Mustache templates designed to be rendered by <lens-display>, which natively registers and themes @ui-sdk/web components.
+
+BUNDLED UI SDK WEB COMPONENTS (use freely where helpful):
+- Structure: <ui-tabs default-value="tab1"><ui-tabs-list><ui-tabs-tab value="tab1"><button type="button">Overview</button></ui-tabs-tab></ui-tabs-list><ui-tabs-panel value="tab1">...</ui-tabs-panel></ui-tabs>, <ui-accordion collapsible multiple><ui-accordion-item value="k-{{@index}}"><ui-accordion-header><h4><ui-accordion-trigger><button type="button">Title</button></ui-accordion-trigger></h4></ui-accordion-header><ui-accordion-panel hidden>...</ui-accordion-panel></ui-accordion-item></ui-accordion>, <ui-collapsible>, <ui-separator>, <ui-scroll-area>
+- Overlays: <ui-popover><ui-popover-trigger><button type="button">...</button></ui-popover-trigger><ui-popover-content hidden>...</ui-popover-content></ui-popover>, <ui-dialog> (with <ui-dialog-trigger>, <ui-dialog-backdrop hidden>, <ui-dialog-content hidden>), <ui-tooltip>, <ui-hover-card>
+- Data & Media: <ui-avatar><ui-avatar-fallback>{{name | initials}}</ui-avatar-fallback></ui-avatar>, <ui-meter min="0" max="100" value="{{score | percent:100}}"><ui-meter-track><ui-meter-indicator style="--ui-meter-percent:{{score | percent:100}}%"></ui-meter-indicator></ui-meter-track></ui-meter>, <ui-progress>, <ui-rating>, <ui-timeline><ui-timeline-item><ui-timeline-marker></ui-timeline-marker><div><ui-timeline-time>{{date | formatDate}}</ui-timeline-time><ui-timeline-title>{{name}}</ui-timeline-title></div></ui-timeline-item></ui-timeline>, <ui-carousel>
+
+RDF TEMPLATE PIPES & CONDITIONALS:
+- Pipes: {{field | compactUri}}, {{field | localName}}, {{date | formatDate}}, {{num | formatNumber}}, {{name | initials}}, {{text | truncate:100}}, {{arr | join:, }}, {{arr | count}}, {{val | percent:100}}, {{val | default:N/A}}
+- Conditionals: {{#field}}...{{/field}} or {{#if eq field "value"}}...{{else}}...{{/if}} (supports eq, ne, gt, lt, gte, lte, contains)
 
 MANDATORY RULES:
 1. Wrap records inside {{#each items}} ... {{/each}}.
-2. Use property interpolations {{field}} for primary headings or values.
-3. Use conditional sections {{#field}}<p><strong>Field:</strong> {{field}}</p>{{/field}} for optional properties.
+2. Use property interpolations {{field}} (with optional pipes) for primary headings or values.
+3. Use conditional sections {{#field}}...{{/field}} or {{#if ...}}...{{/if}} for optional properties.
 4. ONLY reference property names that exist in the provided JSON schema.
-5. Include an embedded <style> block with beautiful, modern CSS classes (clean typography, subtle borders, responsive CSS grid/flexbox, soft shadows).
+5. Include an embedded <style> block with modern CSS classes (clean typography, subtle borders, responsive CSS grid/flexbox, soft shadows).
 6. Annotate each property block with a comment <!-- Block: fieldName --> or <!-- Block: ? fieldName --> so our Visual Block Designer can parse it into canvas blocks.
 7. Return ONLY the template HTML and style without extra conversational markdown chatter.`;
 
@@ -800,6 +817,7 @@ Generate the complete Mustache HTML template with <style> according to the rules
                       jsonData={jsonData}
                       className="flex-1 min-h-0"
                       showToolbar={false}
+                      bundleUrl={previewBundleUrl}
                       onCopySuccess={() => {
                         setCopiedHtml(true);
                         setTimeout(() => setCopiedHtml(false), 2200);
@@ -974,6 +992,7 @@ Generate the complete Mustache HTML template with <style> according to the rules
                     templateHtml={generatedHtml}
                     jsonData={jsonData}
                     className="flex-1 min-h-0"
+                    bundleUrl={previewBundleUrl}
                     onCopySuccess={() => {
                       setCopiedHtml(true);
                       setTimeout(() => setCopiedHtml(false), 2200);

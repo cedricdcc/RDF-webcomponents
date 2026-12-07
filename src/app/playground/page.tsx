@@ -847,7 +847,12 @@ export default function PlaygroundPage() {
               Interactive examples covering every matching capability of &lt;link-orchestration&gt;
             </p>
           </div>
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-2">
+            <Link href="/wrx-playground">
+              <Button variant="outline" size="sm">
+                WRX + A2UI
+              </Button>
+            </Link>
             <Link href="/orchestration">
               <Button variant="outline" size="sm">
                 Docs

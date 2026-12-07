@@ -1,13 +1,15 @@
 /**
  * Utility to evaluate Mustache-style templates against JSON data for live preview.
  * Matches the syntax and semantics of <lens-display>'s TemplateEngine:
- * - {{#each items}}...{{/each}}
- * - {{#field}}...{{/field}}
- * - {{^field}}...{{/field}}
- * - {{field}} and {{{field}}}
- * - {{@index}}
+ * - {{#each items}}...{{/each}} (including nested loops & {{@index}} / {{@count}})
+ * - {{#if expr}}...{{else}}...{{/if}}
+ * - {{#field}}...{{/field}} and {{^field}}...{{/field}}
+ * - {{field | pipe}} and {{{field | pipe}}}
  * - Dot notation for nested properties (e.g. {{address.city}})
  */
+
+import { applyTemplatePipes, evaluateIfCondition } from '../../rdf-webcomponents/components/template-pipes';
+import { UI_SDK_THEME_CSS } from '../../rdf-webcomponents/components/ui-sdk-theme';
 
 function escapeHtml(str: string): string {
   return str
@@ -22,13 +24,12 @@ function getNestedValue(obj: any, path: string): any {
   if (obj === null || obj === undefined) return undefined;
   if (!path || path.trim() === '') return undefined;
 
-  const parts = path.split('.').map(p => p.trim()).filter(Boolean);
+  const parts = path.split('.').map((p) => p.trim()).filter(Boolean);
   let current = obj;
 
   for (const part of parts) {
     if (current === null || current === undefined) return undefined;
 
-    // Array index support: field[0]
     const arrayMatch = part.match(/^(\w+)\[(\d+)\]$/);
     if (arrayMatch) {
       const [, arrayName, index] = arrayMatch;
@@ -41,64 +42,182 @@ function getNestedValue(obj: any, path: string): any {
   return current;
 }
 
+function splitTopLevelElse(content: string): [string, string] {
+  let depth = 0;
+  const tokenRegex = /\{\{(#if\s+[^}]+?|\/if|else)\}\}/g;
+  let match: RegExpExecArray | null;
+
+  while ((match = tokenRegex.exec(content)) !== null) {
+    const token = match[1].trim();
+    if (token.startsWith('#if')) {
+      depth += 1;
+    } else if (token === '/if') {
+      depth = Math.max(0, depth - 1);
+    } else if (token === 'else' && depth === 0) {
+      return [content.slice(0, match.index), content.slice(match.index + match[0].length)];
+    }
+  }
+
+  return [content, ''];
+}
+
+function replaceBalancedTag(
+  input: string,
+  openRegex: RegExp,
+  closeRegex: RegExp | null,
+  handler: (capturedArg: string, body: string) => string,
+  makeCloseRegex?: (capturedArg: string) => RegExp,
+): string {
+  let output = input;
+  let safety = 0;
+
+  while (safety++ < 200) {
+    openRegex.lastIndex = 0;
+    const openMatch = openRegex.exec(output);
+    if (!openMatch) break;
+
+    const arg = openMatch[1];
+    const bodyStart = openMatch.index + openMatch[0].length;
+    const activeClose = makeCloseRegex ? makeCloseRegex(arg) : closeRegex!;
+
+    let depth = 1;
+    let cursor = bodyStart;
+    let closeStart = -1;
+    let closeEnd = -1;
+
+    while (depth > 0) {
+      openRegex.lastIndex = cursor;
+      activeClose.lastIndex = cursor;
+      const nextOpen = openRegex.exec(output);
+      const nextClose = activeClose.exec(output);
+      if (!nextClose) break;
+
+      if (nextOpen && nextOpen.index < nextClose.index) {
+        if (!makeCloseRegex || nextOpen[1] === arg) {
+          depth += 1;
+        }
+        cursor = nextOpen.index + nextOpen[0].length;
+      } else {
+        depth -= 1;
+        if (depth === 0) {
+          closeStart = nextClose.index;
+          closeEnd = nextClose.index + nextClose[0].length;
+        } else {
+          cursor = nextClose.index + nextClose[0].length;
+        }
+      }
+    }
+
+    if (closeStart === -1) break;
+    const body = output.slice(bodyStart, closeStart);
+    const replaced = handler(arg, body);
+    output = output.slice(0, openMatch.index) + replaced + output.slice(closeEnd);
+  }
+
+  return output;
+}
+
 /**
  * Render a single data item through a template.
  */
-function renderItem(template: string, data: any, index: number = 0): string {
+function renderItem(template: string, data: any, index = 0, count = 1): string {
   if (!template) return '';
   let result = template;
 
-  // Replace {{@index}}
-  result = result.replace(/\{\{@index\}\}/g, String(index));
-
   // 1. Handle inner loops: {{#each field}}...{{/each}}
-  result = result.replace(/\{\{#each\s+([a-zA-Z0-9_.-]+)\}\}([\s\S]*?)\{\{\/each\}\}/g, (_, field, inner) => {
-    const arr = getNestedValue(data, field);
-    if (Array.isArray(arr) && arr.length > 0) {
-      return arr.map((item, idx) => {
-        if (typeof item === 'object' && item !== null) {
-          return renderItem(inner, item, idx);
-        }
-        return inner.replace(/\{\{this\}\}/g, escapeHtml(String(item))).replace(/\{\{@index\}\}/g, String(idx));
-      }).join('');
-    }
-    return '';
-  });
+  result = replaceBalancedTag(
+    result,
+    /\{\{#each\s+([a-zA-Z0-9_.-]+)\}\}/g,
+    /\{\{\/each\}\}/g,
+    (field, inner) => {
+      const arr = getNestedValue(data, field.trim());
+      if (Array.isArray(arr) && arr.length > 0) {
+        const len = arr.length;
+        return arr
+          .map((item, idx) => {
+            let itemBody = inner
+              .replace(/\{\{@index\}\}/g, String(idx))
+              .replace(/\{\{@count\}\}/g, String(len));
+            if (typeof item === 'object' && item !== null) {
+              return renderItem(itemBody, item, idx, len);
+            }
+            itemBody = itemBody.replace(/\{\{this\s*\|\s*([^}]+)\}\}/g, (_, pipes) =>
+              escapeHtml(applyTemplatePipes(item, pipes)),
+            );
+            return itemBody.replace(/\{\{this\}\}/g, escapeHtml(String(item)));
+          })
+          .join('');
+      }
+      return '';
+    },
+  );
 
-  // 2. Handle conditionals: {{#field}}...{{/field}}
-  // Note: Only match when field is not 'each'
-  result = result.replace(/\{\{#(?!each\b)([a-zA-Z0-9_.-]+)\}\}([\s\S]*?)\{\{\/\1\}\}/g, (_, field, inner) => {
-    const val = getNestedValue(data, field);
-    const isTruthy = val !== undefined && val !== null && val !== false && val !== '' && !(Array.isArray(val) && val.length === 0);
-    if (isTruthy) {
-      return renderItem(inner, data, index);
-    }
-    return '';
-  });
+  // 2. Handle {{#if expr}}...{{else}}...{{/if}}
+  result = replaceBalancedTag(
+    result,
+    /\{\{#if\s+([^}]+?)\}\}/g,
+    /\{\{\/if\}\}/g,
+    (expr, inner) => {
+      const [trueBranch, falseBranch] = splitTopLevelElse(inner);
+      const passed = evaluateIfCondition(expr, (p) => getNestedValue(data, p));
+      return renderItem(passed ? trueBranch : falseBranch, data, index, count);
+    },
+  );
 
-  // 3. Handle inverse conditionals: {{^field}}...{{/field}}
+  // 3. Handle conditionals: {{#field}}...{{/field}}
+  result = replaceBalancedTag(
+    result,
+    /\{\{#(?!each\b|if\b)([a-zA-Z0-9_.-]+)\}\}/g,
+    null,
+    (field, inner) => {
+      const val = getNestedValue(data, field);
+      const isTruthy =
+        val !== undefined &&
+        val !== null &&
+        val !== false &&
+        val !== '' &&
+        !(Array.isArray(val) && val.length === 0);
+      return isTruthy ? renderItem(inner, data, index, count) : '';
+    },
+    (field) => new RegExp(`\\{\\{\\/${field.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\}\\}`, 'g'),
+  );
+
+  // 4. Handle inverse conditionals: {{^field}}...{{/field}}
   result = result.replace(/\{\{\^([a-zA-Z0-9_.-]+)\}\}([\s\S]*?)\{\{\/\1\}\}/g, (_, field, inner) => {
     const val = getNestedValue(data, field);
-    const isFalsy = val === undefined || val === null || val === false || val === '' || (Array.isArray(val) && val.length === 0);
-    if (isFalsy) {
-      return renderItem(inner, data, index);
-    }
-    return '';
+    const isFalsy =
+      val === undefined ||
+      val === null ||
+      val === false ||
+      val === '' ||
+      (Array.isArray(val) && val.length === 0);
+    return isFalsy ? renderItem(inner, data, index, count) : '';
   });
 
-  // 4. Handle unescaped interpolation: {{{field}}}
-  result = result.replace(/\{\{\{([a-zA-Z0-9_.-]+)\}\}\}/g, (_, field) => {
-    const val = getNestedValue(data, field.trim());
+  // 5. Handle unescaped interpolation: {{{field}}} or {{{field | pipe}}}
+  result = result.replace(/\{\{\{([^}]+)\}\}\}/g, (_, expr) => {
+    const [rawField, ...pipes] = expr.split('|');
+    const trimmed = rawField.trim();
+    const val = trimmed === 'this' ? data : getNestedValue(data, trimmed);
+    if (pipes.length > 0) {
+      return applyTemplatePipes(val, pipes.join('|'));
+    }
     return val !== undefined && val !== null ? String(val) : '';
   });
 
-  // 5. Handle simple interpolation: {{field}}
-  result = result.replace(/\{\{([a-zA-Z0-9_.-]+)\}\}/g, (_, field) => {
-    const trimmed = field.trim();
-    if (trimmed.startsWith('#') || trimmed.startsWith('/') || trimmed.startsWith('^') || trimmed === 'this' || trimmed === '@index') {
-      return '';
+  // 6. Handle simple interpolation: {{field}} or {{field | pipe}}
+  result = result.replace(/\{\{([^#/][^}]*)\}\}/g, (_, expr) => {
+    const [rawField, ...pipes] = expr.split('|');
+    const trimmed = rawField.trim();
+    if (trimmed === '@index') return String(index);
+    if (trimmed === '@count') return String(count);
+    if (trimmed.startsWith('^') || trimmed === 'else') return '';
+
+    const val = trimmed === 'this' ? data : getNestedValue(data, trimmed);
+    if (pipes.length > 0) {
+      return escapeHtml(applyTemplatePipes(val, pipes.join('|')));
     }
-    const val = getNestedValue(data, trimmed);
+    if (trimmed === 'this') return '';
     return val !== undefined && val !== null ? escapeHtml(String(val)) : '';
   });
 
@@ -114,7 +233,6 @@ export function evaluateMustacheTemplate(templateHtml: string, jsonData: any): s
     return '';
   }
 
-  // Normalize data into an items array and root object
   let items: any[] = [];
   let rootContext: any = {};
 
@@ -136,33 +254,44 @@ export function evaluateMustacheTemplate(templateHtml: string, jsonData: any): s
 
   let result = templateHtml;
 
-  // Process {{#each items}}...{{/each}}
-  const loopRegex = /\{\{#each\s+items\}\}([\s\S]*?)\{\{\/each\}\}/g;
+  const loopRegex = /\{\{#each\s+items\}\}/;
   if (loopRegex.test(result)) {
-    result = result.replace(/\{\{#each\s+items\}\}([\s\S]*?)\{\{\/each\}\}/g, (_, inner) => {
-      if (items.length === 0) {
-        return '<p class="rdf-empty-note">No items found to render</p>';
-      }
-      return items.map((item, idx) => renderItem(inner, item, idx)).join('\n');
-    });
+    result = replaceBalancedTag(
+      result,
+      /\{\{#each\s+(items)\}\}/g,
+      /\{\{\/each\}\}/g,
+      (_field, inner) => {
+        if (items.length === 0) {
+          return '<p class="rdf-empty-note">No items found to render</p>';
+        }
+        return items.map((item, idx) => renderItem(inner, item, idx, items.length)).join('\n');
+      },
+    );
   }
 
-  // If there are remaining tags at root level (outside of {{#each items}}):
-  result = renderItem(result, rootContext, 0);
-
+  result = renderItem(result, rootContext, 0, items.length);
   return result;
 }
 
 /**
  * Generates an isolated HTML document string suitable for an iframe srcDoc.
- * Injects responsive viewport, base typography, and custom reset styles.
+ * Injects responsive viewport, base typography, UI SDK component theme CSS,
+ * and optional module bundle script for interactive <ui-*> elements.
  */
-export function generatePreviewDocument(renderedBodyHtml: string): string {
+export function generatePreviewDocument(
+  renderedBodyHtml: string,
+  options?: { bundleUrl?: string },
+): string {
+  const scriptTag = options?.bundleUrl
+    ? `<script type="module" src="${options.bundleUrl}"></script>`
+    : '';
+
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  ${scriptTag}
   <style>
     *, *::before, *::after {
       box-sizing: border-box;
@@ -184,7 +313,7 @@ export function generatePreviewDocument(renderedBodyHtml: string): string {
       font-style: italic;
       font-size: 0.875rem;
     }
-    /* Scrollbar styling */
+    ${UI_SDK_THEME_CSS}
     ::-webkit-scrollbar {
       width: 6px;
       height: 6px;

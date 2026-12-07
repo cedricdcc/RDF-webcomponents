@@ -999,12 +999,21 @@ var LinkOrchestration = class extends i4 {
     const adapter = document.createElement("source-rdf");
     adapter.setAttribute("url", rule.adapter?.url ?? link.href);
     this._applyAdapterConfig(adapter, rule.adapter);
-    const lens = document.createElement("rdf-lens");
-    this._applyLensConfig(lens, rule.lens);
-    lens.appendChild(adapter);
-    const display = document.createElement("lens-display");
-    const inlineTemplateBlobUrl = this._applyDisplayConfig(display, rule.display);
-    display.appendChild(lens);
+    const useA2ui = rule.display?.renderer === "a2ui";
+    const hasLensConfig = Boolean(
+      rule.lens && (rule.lens.shapeFile || rule.lens.shapes || rule.lens.shapeClass)
+    );
+    let lens = null;
+    let innerChild = adapter;
+    if (!useA2ui || hasLensConfig) {
+      lens = document.createElement("rdf-lens");
+      this._applyLensConfig(lens, rule.lens);
+      lens.appendChild(adapter);
+      innerChild = lens;
+    }
+    const display = document.createElement(useA2ui ? "a2ui-display" : "lens-display");
+    const inlineTemplateBlobUrl = useA2ui ? this._applyA2uiDisplayConfig(display, rule.display) : this._applyDisplayConfig(display, rule.display);
+    display.appendChild(innerChild);
     await this._awaitPipeline(display);
     return {
       display,
@@ -1035,6 +1044,9 @@ var LinkOrchestration = class extends i4 {
     if (typeof config.cacheTtl === "number") triples.push(`srdf:cacheTtl ${config.cacheTtl}`);
     if (typeof config.shared === "boolean") triples.push(`srdf:shared ${config.shared}`);
     if (config.headers) triples.push(`srdf:headers ${this._ttlString(JSON.stringify(config.headers))}`);
+    if (config.discoveryMode) triples.push(`srdf:discoveryMode ${this._ttlString(config.discoveryMode)}`);
+    if (config.corsProxy) triples.push(`srdf:corsProxy ${this._ttlString(config.corsProxy)}`);
+    if (typeof config.timeout === "number") triples.push(`srdf:timeout ${config.timeout}`);
     if (triples.length === 0) {
       return "";
     }
@@ -1097,6 +1109,37 @@ var LinkOrchestration = class extends i4 {
     }
     if (config.template) {
       display.setAttribute("template", config.template);
+    }
+    return void 0;
+  }
+  _applyA2uiDisplayConfig(display, config) {
+    if (!config) {
+      return void 0;
+    }
+    if (config.mode) display.setAttribute("mode", config.mode);
+    if (config.theme) display.setAttribute("theme", config.theme);
+    if (typeof config.followLinks === "boolean") {
+      if (config.followLinks) {
+        display.setAttribute("follow-links", "");
+      } else {
+        display.removeAttribute("follow-links");
+      }
+    }
+    const triples = [];
+    if (config.mode) triples.push(`ardf:mode ${this._ttlString(config.mode)}`);
+    if (config.theme) triples.push(`ardf:theme ${this._ttlString(config.theme)}`);
+    if (typeof config.followLinks === "boolean") triples.push(`ardf:followLinks ${config.followLinks}`);
+    if (config.class) triples.push(`ardf:class ${this._ttlString(config.class)}`);
+    if (triples.length > 0) {
+      display.setAttribute(
+        "config",
+        [
+          "@prefix ardf: <https://cedricdcc.github.io/RDF-webcomponents/ns/a2ui-display.ttl#> .",
+          "",
+          `[] a ardf:A2uiDisplayConfig ;
+  ${triples.join(" ;\n  ")} .`
+        ].join("\n")
+      );
     }
     return void 0;
   }

@@ -16,7 +16,7 @@
 :strategy a rdf:Property ;
   rdfs:domain :SourceRdfConfig ;
   rdfs:range xsd:string ;
-  rdfs:comment "Allowed values: file, sparql, cbd." .
+  rdfs:comment "Allowed values: file, wrx, sparql, cbd." .
 
 :url a rdf:Property ;
   rdfs:domain :SourceRdfConfig ;
@@ -67,3 +67,18 @@
   rdfs:domain :SourceRdfConfig ;
   rdfs:range xsd:string ;
   rdfs:comment "JSON object string for HTTP headers." .
+
+:discoveryMode a rdf:Property ;
+  rdfs:domain :SourceRdfConfig ;
+  rdfs:range xsd:string ;
+  rdfs:comment "wrx discovery mode: first (extractRDF) or all (extractAllRDF)." .
+
+:corsProxy a rdf:Property ;
+  rdfs:domain :SourceRdfConfig ;
+  rdfs:range xsd:string ;
+  rdfs:comment "Optional CORS proxy prefix or {url} template for cross-origin wrx requests." .
+
+:timeout a rdf:Property ;
+  rdfs:domain :SourceRdfConfig ;
+  rdfs:range xsd:integer ;
+  rdfs:comment "Discovery timeout per stage in milliseconds." .

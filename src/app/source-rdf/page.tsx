@@ -11,6 +11,7 @@ import Script from 'next/script';
 import Link from 'next/link';
 import { ArrowLeft, Database, Copy, Check, ExternalLink } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import type { DataSourceStrategy, WrxDiscoveryMetadata, WrxDiscoveryMode } from '@/rdf-webcomponents/types';
 
 const rawBasePath = process.env.NEXT_PUBLIC_BASE_PATH?.trim() ?? '';
 const basePath = rawBasePath
@@ -24,10 +25,22 @@ const WEB_COMPONENTS_VERSION = '20260506-new';
 
 type DemoSourceRdfElement = HTMLElement & {
   url?: string;
+  strategy?: DataSourceStrategy;
+  discoveryMode?: WrxDiscoveryMode;
+  corsProxy?: string;
   quads?: unknown[];
   quadCount?: number;
+  discovery?: WrxDiscoveryMetadata | null;
   reload?: () => Promise<void>;
 };
+
+interface AttributeDoc {
+  name: string;
+  type: string;
+  required: boolean;
+  default?: string;
+  description: string;
+}
 
 const formats = [
   { name: 'Turtle', ext: '.ttl', mime: 'text/turtle' },
@@ -39,20 +52,28 @@ const formats = [
 ];
 
 const strategies = [
-  { name: 'file', description: 'Load static RDF files from URLs' },
+  { name: 'wrx', description: 'Cascading Web Resource Exchange discovery (Content Negotiation → HTTP Link headers / Signposting → HTML meta & embedded JSON-LD/RDFa/script RDF → Linksets) with PROV-O trace' },
+  { name: 'file', description: 'Load static RDF files from URLs (falls back to wrx discovery when non-RDF HTML or Signposting is returned)' },
   { name: 'sparql', description: 'Run SPARQL DESCRIBE/CONSTRUCT query strategies' },
   { name: 'cbd', description: 'Extract Concise Bounded Description' },
 ];
 
-const attributes = [
+const attributes: AttributeDoc[] = [
   { name: 'url', type: 'string', required: false, description: 'Optional data URL override (takes precedence over srdf:url in config).' },
   { name: 'config', type: 'string', required: false, description: 'Inline RDF config in source-rdf vocabulary (Turtle, JSON-LD, RDF/XML, N-Triples, N-Quads).' },
+  { name: 'strategy', type: "'file' | 'wrx' | 'sparql' | 'cbd'", required: false, default: 'file', description: 'Data fetching strategy override.' },
+  { name: 'discovery-mode', type: "'first' | 'all'", required: false, default: 'first', description: 'wrx discovery mode: stop at first stage hit (first) or aggregate all stages (all).' },
+  { name: 'cors-proxy', type: 'string', required: false, description: 'Optional CORS proxy URL prefix for cross-origin wrx discovery.' },
+  { name: 'timeout', type: 'number', required: false, description: 'Request timeout in milliseconds.' },
 ];
 
 const configProperties = [
   { name: 'srdf:url', type: 'IRI or string', required: true, description: 'Source URL or SPARQL endpoint URL.' },
   { name: 'srdf:format', type: 'string', required: false, description: 'RDF format hint: turtle, json-ld, rdf-xml, n-triples, n-quads.' },
-  { name: 'srdf:strategy', type: 'string', required: false, description: 'Strategy: file, sparql, cbd. Defaults to file.' },
+  { name: 'srdf:strategy', type: 'string', required: false, description: 'Strategy: file, wrx, sparql, cbd. Defaults to file.' },
+  { name: 'srdf:discoveryMode', type: 'string', required: false, description: 'wrx discovery mode: first or all. Defaults to first.' },
+  { name: 'srdf:corsProxy', type: 'string', required: false, description: 'Optional CORS proxy URL prefix used by wrx.' },
+  { name: 'srdf:timeout', type: 'integer', required: false, description: 'Network request timeout in milliseconds.' },
   { name: 'srdf:subject', type: 'IRI or string', required: false, description: 'Subject selector (required by cbd, optional for sparql).' },
   { name: 'srdf:subjectQuery', type: 'string', required: false, description: 'SPARQL DESCRIBE/CONSTRUCT query returning triples.' },
   { name: 'srdf:subjectClass', type: 'IRI or string', required: false, description: 'Class selector for sparql strategy.' },
@@ -64,12 +85,27 @@ const configProperties = [
 ];
 
 const events = [
-  { name: 'triplestore-ready', detail: '{ quadCount, url, fromCache, duration }', description: 'Data loaded successfully' },
+  { name: 'triplestore-ready', detail: '{ quadCount, url, fromCache, duration, discovery? }', description: 'Data loaded successfully (includes wrx discovery trace, linkRelations, and provenanceTurtle when wrx runs)' },
   { name: 'triplestore-error', detail: '{ message, phase, error }', description: 'Error loading data' },
   { name: 'triplestore-loading', detail: '{ phase }', description: 'Loading started' },
 ];
 
 const examples = {
+  wrx: `<!-- Discover RDF from a FAIR Signposting or HTML page using wrx -->
+<source-rdf
+  url="/demo/wrx-signposting.html"
+  strategy="wrx"
+  discovery-mode="all"
+></source-rdf>
+
+<!-- Or via RDF Config -->
+<source-rdf config='@prefix srdf: <https://cedricdcc.github.io/RDF-webcomponents/ns/source-rdf.ttl#> .
+[] a srdf:SourceRdfConfig ;
+  srdf:url <https://example.org/resource> ;
+  srdf:strategy "wrx" ;
+  srdf:discoveryMode "all" ;
+  srdf:corsProxy "https://corsproxy.io/?" .'></source-rdf>`,
+
   static: `<!-- Load a static Turtle file with inline RDF config -->
 <source-rdf config='@prefix srdf: <https://cedricdcc.github.io/RDF-webcomponents/ns/source-rdf.ttl#> .
 [] a srdf:SourceRdfConfig ;
@@ -123,13 +159,23 @@ export default function SourceRdfDocs() {
   const [copied, setCopied] = useState<string | null>(null);
   const [bundleLoaded, setBundleLoaded] = useState(false);
   const [bundleError, setBundleError] = useState(false);
-  const [demoUri, setDemoUri] = useState(withBasePath('/demo/people.ttl'));
+  const [demoUri, setDemoUri] = useState(withBasePath('/demo/wrx-signposting.html'));
+  const [demoStrategy, setDemoStrategy] = useState<'wrx' | 'file'>('wrx');
+  const [demoDiscoveryMode, setDemoDiscoveryMode] = useState<WrxDiscoveryMode>('all');
+  const [demoCorsProxy, setDemoCorsProxy] = useState('');
   const [demoLoading, setDemoLoading] = useState(false);
   const [demoError, setDemoError] = useState<string | null>(null);
   const [demoQuadCount, setDemoQuadCount] = useState(0);
   const [demoQuads, setDemoQuads] = useState<unknown[]>([]);
+  const [demoDiscovery, setDemoDiscovery] = useState<WrxDiscoveryMetadata | null>(null);
   const [demoHasRun, setDemoHasRun] = useState(false);
   const sourceDemoRef = useRef<DemoSourceRdfElement | null>(null);
+
+  const demoPresets = [
+    { label: 'FAIR Signposting HTML', uri: withBasePath('/demo/wrx-signposting.html'), strategy: 'wrx' as const },
+    { label: 'Research Dataset Turtle', uri: withBasePath('/demo/research-dataset.ttl'), strategy: 'wrx' as const },
+    { label: 'People Turtle', uri: withBasePath('/demo/people.ttl'), strategy: 'file' as const },
+  ];
 
   const copyToClipboard = (text: string, id: string) => {
     navigator.clipboard.writeText(text);
@@ -150,12 +196,13 @@ export default function SourceRdfDocs() {
     };
 
     const onReady = (event: Event) => {
-      const detail = (event as CustomEvent<{ quadCount?: number }>).detail;
+      const detail = (event as CustomEvent<{ quadCount?: number; discovery?: WrxDiscoveryMetadata }>).detail;
       setDemoLoading(false);
       setDemoError(null);
       setDemoHasRun(true);
       setDemoQuadCount(detail?.quadCount ?? adapter.quadCount ?? adapter.quads?.length ?? 0);
       setDemoQuads(adapter.quads ?? []);
+      setDemoDiscovery(detail?.discovery ?? adapter.discovery ?? null);
     };
 
     const onError = (event: Event) => {
@@ -164,6 +211,7 @@ export default function SourceRdfDocs() {
       setDemoError(detail.message ?? 'Unable to load RDF data from this URI.');
       setDemoQuadCount(0);
       setDemoQuads([]);
+      setDemoDiscovery(null);
       setDemoHasRun(true);
     };
 
@@ -178,8 +226,9 @@ export default function SourceRdfDocs() {
     };
   }, [bundleLoaded]);
 
-  const runDemo = async () => {
-    const trimmed = demoUri.trim();
+  const runDemo = async (overrideUri?: string, overrideStrategy?: 'wrx' | 'file') => {
+    const trimmed = (overrideUri ?? demoUri).trim();
+    const strategyToUse = overrideStrategy ?? demoStrategy;
     if (!trimmed || !sourceDemoRef.current) {
       return;
     }
@@ -188,18 +237,30 @@ export default function SourceRdfDocs() {
     setDemoError(null);
     setDemoQuadCount(0);
     setDemoQuads([]);
+    setDemoDiscovery(null);
     setDemoHasRun(false);
 
     const adapter = sourceDemoRef.current;
+    const sameConfig =
+      adapter.url === trimmed &&
+      (adapter.strategy ?? 'file') === strategyToUse &&
+      (adapter.discoveryMode ?? 'first') === demoDiscoveryMode &&
+      (adapter.corsProxy ?? '') === demoCorsProxy.trim();
 
-    if (adapter.url === trimmed) {
+    if (sameConfig) {
       if (typeof adapter.reload === 'function') {
         await adapter.reload();
       }
       return;
     }
 
-    // Updating url triggers one fetch via source-rdf.updated().
+    adapter.setAttribute('strategy', strategyToUse);
+    adapter.setAttribute('discovery-mode', demoDiscoveryMode);
+    if (demoCorsProxy.trim()) {
+      adapter.setAttribute('cors-proxy', demoCorsProxy.trim());
+    } else {
+      adapter.removeAttribute('cors-proxy');
+    }
     adapter.setAttribute('url', trimmed);
   };
 
@@ -408,24 +469,84 @@ export default function SourceRdfDocs() {
               <CardHeader>
                 <CardTitle>Try It With Your Own URI</CardTitle>
                 <CardDescription>
-                  Enter an RDF URI and inspect the returned quads from <code>&lt;source-rdf&gt;</code>.
+                  Enter an RDF or Signposting URI and inspect quads plus the cascading <code>wrx</code> discovery trace from <code>&lt;source-rdf&gt;</code>.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 <source-rdf ref={sourceDemoRef} hidden></source-rdf>
+
+                <div className="flex flex-wrap gap-2">
+                  {demoPresets.map((preset) => (
+                    <Button
+                      key={preset.label}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={!bundleLoaded || bundleError || demoLoading}
+                      onClick={() => {
+                        setDemoUri(preset.uri);
+                        setDemoStrategy(preset.strategy);
+                        void runDemo(preset.uri, preset.strategy);
+                      }}
+                    >
+                      {preset.label}
+                    </Button>
+                  ))}
+                </div>
+
                 <div className="flex flex-col gap-3 sm:flex-row">
                   <Input
                     value={demoUri}
                     onChange={(event) => setDemoUri(event.target.value)}
-                    placeholder="https://example.org/data.ttl"
+                    placeholder="https://example.org/resource or /demo/wrx-signposting.html"
                     aria-label="RDF URI"
                   />
                   <Button
-                    onClick={runDemo}
+                    onClick={() => void runDemo()}
                     disabled={!bundleLoaded || bundleError || demoLoading || !demoUri.trim()}
                   >
-                    {demoLoading ? 'Loading...' : 'Load Quads'}
+                    {demoLoading ? 'Loading...' : 'Discover & Load'}
                   </Button>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                      Strategy
+                    </label>
+                    <select
+                      value={demoStrategy}
+                      onChange={(event) => setDemoStrategy(event.target.value as 'wrx' | 'file')}
+                      className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+                    >
+                      <option value="wrx">wrx (Cascading Discovery)</option>
+                      <option value="file">file (Static + wrx fallback)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                      wrx Discovery Mode
+                    </label>
+                    <select
+                      value={demoDiscoveryMode}
+                      onChange={(event) => setDemoDiscoveryMode(event.target.value as WrxDiscoveryMode)}
+                      className="w-full rounded-md border border-slate-200 bg-white px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+                    >
+                      <option value="all">all (aggregate all stages)</option>
+                      <option value="first">first (stop at first hit)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
+                      CORS Proxy (optional)
+                    </label>
+                    <Input
+                      value={demoCorsProxy}
+                      onChange={(event) => setDemoCorsProxy(event.target.value)}
+                      placeholder="https://corsproxy.io/?"
+                      aria-label="CORS Proxy URL"
+                    />
+                  </div>
                 </div>
 
                 {bundleError ? (
@@ -443,21 +564,113 @@ export default function SourceRdfDocs() {
                 )}
 
                 {!demoError && !demoLoading && demoHasRun && (
-                  <div className="space-y-2">
-                    <p className="text-sm text-slate-600">
-                      Loaded <span className="font-semibold text-slate-900">{demoQuadCount}</span> quads.
-                    </p>
-                    {demoQuads.length > 0 ? (
-                      <ScrollArea className="h-[280px] rounded-lg border bg-slate-950 p-4">
-                        <pre className="text-xs text-slate-100 whitespace-pre-wrap break-all">
-                          {JSON.stringify(demoQuads, null, 2)}
-                        </pre>
-                      </ScrollArea>
-                    ) : (
-                      <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
-                        Request succeeded but no quads were returned.
-                      </div>
-                    )}
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
+                      <span>
+                        Loaded <span className="font-semibold text-slate-900 dark:text-white">{demoQuadCount}</span> quads
+                      </span>
+                      {demoDiscovery && (
+                        <>
+                          <Badge variant="outline">
+                            stage: {demoDiscovery.matchedStage || 'direct'}
+                          </Badge>
+                          <Badge variant="outline">
+                            mode: {demoDiscovery.mode}
+                          </Badge>
+                          <Badge variant="outline">
+                            links: {demoDiscovery.linkRelations.length}
+                          </Badge>
+                        </>
+                      )}
+                    </div>
+
+                    <Tabs defaultValue="quads">
+                      <TabsList className="flex-wrap">
+                        <TabsTrigger value="quads">Quads ({demoQuads.length})</TabsTrigger>
+                        <TabsTrigger value="cascade">wrx Cascade &amp; Links</TabsTrigger>
+                        <TabsTrigger value="provenance">PROV-O Provenance</TabsTrigger>
+                      </TabsList>
+
+                      <TabsContent value="quads">
+                        {demoQuads.length > 0 ? (
+                          <ScrollArea className="h-[280px] rounded-lg border bg-slate-950 p-4">
+                            <pre className="text-xs text-slate-100 whitespace-pre-wrap break-all">
+                              {JSON.stringify(demoQuads, null, 2)}
+                            </pre>
+                          </ScrollArea>
+                        ) : (
+                          <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
+                            Request succeeded but no quads were returned.
+                          </div>
+                        )}
+                      </TabsContent>
+
+                      <TabsContent value="cascade">
+                        {demoDiscovery ? (
+                          <div className="space-y-3">
+                            <div className="space-y-2">
+                              {demoDiscovery.trace.map((step, index) => (
+                                <div
+                                  key={`${step.stage}-${step.source}-${index}`}
+                                  className="rounded-md border bg-slate-50 p-3 text-xs dark:bg-slate-900"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="font-semibold">
+                                      Stage {step.stage}: {step.label}
+                                    </span>
+                                    <Badge variant={step.found ? 'default' : 'secondary'}>
+                                      {step.found ? `${step.hits.length} hit(s)` : 'no hit'}
+                                    </Badge>
+                                  </div>
+                                  {step.hits.length > 0 && (
+                                    <ul className="mt-2 space-y-1 text-slate-600 dark:text-slate-400">
+                                      {step.hits.map((hit, hitIdx) => (
+                                        <li key={hitIdx} className="break-all">
+                                          <code>[{hit.format}]</code> {hit.url} ({hit.chars} chars)
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+
+                            {demoDiscovery.linkRelations.length > 0 && (
+                              <div className="rounded-md border p-3 text-xs">
+                                <p className="mb-2 font-semibold">Discovered Link Relations</p>
+                                <ul className="space-y-1 text-slate-600 dark:text-slate-400">
+                                  {demoDiscovery.linkRelations.map((link, idx) => (
+                                    <li key={idx} className="break-all">
+                                      <Badge variant="outline" className="mr-2">{link.rel}</Badge>
+                                      {link.href}
+                                      {link.type ? ` (${link.type})` : ''}
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
+                            No wrx trace metadata recorded for this request.
+                          </div>
+                        )}
+                      </TabsContent>
+
+                      <TabsContent value="provenance">
+                        {demoDiscovery?.provenanceTurtle ? (
+                          <ScrollArea className="h-[280px] rounded-lg border bg-slate-950 p-4">
+                            <pre className="text-xs text-slate-100 whitespace-pre-wrap break-all">
+                              {demoDiscovery.provenanceTurtle}
+                            </pre>
+                          </ScrollArea>
+                        ) : (
+                          <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-600">
+                            No PROV-O provenance Turtle was emitted for this request.
+                          </div>
+                        )}
+                      </TabsContent>
+                    </Tabs>
                   </div>
                 )}
               </CardContent>
@@ -469,8 +682,9 @@ export default function SourceRdfDocs() {
                 <CardTitle>Examples</CardTitle>
               </CardHeader>
               <CardContent>
-                <Tabs defaultValue="static">
+                <Tabs defaultValue="wrx">
                   <TabsList className="mb-4 flex-wrap">
+                    <TabsTrigger value="wrx">wrx Discovery</TabsTrigger>
                     <TabsTrigger value="static">Static File</TabsTrigger>
                     <TabsTrigger value="sparql">SPARQL</TabsTrigger>
                     <TabsTrigger value="cbd">CBD</TabsTrigger>
@@ -512,11 +726,15 @@ export default function SourceRdfDocs() {
 const adapter = document.querySelector('source-rdf');
 
 // Access properties
-console.log(adapter.quads);      // SerializedQuad[]
-console.log(adapter.quadCount);  // number
-console.log(adapter.loading);    // boolean
-console.log(adapter.error);      // string | null
-console.log(adapter.cacheKey);   // string
+console.log(adapter.quads);         // SerializedQuad[]
+console.log(adapter.quadCount);     // number
+console.log(adapter.loading);       // boolean
+console.log(adapter.error);         // string | null
+console.log(adapter.cacheKey);      // string
+console.log(adapter.discovery);     // WrxDiscoveryMetadata | null
+console.log(adapter.trace);         // WrxTraceStep[]
+console.log(adapter.linkRelations); // WrxLinkRelation[]
+console.log(adapter.provenance);    // string (PROV-O Turtle)
 
 // Methods
 await adapter.reload();          // Reload data from URL
@@ -527,6 +745,7 @@ adapter.addEventListener('triplestore-ready', (e) => {
   console.log('Loaded', e.detail.quadCount, 'quads');
   console.log('From cache:', e.detail.fromCache);
   console.log('Duration:', e.detail.duration, 'ms');
+  console.log('wrx trace:', e.detail.discovery?.trace);
 });
 
 adapter.addEventListener('triplestore-error', (e) => {

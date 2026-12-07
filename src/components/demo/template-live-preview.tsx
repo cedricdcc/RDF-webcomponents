@@ -22,6 +22,7 @@ interface TemplateLivePreviewProps {
   className?: string;
   onCopySuccess?: () => void;
   showToolbar?: boolean;
+  bundleUrl?: string;
 }
 
 export const TemplateLivePreview: React.FC<TemplateLivePreviewProps> = ({
@@ -30,6 +31,7 @@ export const TemplateLivePreview: React.FC<TemplateLivePreviewProps> = ({
   className = '',
   onCopySuccess,
   showToolbar = true,
+  bundleUrl,
 }) => {
   const [viewport, setViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
   const [copied, setCopied] = useState<boolean>(false);
@@ -51,8 +53,8 @@ export const TemplateLivePreview: React.FC<TemplateLivePreviewProps> = ({
   // Generate full HTML document for iframe srcDoc
   const previewDoc = useMemo(() => {
     if (!evaluatedHtml) return '';
-    return generatePreviewDocument(evaluatedHtml);
-  }, [evaluatedHtml]);
+    return generatePreviewDocument(evaluatedHtml, { bundleUrl });
+  }, [evaluatedHtml, bundleUrl]);
 
   const itemsCount = useMemo(() => {
     if (Array.isArray(jsonData)) return jsonData.length;

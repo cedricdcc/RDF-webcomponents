@@ -121,6 +121,40 @@ WHERE { ?s ?p ?o }""" .
     const parsed = await parseSourceRdfConfigRdf(rdf, 'turtle', 'test://config.ttl');
     expect(parsed.config.headers).toEqual({ Authorization: 'Bearer token123' });
   });
+
+  it('supports wrx strategy, discoveryMode, corsProxy, and timeout', async () => {
+    const rdf = `
+      @prefix srdf: <https://cedricdcc.github.io/RDF-webcomponents/ns/source-rdf.ttl#> .
+      [] a srdf:SourceRdfConfig ;
+        srdf:strategy "wrx" ;
+        srdf:url <https://example.org/resource> ;
+        srdf:discoveryMode "all" ;
+        srdf:corsProxy "https://corsproxy.io/?url=" ;
+        srdf:timeout 12000 .
+    `;
+
+    const parsed = await parseSourceRdfConfigRdf(rdf, 'turtle', 'test://config.ttl');
+    expect(parsed.config.strategy).toBe('wrx');
+    expect(parsed.config.discoveryMode).toBe('all');
+    expect(parsed.config.corsProxy).toBe('https://corsproxy.io/?url=');
+    expect(parsed.config.timeout).toBe(12000);
+    expect(validateSourceRdfConfig(parsed.config, parsed.providedKeys)).toEqual([]);
+  });
+
+  it('rejects invalid discoveryMode values', async () => {
+    const rdf = `
+      @prefix srdf: <https://cedricdcc.github.io/RDF-webcomponents/ns/source-rdf.ttl#> .
+      [] a srdf:SourceRdfConfig ;
+        srdf:strategy "wrx" ;
+        srdf:url <https://example.org/resource> ;
+        srdf:discoveryMode "invalid-mode" .
+    `;
+
+    const parsed = await parseSourceRdfConfigRdf(rdf, 'turtle', 'test://config.ttl');
+    expect(() => validateSourceRdfConfig(parsed.config, parsed.providedKeys)).toThrow(
+      /Unsupported discoveryMode/i,
+    );
+  });
 });
 
 describe('source-rdf query builders', () => {

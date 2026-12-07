@@ -1,0 +1,39 @@
+@base <https://cedricdcc.github.io/RDF-webcomponents/ns/a2ui-display.ttl#> .
+@prefix : <https://cedricdcc.github.io/RDF-webcomponents/ns/a2ui-display.ttl#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+<https://cedricdcc.github.io/RDF-webcomponents/ns/a2ui-display.ttl> a owl:Ontology ;
+  rdfs:label "a2ui-display vocabulary" ;
+  rdfs:comment "Vocabulary for configuring the <a2ui-display> adaptive A2UI + UI SDK web component." .
+
+:A2uiDisplayConfig a rdfs:Class ;
+  rdfs:label "A2UI Display Config" ;
+  rdfs:comment "Configuration node consumed by <a2ui-display>." .
+
+:mode a rdf:Property ;
+  rdfs:domain :A2uiDisplayConfig ;
+  rdfs:range xsd:string ;
+  rdfs:comment "Adaptive layout mode: auto, cards, table, compact." .
+
+:theme a rdf:Property ;
+  rdfs:domain :A2uiDisplayConfig ;
+  rdfs:range xsd:string ;
+  rdfs:comment "Visual theme: light, dark, auto." .
+
+:followLinks a rdf:Property ;
+  rdfs:domain :A2uiDisplayConfig ;
+  rdfs:range xsd:boolean ;
+  rdfs:comment "Whether clicking an IRI automatically dereferences it through nested <source-rdf>." .
+
+:class a rdf:Property ;
+  rdfs:domain :A2uiDisplayConfig ;
+  rdfs:range xsd:string ;
+  rdfs:comment "Optional CSS class applied to the rendered surface container." .
+
+:maxItems a rdf:Property ;
+  rdfs:domain :A2uiDisplayConfig ;
+  rdfs:range xsd:integer ;
+  rdfs:comment "Maximum number of entities synthesized into the A2UI data model." .

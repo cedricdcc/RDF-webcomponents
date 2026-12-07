@@ -1,4 +1,4 @@
-import type { DataSourceStrategy, RdfFormat } from '../types';
+import type { DataSourceStrategy, RdfFormat, WrxDiscoveryMode } from '../types';
 import { detectFormat, parseRdf } from '../core/worker/parsers';
 
 export type CacheStrategy = 'none' | 'memory' | 'localStorage' | 'indexedDB';
@@ -15,6 +15,9 @@ export type SourceRdfConfig = {
   cacheTtl?: number;
   shared?: boolean;
   headers?: Record<string, string>;
+  discoveryMode?: WrxDiscoveryMode;
+  corsProxy?: string;
+  timeout?: number;
 };
 
 export type ParsedSourceRdfConfig = {
@@ -39,12 +42,38 @@ export const CONFIG_KEYS = new Set([
   'cacheTtl',
   'shared',
   'headers',
+  'discoveryMode',
+  'corsProxy',
+  'timeout',
 ]);
 
-const ALLOWED_STRATEGIES = new Set<DataSourceStrategy>(['file', 'sparql', 'cbd']);
+const ALLOWED_STRATEGIES = new Set<DataSourceStrategy>(['file', 'wrx', 'sparql', 'cbd']);
 
 const RELEVANT_CONFIG_KEYS: Record<DataSourceStrategy, Set<string>> = {
-  file: new Set(['url', 'format', 'strategy', 'cache', 'cacheTtl', 'shared', 'headers']),
+  file: new Set([
+    'url',
+    'format',
+    'strategy',
+    'cache',
+    'cacheTtl',
+    'shared',
+    'headers',
+    'discoveryMode',
+    'corsProxy',
+    'timeout',
+  ]),
+  wrx: new Set([
+    'url',
+    'format',
+    'strategy',
+    'cache',
+    'cacheTtl',
+    'shared',
+    'headers',
+    'discoveryMode',
+    'corsProxy',
+    'timeout',
+  ]),
   sparql: new Set([
     'url',
     'format',
@@ -151,6 +180,15 @@ export async function parseSourceRdfConfigRdf(
       case 'headers':
         config.headers = parseHeadersLiteral(value);
         break;
+      case 'discoveryMode':
+        config.discoveryMode = value as WrxDiscoveryMode;
+        break;
+      case 'corsProxy':
+        config.corsProxy = value;
+        break;
+      case 'timeout':
+        config.timeout = Number(value);
+        break;
       default:
         break;
     }
@@ -181,7 +219,15 @@ export function validateSourceRdfConfig(config: SourceRdfConfig, providedKeys: S
   const strategy = config.strategy ?? 'file';
 
   if (!ALLOWED_STRATEGIES.has(strategy)) {
-    throw new Error(`Unsupported strategy '${String(strategy)}'. Allowed: file, sparql, cbd`);
+    throw new Error(`Unsupported strategy '${String(strategy)}'. Allowed: file, wrx, sparql, cbd`);
+  }
+
+  if (
+    config.discoveryMode !== undefined &&
+    config.discoveryMode !== 'first' &&
+    config.discoveryMode !== 'all'
+  ) {
+    throw new Error(`Unsupported discoveryMode '${String(config.discoveryMode)}'. Allowed: first, all`);
   }
 
   if (!config.url?.trim()) {

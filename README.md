@@ -2,10 +2,10 @@
 
 RDF Web Components is a framework-agnostic web component stack for loading RDF, extracting shape-based data, and rendering it in templates.
 
-It provides four components that can run independently or as a pipeline:
-- source-rdf: fetches and parses RDF data (including wrx-assisted URI discovery).
+It provides four core components that can run independently or as a pipeline (plus an experimental `<a2ui-display>` sidenote):
+- source-rdf: fetches and parses RDF data (with built-in `wrx` cascading URI discovery, Signposting, and PROV-O traces).
 - rdf-lens: applies SHACL-like extraction with rdf-lens.
-- lens-display: renders extracted data into HTML templates.
+- lens-display: renders extracted data into HTML templates with 18 bundled `@ui-sdk/web` components, RDF-aware pipes, and conditionals.
 - link-orchestration: auto-mounts the pipeline on matched links.
 
 This README is written for:
@@ -14,8 +14,9 @@ This README is written for:
 
 ## Quick Links
 
-- Main playground: [/playground](./src/app/playground/page.tsx)
-- Demo page: [/demo](./src/app/demo/page.tsx)
+- Interactive 3-step Playground (Primary): [/demo](./src/app/demo/page.tsx)
+- Orchestration Playground: [/playground](./src/app/playground/page.tsx)
+- Experimental Sidenote (WRX + A2UI): [/wrx-playground](./src/app/wrx-playground/page.tsx)
 - Namespace catalog: [/ns/index.html](./public/ns/index.html)
 
 Component docs and links:
@@ -79,6 +80,7 @@ flowchart LR
   - [/public/source-rdf.js](./public/source-rdf.js)
   - [/public/rdf-lens.js](./public/rdf-lens.js)
   - [/public/lens-display.js](./public/lens-display.js)
+  - [/public/a2ui-display.js](./public/a2ui-display.js)
   - [/public/link-orchestration.js](./public/link-orchestration.js)
 
 ## End-user Setup
@@ -134,7 +136,7 @@ flowchart LR
 ## source-rdf
 
 Purpose:
-- Load RDF from file, SPARQL, or CBD strategy and expose parsed quads.
+- Load RDF from `wrx` cascading discovery, static files, SPARQL, or CBD strategy and expose parsed quads + provenance trace.
 
 Playground and namespace:
 - Playground: [/source-rdf](./src/app/source-rdf/page.tsx)
@@ -148,11 +150,18 @@ Composition:
 Attributes:
 - url (string): optional override for config URL.
 - config (string): inline RDF config payload.
+- strategy ('file' | 'wrx' | 'sparql' | 'cbd'): data fetching strategy override.
+- discovery-mode ('first' | 'all'): `wrx` cascading discovery mode.
+- cors-proxy (string): optional CORS proxy URL prefix for cross-origin `wrx` requests.
+- timeout (number): network timeout in milliseconds.
 
 Config vocabulary keys:
 - srdf:url (required unless url attribute is set)
 - srdf:format: turtle, n-triples, n-quads, rdf-xml, json-ld
-- srdf:strategy: file, sparql, cbd
+- srdf:strategy: file, wrx, sparql, cbd
+- srdf:discoveryMode: first, all
+- srdf:corsProxy
+- srdf:timeout
 - srdf:subject
 - srdf:subjectQuery (must be DESCRIBE or CONSTRUCT for sparql)
 - srdf:subjectClass
@@ -168,12 +177,16 @@ Public getters and methods:
 - loading
 - error
 - cacheKey
+- discovery (`WrxDiscoveryMetadata | null`)
+- trace (`WrxTraceStep[]`)
+- linkRelations (`WrxLinkRelation[]`)
+- provenance (PROV-O Turtle string)
 - reload()
 - refresh()
 
 Events:
 - triplestore-loading
-- triplestore-ready with { quadCount, url, fromCache, duration }
+- triplestore-ready with { quadCount, url, fromCache, duration, discovery? }
 - triplestore-error with { message, phase, error }
 
 Example:
@@ -243,10 +256,10 @@ Example:
 ## lens-display
 
 Purpose:
-- Render extracted data to HTML from template files (or default fallback template).
+- Render extracted data to HTML from template files (or default fallback template), enriched with 18 bundled `@ui-sdk/web` UI components, RDF-aware pipes, and conditionals.
 
 Playground and namespace:
-- Playground: [/display](./src/app/display/page.tsx)
+- Playground: [/display](./src/app/display/page.tsx) (and Step 3 of [/demo](./src/app/demo/page.tsx))
 - Namespace page: [/ns/lens-display.html](./public/ns/lens-display.html)
 - Vocabulary: [/ns/lens-display.ttl](./public/ns/lens-display.ttl)
 
@@ -264,15 +277,17 @@ Config vocabulary keys:
 - drdf:class
 
 Template syntax supported:
-- {{field}}
+- {{field}} and {{field | pipe1 | pipe2}} (pipes: compactUri, localName, formatDate, formatNumber, initials, uppercase, lowercase, capitalize, truncate:N, join:sep, count, default:text, percent:max)
 - ${data.field}
-- {{{field}}}
-- {{#field}}...{{/field}}
-- {{^field}}...{{/field}}
-- {{#each items}}...{{/each}}
-- {{@index}}
-- {{this}}
-- {{nested.field}}
+- {{{field}}} and {{{field | pipe}}} (DOMPurify allows `ui-*` custom elements via `CUSTOM_ELEMENT_HANDLING`)
+- {{#if field}}...{{else}}...{{/if}} and {{#if op field "value"}}...{{/if}} (`eq`, `ne`, `gt`, `lt`, `gte`, `lte`, `contains`)
+- {{#field}}...{{/field}} and {{^field}}...{{/field}}
+- {{#each items}}...{{/each}} (including nested loops)
+- {{@index}}, {{@count}}, {{this}}, {{nested.field}}
+
+Bundled `@ui-sdk/web` components & styling:
+- 18 components auto-registered in browsers: `ui-tabs`, `ui-accordion`, `ui-collapsible`, `ui-separator`, `ui-scroll-area`, `ui-popover`, `ui-dialog`, `ui-hover-card`, `ui-tooltip`, `ui-avatar`, `ui-meter`, `ui-progress`, `ui-rating`, `ui-timeline`, `ui-carousel`, `ui-pagination`, `ui-segmented-control`, `ui-tree`.
+- Default `@ui-sdk/web` component styles are injected directly inside `<lens-display>`'s Shadow DOM.
 
 Public getters and methods:
 - data

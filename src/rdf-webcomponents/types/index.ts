@@ -48,9 +48,68 @@ export type RdfFormat =
  * Data source strategies
  */
 export type DataSourceStrategy = 
-  | 'file'      // Static RDF file
+  | 'file'      // Static RDF file (wrx-assisted)
+  | 'wrx'       // Explicit cascading wrx URI discovery
   | 'sparql'    // SPARQL endpoint
   | 'cbd';      // Concise Bounded Description
+
+export type WrxDiscoveryMode = 'first' | 'all';
+
+export interface WrxTraceHit {
+  format: string;
+  url: string;
+  chars: number;
+}
+
+export interface WrxTraceStep {
+  stage: number;
+  strategy?: number;
+  source: string;
+  label: string;
+  found: boolean;
+  standard?: string;
+  extraInfo?: string;
+  hits: WrxTraceHit[];
+}
+
+export interface WrxLinkRelation {
+  rel: string;
+  href: string;
+  anchor?: string;
+  title?: string;
+  type?: string;
+  profile?: string;
+  origin?: 'html' | 'link-header' | 'linkset' | 'other';
+}
+
+export interface WrxLogEntry {
+  level: string;
+  msg: string;
+  time: number;
+  source?: string;
+  stage?: number;
+  uri?: string;
+}
+
+export interface WrxHitSummary {
+  url: string;
+  format: string;
+  mime?: string;
+  source?: string;
+  chars: number;
+}
+
+export interface WrxDiscoveryMetadata {
+  mode: WrxDiscoveryMode;
+  matchedStage: string;
+  conceptualUri: string;
+  trace: WrxTraceStep[];
+  provenanceTurtle: string;
+  linkRelations: WrxLinkRelation[];
+  hits: WrxHitSummary[];
+  logs: WrxLogEntry[];
+  usedFallback: boolean;
+}
 
 // ============================================================================
 // Worker Message Protocol
@@ -462,6 +521,31 @@ export interface SourceRdfProps {
 
   /** Inline RDF config content in the source-rdf vocabulary. */
   config?: string;
+
+  /** Optional discovery mode for file/wrx strategies ('first' | 'all'). */
+  discoveryMode?: WrxDiscoveryMode;
+
+  /** Optional CORS proxy prefix or URL template containing {url}. */
+  corsProxy?: string;
+
+  /** Optional timeout in milliseconds for wrx discovery. */
+  timeout?: number;
+}
+
+export type A2uiDisplayMode = 'auto' | 'cards' | 'table' | 'compact';
+
+export interface A2uiDisplayProps {
+  /** Display mode ('auto' | 'cards' | 'table' | 'compact'). */
+  mode?: A2uiDisplayMode;
+
+  /** Visual theme ('light' | 'dark' | 'auto'). */
+  theme?: 'light' | 'dark' | 'auto';
+
+  /** Whether Follow-Your-Nose IRI clicks automatically dereference via nested <source-rdf>. */
+  followLinks?: boolean;
+
+  /** Inline RDF config content in the a2ui-display vocabulary. */
+  config?: string;
 }
 
 /**
@@ -502,6 +586,29 @@ export interface TriplestoreReadyEvent {
   fromCache: boolean;
   /** Time taken to load (ms) */
   duration: number;
+  /** Optional wrx discovery metadata (trace, provenance, link relations, logs) */
+  discovery?: WrxDiscoveryMetadata;
+}
+
+export interface A2uiReadyEvent {
+  surfaceId: string;
+  entityCount: number;
+  tripleCount: number;
+  types: string[];
+  messages: unknown[];
+  duration: number;
+}
+
+export interface A2uiActionEvent {
+  surfaceId: string;
+  name: string;
+  context?: Record<string, unknown>;
+}
+
+export interface IriNavigateEvent {
+  iri: string;
+  label?: string;
+  fromIri?: string;
 }
 
 /**

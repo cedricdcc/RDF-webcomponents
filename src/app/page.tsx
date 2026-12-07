@@ -411,15 +411,16 @@ export default function RDFWebComponentsDemo() {
               Build Semantic Web Applications
             </h2>
             <p className="text-lg text-slate-600 dark:text-slate-400 max-w-2xl mx-auto">
-              A powerful trio of Web Components for fetching, transforming, and visualizing 
-              RDF data using SHACL shapes and HTML templates.
+              A powerful suite of Web Components for cascading <code>wrx</code> RDF discovery, 
+              SHACL shape extraction, and rich <code>@ui-sdk/web</code> HTML templating.
             </p>
-            <div className="mt-6">
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
               <Link
                 href="/demo"
-                className="inline-flex items-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-900 hover:bg-slate-100"
+                className="inline-flex items-center rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-slate-800 dark:bg-sky-600 dark:hover:bg-sky-500"
               >
                 Open Interactive Playground
+                <ChevronRight className="ml-1.5 h-4 w-4" />
               </Link>
             </div>
           </div>
@@ -437,14 +438,14 @@ export default function RDFWebComponentsDemo() {
                     <ChevronRight className="h-5 w-5 text-slate-400 group-hover:text-blue-500 transition-colors" />
                   </div>
                   <CardDescription>
-                    Fetch and parse RDF data from files and SPARQL endpoints
+                    Discover and parse RDF data via wrx, static files, and SPARQL endpoints
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
                   <div className="flex flex-wrap gap-2">
+                    <Badge variant="outline" className="text-xs">wrx</Badge>
+                    <Badge variant="outline" className="text-xs">Signposting</Badge>
                     <Badge variant="outline" className="text-xs">Turtle</Badge>
-                    <Badge variant="outline" className="text-xs">N3</Badge>
-                    <Badge variant="outline" className="text-xs">RDF/XML</Badge>
                     <Badge variant="outline" className="text-xs">JSON-LD</Badge>
                     <Badge variant="outline" className="text-xs">SPARQL</Badge>
                   </div>
@@ -488,15 +489,15 @@ export default function RDFWebComponentsDemo() {
                     <ChevronRight className="h-5 w-5 text-slate-400 group-hover:text-purple-500 transition-colors" />
                   </div>
                   <CardDescription>
-                    Render extracted data with HTML templates
+                    Render extracted data with @ui-sdk/web components, pipes, and HTML templates
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
                   <div className="flex flex-wrap gap-2">
-                    <Badge variant="outline" className="text-xs">Templates</Badge>
-                    <Badge variant="outline" className="text-xs">Mustache</Badge>
+                    <Badge variant="outline" className="text-xs">@ui-sdk/web</Badge>
+                    <Badge variant="outline" className="text-xs">Template Pipes</Badge>
+                    <Badge variant="outline" className="text-xs">Conditionals</Badge>
                     <Badge variant="outline" className="text-xs">lit-html</Badge>
-                    <Badge variant="outline" className="text-xs">Themes</Badge>
                   </div>
                 </CardContent>
               </Card>
@@ -550,10 +551,27 @@ export default function RDFWebComponentsDemo() {
                 </CardContent>
               </Card>
             </Link>
+
+          </div>
+
+          <div className="mt-6 rounded-lg border border-slate-200/80 bg-white/70 px-4 py-3 text-sm text-slate-600 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="secondary" className="text-xs">Experimental Sidenote</Badge>
+                <span>
+                  Also included: <code className="font-mono text-xs">&lt;a2ui-display&gt;</code> for adaptive A2UI v1.0 triple rendering alongside direct <code>wrx</code> trace inspection.
+                </span>
+              </div>
+              <Link
+                href="/wrx-playground"
+                className="inline-flex shrink-0 items-center font-medium text-slate-700 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
+              >
+                Open A2UI &amp; wrx Playground
+                <ChevronRight className="ml-1 h-4 w-4" />
+              </Link>
+            </div>
           </div>
         </section>
-
-        <Separator className="my-8" />
 
         <Separator className="my-8" />
 

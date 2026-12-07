@@ -4,8 +4,15 @@ var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __getProtoOf = Object.getPrototypeOf;
 var __hasOwnProp = Object.prototype.hasOwnProperty;
+var __esm = (fn, res) => function __init() {
+  return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
+};
 var __commonJS = (cb, mod) => function __require() {
   return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
+};
+var __export = (target, all) => {
+  for (var name in all)
+    __defProp(target, name, { get: all[name], enumerable: true });
 };
 var __copyProps = (to, from, except, desc) => {
   if (from && typeof from === "object" || typeof from === "function") {
@@ -2303,13 +2310,13 @@ var require_errors = __commonJS({
 var require_browser = __commonJS({
   "node_modules/abort-controller/browser.js"(exports, module) {
     "use strict";
-    var { AbortController, AbortSignal } = typeof self !== "undefined" ? self : typeof window !== "undefined" ? window : (
+    var { AbortController: AbortController2, AbortSignal } = typeof self !== "undefined" ? self : typeof window !== "undefined" ? window : (
       /* otherwise */
       void 0
     );
-    module.exports = AbortController;
+    module.exports = AbortController2;
     module.exports.AbortSignal = AbortSignal;
-    module.exports.default = AbortController;
+    module.exports.default = AbortController2;
   }
 });
 
@@ -2415,9 +2422,9 @@ var require_events = __commonJS({
         ReflectApply(handler, this, args);
       } else {
         var len = handler.length;
-        var listeners = arrayClone(handler, len);
+        var listeners2 = arrayClone(handler, len);
         for (var i5 = 0; i5 < len; ++i5)
-          ReflectApply(listeners[i5], this, args);
+          ReflectApply(listeners2[i5], this, args);
       }
       return true;
     };
@@ -2540,7 +2547,7 @@ var require_events = __commonJS({
     };
     EventEmitter.prototype.off = EventEmitter.prototype.removeListener;
     EventEmitter.prototype.removeAllListeners = function removeAllListeners(type) {
-      var listeners, events, i5;
+      var listeners2, events, i5;
       events = this._events;
       if (events === void 0)
         return this;
@@ -2569,12 +2576,12 @@ var require_events = __commonJS({
         this._eventsCount = 0;
         return this;
       }
-      listeners = events[type];
-      if (typeof listeners === "function") {
-        this.removeListener(type, listeners);
-      } else if (listeners !== void 0) {
-        for (i5 = listeners.length - 1; i5 >= 0; i5--) {
-          this.removeListener(type, listeners[i5]);
+      listeners2 = events[type];
+      if (typeof listeners2 === "function") {
+        this.removeListener(type, listeners2);
+      } else if (listeners2 !== void 0) {
+        for (i5 = listeners2.length - 1; i5 >= 0; i5--) {
+          this.removeListener(type, listeners2[i5]);
         }
       }
       return this;
@@ -2590,7 +2597,7 @@ var require_events = __commonJS({
         return unwrap ? [evlistener.listener || evlistener] : [evlistener];
       return unwrap ? unwrapListeners(evlistener) : arrayClone(evlistener, evlistener.length);
     }
-    EventEmitter.prototype.listeners = function listeners(type) {
+    EventEmitter.prototype.listeners = function listeners2(type) {
       return _listeners(this, type, true);
     };
     EventEmitter.prototype.rawListeners = function rawListeners(type) {
@@ -2693,7 +2700,7 @@ var require_util = __commonJS({
     } = require_errors();
     var { kResistStopPropagation, AggregateError, SymbolDispose } = require_primordials();
     var AbortSignal = globalThis.AbortSignal || require_browser().AbortSignal;
-    var AbortController = globalThis.AbortController || require_browser().AbortController;
+    var AbortController2 = globalThis.AbortController || require_browser().AbortController;
     var AsyncFunction = Object.getPrototypeOf(async function() {
     }).constructor;
     var Blob = globalThis.Blob || bufferModule.Blob;
@@ -2797,7 +2804,7 @@ var require_util = __commonJS({
         if (signals.length === 1) {
           return signals[0];
         }
-        const ac = new AbortController();
+        const ac = new AbortController2();
         const abort = () => ac.abort();
         signals.forEach((signal) => {
           validateAbortSignal(signal, "signals");
@@ -3089,7 +3096,7 @@ var require_validators = __commonJS({
 var require_browser2 = __commonJS({
   "node_modules/process/browser.js"(exports, module) {
     "use strict";
-    var process = module.exports = {};
+    var process2 = module.exports = {};
     var cachedSetTimeout;
     var cachedClearTimeout;
     function defaultSetTimout() {
@@ -3194,7 +3201,7 @@ var require_browser2 = __commonJS({
       draining = false;
       runClearTimeout(timeout);
     }
-    process.nextTick = function(fun) {
+    process2.nextTick = function(fun) {
       var args = new Array(arguments.length - 1);
       if (arguments.length > 1) {
         for (var i5 = 1; i5 < arguments.length; i5++) {
@@ -3213,36 +3220,36 @@ var require_browser2 = __commonJS({
     Item.prototype.run = function() {
       this.fun.apply(null, this.array);
     };
-    process.title = "browser";
-    process.browser = true;
-    process.env = {};
-    process.argv = [];
-    process.version = "";
-    process.versions = {};
+    process2.title = "browser";
+    process2.browser = true;
+    process2.env = {};
+    process2.argv = [];
+    process2.version = "";
+    process2.versions = {};
     function noop2() {
     }
-    process.on = noop2;
-    process.addListener = noop2;
-    process.once = noop2;
-    process.off = noop2;
-    process.removeListener = noop2;
-    process.removeAllListeners = noop2;
-    process.emit = noop2;
-    process.prependListener = noop2;
-    process.prependOnceListener = noop2;
-    process.listeners = function(name) {
+    process2.on = noop2;
+    process2.addListener = noop2;
+    process2.once = noop2;
+    process2.off = noop2;
+    process2.removeListener = noop2;
+    process2.removeAllListeners = noop2;
+    process2.emit = noop2;
+    process2.prependListener = noop2;
+    process2.prependOnceListener = noop2;
+    process2.listeners = function(name) {
       return [];
     };
-    process.binding = function(name) {
+    process2.binding = function(name) {
       throw new Error("process.binding is not supported");
     };
-    process.cwd = function() {
+    process2.cwd = function() {
       return "/";
     };
-    process.chdir = function(dir) {
+    process2.chdir = function(dir) {
       throw new Error("process.chdir is not supported");
     };
-    process.umask = function() {
+    process2.umask = function() {
       return 0;
     };
   }
@@ -3461,7 +3468,7 @@ var require_utils = __commonJS({
 var require_end_of_stream = __commonJS({
   "node_modules/readable-stream/lib/internal/streams/end-of-stream.js"(exports, module) {
     "use strict";
-    var process = require_browser2();
+    var process2 = require_browser2();
     var { AbortError, codes } = require_errors();
     var { ERR_INVALID_ARG_TYPE, ERR_STREAM_PREMATURE_CLOSE } = codes;
     var { kEmptyObject, once } = require_util();
@@ -3597,17 +3604,17 @@ var require_end_of_stream = __commonJS({
       }
       stream.on("close", onclose);
       if (closed) {
-        process.nextTick(onclose);
+        process2.nextTick(onclose);
       } else if (wState !== null && wState !== void 0 && wState.errorEmitted || rState !== null && rState !== void 0 && rState.errorEmitted) {
         if (!willEmitClose) {
-          process.nextTick(onclosed);
+          process2.nextTick(onclosed);
         }
       } else if (!readable && (!willEmitClose || isReadable(stream)) && (writableFinished || isWritable(stream) === false)) {
-        process.nextTick(onclosed);
+        process2.nextTick(onclosed);
       } else if (!writable && (!willEmitClose || isWritable(stream)) && (readableFinished || isReadable(stream) === false)) {
-        process.nextTick(onclosed);
+        process2.nextTick(onclosed);
       } else if (rState && stream.req && stream.aborted) {
-        process.nextTick(onclosed);
+        process2.nextTick(onclosed);
       }
       const cleanup = () => {
         callback = nop;
@@ -3635,7 +3642,7 @@ var require_end_of_stream = __commonJS({
           );
         };
         if (options.signal.aborted) {
-          process.nextTick(abort);
+          process2.nextTick(abort);
         } else {
           addAbortListener = addAbortListener || require_util().addAbortListener;
           const disposable = addAbortListener(options.signal, abort);
@@ -3662,7 +3669,7 @@ var require_end_of_stream = __commonJS({
           );
         };
         if (options.signal.aborted) {
-          process.nextTick(abort);
+          process2.nextTick(abort);
         } else {
           addAbortListener = addAbortListener || require_util().addAbortListener;
           const disposable = addAbortListener(options.signal, abort);
@@ -3675,7 +3682,7 @@ var require_end_of_stream = __commonJS({
       }
       const resolverFn = (...args) => {
         if (!isAborted) {
-          process.nextTick(() => callback.apply(stream, args));
+          process2.nextTick(() => callback.apply(stream, args));
         }
       };
       PromisePrototypeThen(stream[kIsClosedPromise].promise, resolverFn, resolverFn);
@@ -3713,7 +3720,7 @@ var require_end_of_stream = __commonJS({
 var require_destroy = __commonJS({
   "node_modules/readable-stream/lib/internal/streams/destroy.js"(exports, module) {
     "use strict";
-    var process = require_browser2();
+    var process2 = require_browser2();
     var {
       aggregateTwoErrors,
       codes: { ERR_MULTIPLE_CALLBACK },
@@ -3780,9 +3787,9 @@ var require_destroy = __commonJS({
           cb(err2);
         }
         if (err2) {
-          process.nextTick(emitErrorCloseNT, self2, err2);
+          process2.nextTick(emitErrorCloseNT, self2, err2);
         } else {
-          process.nextTick(emitCloseNT, self2);
+          process2.nextTick(emitCloseNT, self2);
         }
       }
       try {
@@ -3867,7 +3874,7 @@ var require_destroy = __commonJS({
           r5.errored = err;
         }
         if (sync) {
-          process.nextTick(emitErrorNT, stream, err);
+          process2.nextTick(emitErrorNT, stream, err);
         } else {
           emitErrorNT(stream, err);
         }
@@ -3889,7 +3896,7 @@ var require_destroy = __commonJS({
       if (stream.listenerCount(kConstruct) > 1) {
         return;
       }
-      process.nextTick(constructNT, stream);
+      process2.nextTick(constructNT, stream);
     }
     function constructNT(stream) {
       let called = false;
@@ -3913,15 +3920,15 @@ var require_destroy = __commonJS({
         } else if (err) {
           errorOrDestroy(stream, err, true);
         } else {
-          process.nextTick(emitConstructNT, stream);
+          process2.nextTick(emitConstructNT, stream);
         }
       }
       try {
         stream._construct((err) => {
-          process.nextTick(onConstruct, err);
+          process2.nextTick(onConstruct, err);
         });
       } catch (err) {
-        process.nextTick(onConstruct, err);
+        process2.nextTick(onConstruct, err);
       }
     }
     function emitConstructNT(stream) {
@@ -3935,7 +3942,7 @@ var require_destroy = __commonJS({
     }
     function emitErrorCloseLegacy(stream, err) {
       stream.emit("error", err);
-      process.nextTick(emitCloseLegacy, stream);
+      process2.nextTick(emitCloseLegacy, stream);
     }
     function destroyer(stream, err) {
       if (!stream || isDestroyed(stream)) {
@@ -3956,9 +3963,9 @@ var require_destroy = __commonJS({
       } else if (typeof stream.close === "function") {
         stream.close();
       } else if (err) {
-        process.nextTick(emitErrorCloseLegacy, stream, err);
+        process2.nextTick(emitErrorCloseLegacy, stream, err);
       } else {
-        process.nextTick(emitCloseLegacy, stream);
+        process2.nextTick(emitCloseLegacy, stream);
       }
       if (!stream.destroyed) {
         stream[kIsDestroyed] = true;
@@ -4601,7 +4608,7 @@ var require_string_decoder = __commonJS({
 var require_from = __commonJS({
   "node_modules/readable-stream/lib/internal/streams/from.js"(exports, module) {
     "use strict";
-    var process = require_browser2();
+    var process2 = require_browser2();
     var { PromisePrototypeThen, SymbolAsyncIterator, SymbolIterator } = require_primordials();
     var { Buffer: Buffer3 } = require_buffer();
     var { ERR_INVALID_ARG_TYPE, ERR_STREAM_NULL_VALUES } = require_errors().codes;
@@ -4643,9 +4650,9 @@ var require_from = __commonJS({
       readable._destroy = function(error, cb) {
         PromisePrototypeThen(
           close(error),
-          () => process.nextTick(cb, error),
+          () => process2.nextTick(cb, error),
           // nextTick is here in case cb throws
-          (e5) => process.nextTick(cb, e5 || error)
+          (e5) => process2.nextTick(cb, e5 || error)
         );
       };
       async function close(error) {
@@ -4696,7 +4703,7 @@ var require_from = __commonJS({
 var require_readable = __commonJS({
   "node_modules/readable-stream/lib/internal/streams/readable.js"(exports, module) {
     "use strict";
-    var process = require_browser2();
+    var process2 = require_browser2();
     var {
       ArrayPrototypeIndexOf,
       NumberIsInteger,
@@ -5081,7 +5088,7 @@ var require_readable = __commonJS({
       if (!state.emittedReadable) {
         debug("emitReadable", state.flowing);
         state.emittedReadable = true;
-        process.nextTick(emitReadable_, stream);
+        process2.nextTick(emitReadable_, stream);
       }
     }
     function emitReadable_(stream) {
@@ -5097,7 +5104,7 @@ var require_readable = __commonJS({
     function maybeReadMore(stream, state) {
       if (!state.readingMore && state.constructed) {
         state.readingMore = true;
-        process.nextTick(maybeReadMore_, stream, state);
+        process2.nextTick(maybeReadMore_, stream, state);
       }
     }
     function maybeReadMore_(stream, state) {
@@ -5124,9 +5131,9 @@ var require_readable = __commonJS({
       }
       state.pipes.push(dest);
       debug("pipe count=%d opts=%j", state.pipes.length, pipeOpts);
-      const doEnd = (!pipeOpts || pipeOpts.end !== false) && dest !== process.stdout && dest !== process.stderr;
+      const doEnd = (!pipeOpts || pipeOpts.end !== false) && dest !== process2.stdout && dest !== process2.stderr;
       const endFn = doEnd ? onend : unpipe;
-      if (state.endEmitted) process.nextTick(endFn);
+      if (state.endEmitted) process2.nextTick(endFn);
       else src.once("end", endFn);
       dest.on("unpipe", onunpipe);
       function onunpipe(readable, unpipeInfo) {
@@ -5276,7 +5283,7 @@ var require_readable = __commonJS({
           if (state.length) {
             emitReadable(this);
           } else if (!state.reading) {
-            process.nextTick(nReadingNextTick, this);
+            process2.nextTick(nReadingNextTick, this);
           }
         }
       }
@@ -5286,7 +5293,7 @@ var require_readable = __commonJS({
     Readable.prototype.removeListener = function(ev, fn) {
       const res = Stream.prototype.removeListener.call(this, ev, fn);
       if (ev === "readable") {
-        process.nextTick(updateReadableListening, this);
+        process2.nextTick(updateReadableListening, this);
       }
       return res;
     };
@@ -5294,7 +5301,7 @@ var require_readable = __commonJS({
     Readable.prototype.removeAllListeners = function(ev) {
       const res = Stream.prototype.removeAllListeners.apply(this, arguments);
       if (ev === "readable" || ev === void 0) {
-        process.nextTick(updateReadableListening, this);
+        process2.nextTick(updateReadableListening, this);
       }
       return res;
     };
@@ -5326,7 +5333,7 @@ var require_readable = __commonJS({
     function resume(stream, state) {
       if (!state.resumeScheduled) {
         state.resumeScheduled = true;
-        process.nextTick(resume_, stream, state);
+        process2.nextTick(resume_, stream, state);
       }
     }
     function resume_(stream, state) {
@@ -5603,7 +5610,7 @@ var require_readable = __commonJS({
       debug("endReadable", state.endEmitted);
       if (!state.endEmitted) {
         state.ended = true;
-        process.nextTick(endReadableNT, state, stream);
+        process2.nextTick(endReadableNT, state, stream);
       }
     }
     function endReadableNT(state, stream) {
@@ -5612,7 +5619,7 @@ var require_readable = __commonJS({
         state.endEmitted = true;
         stream.emit("end");
         if (stream.writable && stream.allowHalfOpen === false) {
-          process.nextTick(endWritableNT, stream);
+          process2.nextTick(endWritableNT, stream);
         } else if (state.autoDestroy) {
           const wState = stream._writableState;
           const autoDestroy = !wState || wState.autoDestroy && // We don't expect the writable to ever 'finish'
@@ -5662,7 +5669,7 @@ var require_readable = __commonJS({
 var require_writable = __commonJS({
   "node_modules/readable-stream/lib/internal/streams/writable.js"(exports, module) {
     "use strict";
-    var process = require_browser2();
+    var process2 = require_browser2();
     var {
       ArrayPrototypeSlice,
       Error: Error2,
@@ -5815,7 +5822,7 @@ var require_writable = __commonJS({
         err = new ERR_STREAM_DESTROYED("write");
       }
       if (err) {
-        process.nextTick(cb, err);
+        process2.nextTick(cb, err);
         errorOrDestroy(stream, err, true);
         return err;
       }
@@ -5905,7 +5912,7 @@ var require_writable = __commonJS({
           stream._readableState.errored = er;
         }
         if (sync) {
-          process.nextTick(onwriteError, stream, state, er, cb);
+          process2.nextTick(onwriteError, stream, state, er, cb);
         } else {
           onwriteError(stream, state, er, cb);
         }
@@ -5923,7 +5930,7 @@ var require_writable = __commonJS({
               stream,
               state
             };
-            process.nextTick(afterWriteTick, state.afterWriteTickInfo);
+            process2.nextTick(afterWriteTick, state.afterWriteTickInfo);
           }
         } else {
           afterWrite(stream, state, 1, cb);
@@ -6060,7 +6067,7 @@ var require_writable = __commonJS({
       }
       if (typeof cb === "function") {
         if (err || state.finished) {
-          process.nextTick(cb, err);
+          process2.nextTick(cb, err);
         } else {
           state[kOnFinished].push(cb);
         }
@@ -6089,7 +6096,7 @@ var require_writable = __commonJS({
           state.prefinished = true;
           stream.emit("prefinish");
           state.pendingcb++;
-          process.nextTick(finish, stream, state);
+          process2.nextTick(finish, stream, state);
         }
       }
       state.sync = true;
@@ -6118,7 +6125,7 @@ var require_writable = __commonJS({
         if (state.pendingcb === 0) {
           if (sync) {
             state.pendingcb++;
-            process.nextTick(
+            process2.nextTick(
               (stream2, state2) => {
                 if (needFinish(state2)) {
                   finish(stream2, state2);
@@ -6253,7 +6260,7 @@ var require_writable = __commonJS({
     Writable.prototype.destroy = function(err, cb) {
       const state = this._writableState;
       if (!state.destroyed && (state.bufferedIndex < state.buffered.length || state[kOnFinished].length)) {
-        process.nextTick(errorBuffer, state);
+        process2.nextTick(errorBuffer, state);
       }
       destroy.call(this, err, cb);
       return this;
@@ -6283,7 +6290,7 @@ var require_writable = __commonJS({
 var require_duplexify = __commonJS({
   "node_modules/readable-stream/lib/internal/streams/duplexify.js"(exports, module) {
     "use strict";
-    var process = require_browser2();
+    var process2 = require_browser2();
     var bufferModule = require_buffer();
     var {
       isReadable,
@@ -6313,7 +6320,7 @@ var require_duplexify = __commonJS({
     } : function isBlob2(b3) {
       return false;
     };
-    var AbortController = globalThis.AbortController || require_browser().AbortController;
+    var AbortController2 = globalThis.AbortController || require_browser().AbortController;
     var { FunctionPrototypeCall } = require_primordials();
     var Duplexify = class extends Duplex {
       constructor(options) {
@@ -6396,9 +6403,9 @@ var require_duplexify = __commonJS({
               final(async () => {
                 try {
                   await promise;
-                  process.nextTick(cb, null);
+                  process2.nextTick(cb, null);
                 } catch (err) {
-                  process.nextTick(cb, err);
+                  process2.nextTick(cb, err);
                 }
               });
             },
@@ -6469,7 +6476,7 @@ var require_duplexify = __commonJS({
     };
     function fromAsyncGen(fn) {
       let { promise, resolve } = createDeferredPromise();
-      const ac = new AbortController();
+      const ac = new AbortController2();
       const signal = ac.signal;
       const value = fn(
         (async function* () {
@@ -6477,7 +6484,7 @@ var require_duplexify = __commonJS({
             const _promise = promise;
             promise = null;
             const { chunk, done, cb } = await _promise;
-            process.nextTick(cb);
+            process2.nextTick(cb);
             if (done) return;
             if (signal.aborted)
               throw new AbortError(void 0, {
@@ -6869,7 +6876,7 @@ var require_passthrough = __commonJS({
 var require_pipeline = __commonJS({
   "node_modules/readable-stream/lib/internal/streams/pipeline.js"(exports, module) {
     "use strict";
-    var process = require_browser2();
+    var process2 = require_browser2();
     var { ArrayIsArray, Promise: Promise2, SymbolAsyncIterator, SymbolDispose } = require_primordials();
     var eos = require_end_of_stream();
     var { once } = require_util();
@@ -6897,7 +6904,7 @@ var require_pipeline = __commonJS({
       isReadableStream,
       isReadableFinished
     } = require_utils();
-    var AbortController = globalThis.AbortController || require_browser().AbortController;
+    var AbortController2 = globalThis.AbortController || require_browser().AbortController;
     var PassThrough;
     var Readable;
     var addAbortListener;
@@ -7033,7 +7040,7 @@ var require_pipeline = __commonJS({
       if (streams.length < 2) {
         throw new ERR_MISSING_ARGS("streams");
       }
-      const ac = new AbortController();
+      const ac = new AbortController2();
       const signal = ac.signal;
       const outerSignal = opts === null || opts === void 0 ? void 0 : opts.signal;
       const lastStreamCleanup = [];
@@ -7071,7 +7078,7 @@ var require_pipeline = __commonJS({
           if (!error) {
             lastStreamCleanup.forEach((fn) => fn());
           }
-          process.nextTick(callback, error, value);
+          process2.nextTick(callback, error, value);
         }
       }
       let ret;
@@ -7150,11 +7157,11 @@ var require_pipeline = __commonJS({
                   if (end) {
                     pt.end();
                   }
-                  process.nextTick(finish);
+                  process2.nextTick(finish);
                 },
                 (err) => {
                   pt.destroy(err);
-                  process.nextTick(finish, err);
+                  process2.nextTick(finish, err);
                 }
               );
             } else if (isIterable(ret, true)) {
@@ -7235,7 +7242,7 @@ var require_pipeline = __commonJS({
         }
       }
       if (signal !== null && signal !== void 0 && signal.aborted || outerSignal !== null && outerSignal !== void 0 && outerSignal.aborted) {
-        process.nextTick(abort);
+        process2.nextTick(abort);
       }
       return ret;
     }
@@ -7256,7 +7263,7 @@ var require_pipeline = __commonJS({
         };
         var endFn = endFn2;
         if (isReadableFinished(src)) {
-          process.nextTick(endFn2);
+          process2.nextTick(endFn2);
         } else {
           src.once("end", endFn2);
         }
@@ -7491,7 +7498,7 @@ var require_compose = __commonJS({
 var require_operators = __commonJS({
   "node_modules/readable-stream/lib/internal/streams/operators.js"(exports, module) {
     "use strict";
-    var AbortController = globalThis.AbortController || require_browser().AbortController;
+    var AbortController2 = globalThis.AbortController || require_browser().AbortController;
     var {
       codes: { ERR_INVALID_ARG_VALUE, ERR_INVALID_ARG_TYPE, ERR_MISSING_ARGS, ERR_OUT_OF_RANGE },
       AbortError
@@ -7749,7 +7756,7 @@ var require_operators = __commonJS({
         await finished(this.destroy(err));
         throw err;
       }
-      const ac = new AbortController();
+      const ac = new AbortController2();
       const signal = ac.signal;
       if (options !== null && options !== void 0 && options.signal) {
         const opts = {
@@ -20628,6 +20635,1785 @@ var require_rdfa_streaming_parser = __commonJS({
   }
 });
 
+// node_modules/wrx/src/core/constants.ts
+var RDF_MIMES, RDF_ACCEPT, RDF_MIME_SET, DEFAULT_USER_AGENT;
+var init_constants = __esm({
+  "node_modules/wrx/src/core/constants.ts"() {
+    "use strict";
+    RDF_MIMES = [
+      "text/turtle",
+      "application/ld+json",
+      "application/rdf+xml",
+      "application/n-triples",
+      "application/n-quads",
+      "application/trig",
+      "text/n3"
+    ];
+    RDF_ACCEPT = RDF_MIMES.join(", ");
+    RDF_MIME_SET = new Set(RDF_MIMES.map((m2) => m2.toLowerCase()));
+    DEFAULT_USER_AGENT = "uri-gator/0.0";
+  }
+});
+
+// node_modules/wrx/src/core/logger.ts
+function addLogListener(callback) {
+  listeners.add(callback);
+}
+function removeLogListener(callback) {
+  listeners.delete(callback);
+}
+function triggerListeners(event) {
+  listeners.forEach((listener) => {
+    try {
+      listener(event);
+    } catch {
+    }
+  });
+}
+function formatMsg(msg, args) {
+  if (args.length === 0) return msg;
+  let formatted = msg;
+  for (const arg of args) {
+    const str = typeof arg === "object" ? JSON.stringify(arg) : String(arg);
+    if (formatted.includes("%s")) {
+      formatted = formatted.replace("%s", str);
+    } else if (formatted.includes("%o") || formatted.includes("%O")) {
+      formatted = formatted.replace(/%[oO]/, str);
+    } else if (formatted.includes("%d")) {
+      formatted = formatted.replace("%d", str);
+    } else {
+      formatted += " " + str;
+    }
+  }
+  return formatted;
+}
+function logToFallback(level, first, second, ...args) {
+  const severity = LEVEL_SEVERITY[level] || 30;
+  const currentSeverity = LEVEL_SEVERITY[currentLevel] || 30;
+  if (severity < currentSeverity) return;
+  let obj = {};
+  let msg = "";
+  if (typeof first === "object" && first !== null) {
+    obj = first;
+    msg = second ? formatMsg(second, args) : "";
+  } else {
+    msg = first ? formatMsg(first, [second, ...args].filter((x2) => x2 !== void 0)) : "";
+  }
+  const event = {
+    ...obj,
+    level,
+    msg,
+    time: Date.now()
+  };
+  triggerListeners(event);
+  if (isBrowser) {
+    const method = level === "warn" ? "warn" : level === "error" ? "error" : "log";
+    console[method](`[WRX ${level.toUpperCase()}] ${msg}`, event);
+  } else {
+    const timeStr = new Date(event.time).toISOString().split("T")[1].slice(0, -1);
+    let colorStart = "";
+    let colorEnd = "\x1B[0m";
+    switch (level) {
+      case "debug":
+        colorStart = "\x1B[36m";
+        break;
+      case "info":
+        colorStart = "\x1B[32m";
+        break;
+      case "warn":
+        colorStart = "\x1B[33m";
+        break;
+      case "error":
+        colorStart = "\x1B[31m";
+        break;
+      case "fatal":
+        colorStart = "\x1B[35m";
+        break;
+    }
+    let extra = "";
+    const keysToSkip = ["level", "msg", "time"];
+    const meta = {};
+    for (const k2 of Object.keys(event)) {
+      if (!keysToSkip.includes(k2)) {
+        meta[k2] = event[k2];
+      }
+    }
+    if (Object.keys(meta).length > 0) {
+      extra = " " + JSON.stringify(meta);
+    }
+    const formatted = `[${timeStr}] ${colorStart}${level.toUpperCase()}${colorEnd}: ${msg}${extra}`;
+    console.error(formatted);
+  }
+}
+function setLogLevel(level) {
+  const normalizedLevel = level.toLowerCase();
+  if (LEVEL_SEVERITY[normalizedLevel]) {
+    currentLevel = normalizedLevel;
+    if (pinoLogger) {
+      pinoLogger.level = normalizedLevel;
+    }
+  }
+}
+var listeners, PINO_LEVELS, LEVEL_SEVERITY, isBrowser, currentLevel, pinoLogger, logger;
+var init_logger = __esm({
+  "node_modules/wrx/src/core/logger.ts"() {
+    "use strict";
+    listeners = /* @__PURE__ */ new Set();
+    PINO_LEVELS = {
+      10: "trace",
+      20: "debug",
+      30: "info",
+      40: "warn",
+      50: "error",
+      60: "fatal"
+    };
+    LEVEL_SEVERITY = {
+      trace: 10,
+      debug: 20,
+      info: 30,
+      warn: 40,
+      error: 50,
+      fatal: 60
+    };
+    isBrowser = typeof window !== "undefined" || typeof document !== "undefined";
+    currentLevel = "debug";
+    if (typeof process !== "undefined" && process.env) {
+      currentLevel = process.env.WRX_LOG_LEVEL || process.env.LOG_LEVEL || "debug";
+    }
+    if (!LEVEL_SEVERITY[currentLevel]) {
+      currentLevel = "debug";
+    }
+    pinoLogger = null;
+    if (!isBrowser) {
+      const pinoId = "pino";
+      import(
+        /* @vite-ignore */
+        pinoId
+      ).then((pinoModule) => {
+        const pino = pinoModule.default || pinoModule.pino || pinoModule;
+        pinoLogger = pino({
+          level: currentLevel
+        }, {
+          write(str) {
+            try {
+              const obj = JSON.parse(str);
+              const levelNum = obj.level;
+              const level = PINO_LEVELS[levelNum] || "info";
+              const event = {
+                ...obj,
+                level,
+                msg: obj.msg,
+                time: obj.time || Date.now()
+              };
+              delete event.v;
+              triggerListeners(event);
+              const timeStr = new Date(event.time).toISOString().split("T")[1].slice(0, -1);
+              let colorStart = "";
+              let colorEnd = "\x1B[0m";
+              switch (level) {
+                case "debug":
+                  colorStart = "\x1B[36m";
+                  break;
+                // cyan
+                case "info":
+                  colorStart = "\x1B[32m";
+                  break;
+                // green
+                case "warn":
+                  colorStart = "\x1B[33m";
+                  break;
+                // yellow
+                case "error":
+                  colorStart = "\x1B[31m";
+                  break;
+                // red
+                case "fatal":
+                  colorStart = "\x1B[35m";
+                  break;
+              }
+              let extra = "";
+              const keysToSkip = ["level", "msg", "time", "v"];
+              const meta = {};
+              for (const k2 of Object.keys(event)) {
+                if (!keysToSkip.includes(k2)) {
+                  meta[k2] = event[k2];
+                }
+              }
+              if (Object.keys(meta).length > 0) {
+                extra = " " + JSON.stringify(meta);
+              }
+              const formatted = `[${timeStr}] ${colorStart}${level.toUpperCase()}${colorEnd}: ${event.msg}${extra}`;
+              console.error(formatted);
+            } catch {
+              console.error(str.trim());
+            }
+          }
+        });
+      }).catch(() => {
+      });
+    }
+    logger = {
+      trace(first, ...args) {
+        if (pinoLogger) {
+          pinoLogger.trace(first, ...args);
+        } else {
+          logToFallback("trace", first, ...args);
+        }
+      },
+      debug(first, ...args) {
+        if (pinoLogger) {
+          pinoLogger.debug(first, ...args);
+        } else {
+          logToFallback("debug", first, ...args);
+        }
+      },
+      info(first, ...args) {
+        if (pinoLogger) {
+          pinoLogger.info(first, ...args);
+        } else {
+          logToFallback("info", first, ...args);
+        }
+      },
+      warn(first, ...args) {
+        if (pinoLogger) {
+          pinoLogger.warn(first, ...args);
+        } else {
+          logToFallback("warn", first, ...args);
+        }
+      },
+      error(first, ...args) {
+        if (pinoLogger) {
+          pinoLogger.error(first, ...args);
+        } else {
+          logToFallback("error", first, ...args);
+        }
+      },
+      fatal(first, ...args) {
+        if (pinoLogger) {
+          pinoLogger.fatal(first, ...args);
+        } else {
+          logToFallback("fatal", first, ...args);
+        }
+      }
+    };
+  }
+});
+
+// node_modules/wrx/src/core/uri.ts
+function deriveConceptualUri(uri, selfHeaderHref) {
+  if (selfHeaderHref && selfHeaderHref.trim()) {
+    return resolveRelativeUrl(selfHeaderHref.trim(), uri);
+  }
+  try {
+    const urlObj = new URL(uri);
+    const lastSlash = urlObj.pathname.lastIndexOf("/");
+    const filename = lastSlash >= 0 ? urlObj.pathname.slice(lastSlash + 1) : urlObj.pathname;
+    const dotIndex = filename.lastIndexOf(".");
+    if (dotIndex > 0) {
+      const ext = filename.slice(dotIndex).toLowerCase();
+      if (KNOWN_EXTENSIONS.has(ext)) {
+        urlObj.pathname = urlObj.pathname.slice(0, urlObj.pathname.length - ext.length);
+        if (urlObj.pathname.length > 1 && urlObj.pathname.endsWith("/")) {
+          urlObj.pathname = urlObj.pathname.slice(0, -1);
+        }
+        urlObj.search = "";
+        urlObj.hash = "";
+        return urlObj.toString();
+      }
+    }
+    urlObj.search = "";
+    urlObj.hash = "";
+    return urlObj.toString();
+  } catch {
+    return uri;
+  }
+}
+function resolveRelativeUrl(href, base) {
+  try {
+    return new URL(href, base).toString();
+  } catch {
+    return href;
+  }
+}
+function parseUriInfo(uri, selfHeaderHref) {
+  let normalized = uri;
+  let origin = "";
+  let pathname = "";
+  let extension;
+  try {
+    const parsed = new URL(uri);
+    normalized = parsed.toString();
+    origin = parsed.origin;
+    pathname = parsed.pathname;
+    const lastSlash = pathname.lastIndexOf("/");
+    const filename = lastSlash >= 0 ? pathname.slice(lastSlash + 1) : pathname;
+    const dotIndex = filename.lastIndexOf(".");
+    if (dotIndex > 0) {
+      const ext = filename.slice(dotIndex).toLowerCase();
+      if (KNOWN_EXTENSIONS.has(ext)) {
+        extension = ext;
+      }
+    }
+  } catch {
+  }
+  const conceptualUri = deriveConceptualUri(uri, selfHeaderHref);
+  return {
+    raw: uri,
+    normalized,
+    origin,
+    pathname,
+    extension,
+    conceptualUri
+  };
+}
+var KNOWN_EXTENSIONS;
+var init_uri = __esm({
+  "node_modules/wrx/src/core/uri.ts"() {
+    "use strict";
+    KNOWN_EXTENSIONS = /* @__PURE__ */ new Set([
+      ".ttl",
+      ".jsonld",
+      ".rdf",
+      ".nt",
+      ".nq",
+      ".n3",
+      ".trig",
+      ".xml",
+      ".html",
+      ".htm",
+      ".json"
+    ]);
+  }
+});
+
+// node_modules/wrx/src/provenance/serializer.ts
+function escapeTurtleLiteral(value) {
+  return value.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n").replace(/\r/g, "\\r");
+}
+function serializeProvModelToTurtle(model) {
+  let ttl = `@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+`;
+  ttl += `# Target Resource
+`;
+  ttl += `<${model.targetUri}> a prov:Entity ;
+`;
+  ttl += `    rdfs:label "Target Resource" .
+
+`;
+  ttl += `# Software Agent
+`;
+  ttl += `<urn:uuid:${model.agentId}> a prov:SoftwareAgent ;
+`;
+  ttl += `    rdfs:label "${escapeTurtleLiteral(model.agentLabel)}" .
+
+`;
+  if (model.plans.size > 0) {
+    ttl += `# Plans & Specifications
+`;
+    for (const [planUri, label] of model.plans.entries()) {
+      ttl += `<${planUri}> a prov:Plan ;
+`;
+      ttl += `    rdfs:label "${escapeTurtleLiteral(label)}" .
+
+`;
+    }
+  }
+  if (model.activities.size > 0) {
+    ttl += `# Discovery Activities
+`;
+    for (const act of model.activities.values()) {
+      ttl += `<urn:uuid:${act.id}> a prov:Activity ;
+`;
+      ttl += `    rdfs:label "${escapeTurtleLiteral(act.label)}" ;
+`;
+      ttl += `    prov:startedAtTime "${act.startedAtTime}"^^xsd:dateTime ;
+`;
+      if (act.endedAtTime) {
+        ttl += `    prov:endedAtTime "${act.endedAtTime}"^^xsd:dateTime ;
+`;
+      }
+      ttl += `    prov:wasAssociatedWith <urn:uuid:${model.agentId}> ;
+`;
+      ttl += `    prov:qualifiedAssociation [
+`;
+      ttl += `        a prov:Association ;
+`;
+      ttl += `        prov:agent <urn:uuid:${model.agentId}> ;
+`;
+      ttl += `        prov:hadPlan <${act.planUri}>
+`;
+      ttl += `    ]`;
+      for (const usedUri of act.used) {
+        ttl += ` ;
+    prov:used <${usedUri}>`;
+      }
+      for (const informedById of act.informedBy) {
+        ttl += ` ;
+    prov:wasInformedBy <urn:uuid:${informedById}>`;
+      }
+      ttl += ` .
+
+`;
+    }
+  }
+  if (model.entities.size > 0) {
+    ttl += `# Intermediary and Extracted Entities
+`;
+    for (const ent of model.entities.values()) {
+      ttl += `<${ent.uri}> a prov:Entity`;
+      if (ent.label) {
+        ttl += ` ;
+    rdfs:label "${escapeTurtleLiteral(ent.label)}"`;
+      }
+      if (ent.generatedAtTime) {
+        ttl += ` ;
+    prov:generatedAtTime "${ent.generatedAtTime}"^^xsd:dateTime`;
+      }
+      if (ent.generatedByActivityId) {
+        ttl += ` ;
+    prov:wasGeneratedBy <urn:uuid:${ent.generatedByActivityId}>`;
+      }
+      if (ent.value !== void 0) {
+        ttl += ` ;
+    prov:value "${escapeTurtleLiteral(ent.value)}"`;
+      }
+      for (const deriv of ent.derivations) {
+        ttl += ` ;
+    prov:wasDerivedFrom <${deriv.sourceUri}>`;
+        if (deriv.activityId || deriv.planUri) {
+          ttl += ` ;
+    prov:qualifiedDerivation [
+`;
+          ttl += `        a prov:Derivation ;
+`;
+          ttl += `        prov:entity <${deriv.sourceUri}>`;
+          if (deriv.activityId) {
+            ttl += ` ;
+        prov:hadActivity <urn:uuid:${deriv.activityId}>`;
+          }
+          if (deriv.planUri) {
+            ttl += ` ;
+        prov:hadPlan <${deriv.planUri}>`;
+          }
+          ttl += `
+    ]`;
+        }
+      }
+      ttl += ` .
+
+`;
+    }
+  }
+  return ttl;
+}
+var init_serializer = __esm({
+  "node_modules/wrx/src/provenance/serializer.ts"() {
+    "use strict";
+  }
+});
+
+// node_modules/wrx/src/provenance/tracker.ts
+var ProvenanceTracker;
+var init_tracker = __esm({
+  "node_modules/wrx/src/provenance/tracker.ts"() {
+    "use strict";
+    init_serializer();
+    ProvenanceTracker = class {
+      constructor(targetUri, agentLabel = "wrx v1.0.0") {
+        const agentId = globalThis.crypto ? globalThis.crypto.randomUUID() : Math.random().toString(36).slice(2);
+        this.model = {
+          targetUri,
+          agentId,
+          agentLabel,
+          activities: /* @__PURE__ */ new Map(),
+          entities: /* @__PURE__ */ new Map(),
+          plans: /* @__PURE__ */ new Map()
+        };
+      }
+      /**
+       * Registers and begins an activity.
+       */
+      startActivity(label, planUri) {
+        const id = globalThis.crypto ? globalThis.crypto.randomUUID() : Math.random().toString(36).slice(2);
+        const startedAtTime = (/* @__PURE__ */ new Date()).toISOString();
+        const activity = {
+          id,
+          label,
+          planUri,
+          startedAtTime,
+          used: /* @__PURE__ */ new Set(),
+          informedBy: /* @__PURE__ */ new Set()
+        };
+        this.model.activities.set(id, activity);
+        if (!this.model.plans.has(planUri)) {
+          this.model.plans.set(planUri, label + " Specification");
+        }
+        return id;
+      }
+      /**
+       * Marks an activity as ended.
+       */
+      endActivity(activityId) {
+        const act = this.model.activities.get(activityId);
+        if (act && !act.endedAtTime) {
+          act.endedAtTime = (/* @__PURE__ */ new Date()).toISOString();
+        }
+      }
+      /**
+       * Records that an activity used a given entity.
+       */
+      recordUsage(activityId, entityUri) {
+        const act = this.model.activities.get(activityId);
+        if (act) {
+          act.used.add(entityUri);
+        }
+      }
+      /**
+       * Records that an activity was informed by a prior activity.
+       */
+      recordInformedBy(activityId, priorActivityId) {
+        const act = this.model.activities.get(activityId);
+        if (act) {
+          act.informedBy.add(priorActivityId);
+        }
+      }
+      /**
+       * Records that an entity was derived from another entity.
+       */
+      recordDerivation(targetEntityUri, derivedFromUri, activityId, planUri) {
+        let entity = this.model.entities.get(targetEntityUri);
+        if (!entity) {
+          entity = {
+            uri: targetEntityUri,
+            derivations: []
+          };
+          this.model.entities.set(targetEntityUri, entity);
+        }
+        entity.derivations.push({
+          sourceUri: derivedFromUri,
+          activityId,
+          planUri
+        });
+      }
+      /**
+       * Records a successfully extracted metadata entity output.
+       */
+      recordOutput(outputUri, payload, activityId, planUri, derivedFromUri) {
+        const generatedAtTime = (/* @__PURE__ */ new Date()).toISOString();
+        const source = derivedFromUri || this.model.targetUri;
+        const entity = {
+          uri: outputUri,
+          label: "Extracted RDF Metadata",
+          generatedByActivityId: activityId,
+          generatedAtTime,
+          value: payload,
+          derivations: [
+            {
+              sourceUri: source,
+              activityId,
+              planUri
+            }
+          ]
+        };
+        this.model.entities.set(outputUri, entity);
+      }
+      /**
+       * Serializes the entire provenance graph to pure W3C PROV-O RDF Turtle.
+       */
+      toTurtle() {
+        return serializeProvModelToTurtle(this.model);
+      }
+    };
+  }
+});
+
+// node_modules/wrx/src/harvesters/types.ts
+var init_types = __esm({
+  "node_modules/wrx/src/harvesters/types.ts"() {
+    "use strict";
+  }
+});
+
+// node_modules/wrx/src/core/utils.ts
+function baseMime(contentType) {
+  if (!contentType) return "";
+  const semi = contentType.indexOf(";");
+  return (semi === -1 ? contentType : contentType.slice(0, semi)).trim().toLowerCase();
+}
+function isRDFMime(mime) {
+  const normalized = (mime ?? "").toLowerCase().trim();
+  return normalized === "text/turtle" || normalized === "application/ld+json" || normalized === "application/rdf+xml" || normalized === "application/n-triples" || normalized === "application/n-quads" || normalized === "application/trig" || normalized === "text/n3";
+}
+function isLinksetMime(mime) {
+  const normalized = (mime ?? "").toLowerCase().trim();
+  return normalized === "application/linkset+json" || normalized === "application/linkset";
+}
+var init_utils = __esm({
+  "node_modules/wrx/src/core/utils.ts"() {
+    "use strict";
+  }
+});
+
+// node_modules/wrx/src/harvesters/conneg-harvester.ts
+async function harvestConneg(ctx) {
+  const hits = [];
+  const actId = ctx.tracker.startActivity("Direct Content Negotiation", CONNEG_PLAN_URI);
+  ctx.tracker.recordUsage(actId, ctx.targetUri);
+  try {
+    if (ctx.all) {
+      const seenMimes = /* @__PURE__ */ new Set();
+      for (const mime of RDF_MIMES) {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), ctx.timeout);
+          const res = await fetch(ctx.targetUri, {
+            headers: {
+              "Accept": mime,
+              "User-Agent": ctx.userAgent || DEFAULT_USER_AGENT
+            },
+            signal: controller.signal
+          });
+          clearTimeout(timer);
+          if (res.ok) {
+            const resCt = baseMime(res.headers.get("content-type") || "");
+            const body = await res.text();
+            if (!ctx.initialResponse) {
+              ctx.initialResponse = res;
+              ctx.initialMime = resCt;
+              ctx.initialBody = body;
+            }
+            if (isRDFMime(resCt) && body.trim().length > 0 && !seenMimes.has(resCt)) {
+              seenMimes.add(resCt);
+              const outputUri = `${ctx.targetUri}#metadata-${resCt}`;
+              ctx.tracker.recordOutput(outputUri, body, actId, CONNEG_PLAN_URI, ctx.targetUri);
+              hits.push({
+                uri: ctx.targetUri,
+                url: ctx.targetUri,
+                content: body,
+                mime: resCt,
+                format: resCt,
+                source: "content-negotiation"
+              });
+            }
+          }
+        } catch {
+        }
+      }
+    } else {
+      let res = ctx.initialResponse;
+      if (!res) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), ctx.timeout);
+        res = await fetch(ctx.targetUri, {
+          headers: {
+            "Accept": `${RDF_ACCEPT}, text/html;q=0.9, */*;q=0.1`,
+            "User-Agent": ctx.userAgent || DEFAULT_USER_AGENT
+          },
+          signal: controller.signal
+        });
+        clearTimeout(timer);
+        ctx.initialResponse = res;
+      }
+      const contentType = res.headers.get("content-type") || "";
+      const mime = baseMime(contentType);
+      ctx.initialMime = mime;
+      const bodyText = await res.text();
+      ctx.initialBody = bodyText;
+      if (res.ok && isRDFMime(mime) && bodyText.trim().length > 0) {
+        const outputUri = `${ctx.targetUri}#metadata`;
+        ctx.tracker.recordOutput(outputUri, bodyText, actId, CONNEG_PLAN_URI, ctx.targetUri);
+        hits.push({
+          uri: ctx.targetUri,
+          url: ctx.targetUri,
+          content: bodyText,
+          mime,
+          format: mime,
+          source: "content-negotiation"
+        });
+      }
+    }
+  } catch {
+  } finally {
+    ctx.tracker.endActivity(actId);
+  }
+  return hits;
+}
+var CONNEG_PLAN_URI;
+var init_conneg_harvester = __esm({
+  "node_modules/wrx/src/harvesters/conneg-harvester.ts"() {
+    "use strict";
+    init_constants();
+    init_utils();
+    CONNEG_PLAN_URI = "https://www.rfc-editor.org/rfc/rfc9110#section-12";
+  }
+});
+
+// node_modules/wrx/src/core/mime.ts
+function looksLikeJsonLd(text) {
+  try {
+    const obj = JSON.parse(text);
+    const records = Array.isArray(obj) ? obj : [obj];
+    return records.some(
+      (item) => typeof item === "object" && item !== null && ("@context" in item || "@type" in item || "@graph" in item)
+    );
+  } catch {
+    return false;
+  }
+}
+function resolveRdfFormat(responseCt, declaredType, body) {
+  const ct = (responseCt ?? "").toLowerCase().trim();
+  if (RDF_MIME_SET.has(ct)) return ct;
+  if (declaredType && RDF_MIME_SET.has(declaredType.toLowerCase().trim()) && ct === "application/json" && looksLikeJsonLd(body)) {
+    return declaredType;
+  }
+  return null;
+}
+function formatFromMime(mime) {
+  const m2 = (mime || "").toLowerCase().trim();
+  if (m2 === "text/turtle" || m2 === "application/turtle") return "turtle";
+  if (m2 === "application/ld+json") return "jsonld";
+  if (m2 === "application/n-triples") return "ntriples";
+  if (m2 === "application/n-quads") return "nquads";
+  if (m2 === "application/rdf+xml") return "rdfxml";
+  if (m2 === "application/trig") return "trig";
+  if (m2 === "text/n3") return "n3";
+  return "unknown";
+}
+var init_mime = __esm({
+  "node_modules/wrx/src/core/mime.ts"() {
+    "use strict";
+    init_constants();
+  }
+});
+
+// node_modules/wrx/src/parsers/rfc8288-link.ts
+function splitLinkHeaderEntries(headerValue) {
+  const entries = [];
+  let current = "";
+  let inQuotes = false;
+  let inBrackets = false;
+  for (let i5 = 0; i5 < headerValue.length; i5++) {
+    const char = headerValue[i5];
+    if (char === "\\" && inQuotes && i5 + 1 < headerValue.length) {
+      current += char + headerValue[i5 + 1];
+      i5++;
+      continue;
+    }
+    if (char === '"') {
+      inQuotes = !inQuotes;
+    } else if (char === "<" && !inQuotes) {
+      inBrackets = true;
+    } else if (char === ">" && !inQuotes) {
+      inBrackets = false;
+    } else if (char === "," && !inQuotes && !inBrackets) {
+      if (current.trim()) {
+        entries.push(current.trim());
+      }
+      current = "";
+      continue;
+    }
+    current += char;
+  }
+  if (current.trim()) {
+    entries.push(current.trim());
+  }
+  return entries;
+}
+function parseParameters(paramString) {
+  const params = {};
+  const parts = paramString.split(";");
+  for (const part of parts) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const eqIndex = trimmed.indexOf("=");
+    if (eqIndex === -1) {
+      params[trimmed.toLowerCase()] = "";
+      continue;
+    }
+    const key = trimmed.slice(0, eqIndex).trim().toLowerCase();
+    let val = trimmed.slice(eqIndex + 1).trim();
+    if (val.startsWith('"') && val.endsWith('"') && val.length >= 2) {
+      val = val.slice(1, -1).replace(/\\"/g, '"');
+    }
+    params[key] = val;
+  }
+  return params;
+}
+function parseRfc8288LinkHeader(headerValue, baseUri) {
+  if (!headerValue || typeof headerValue !== "string") {
+    return [];
+  }
+  const results = [];
+  const entries = splitLinkHeaderEntries(headerValue);
+  for (const entry of entries) {
+    const match = entry.match(/^\s*<([^>]+)>(.*)$/);
+    if (!match) continue;
+    const rawUri = match[1].trim();
+    const resolvedUri = baseUri ? resolveRelativeUrl(rawUri, baseUri) : rawUri;
+    const paramStr = match[2] || "";
+    const params = parseParameters(paramStr);
+    const relTokens = (params.rel || "").toLowerCase().split(/\s+/).map((r5) => r5.trim()).filter(Boolean);
+    const link = {
+      uri: resolvedUri,
+      rel: relTokens
+    };
+    if (params.type) link.type = params.type.toLowerCase().trim();
+    if (params.profile) link.profile = params.profile.trim();
+    if (params.anchor) {
+      link.anchor = baseUri ? resolveRelativeUrl(params.anchor.trim(), baseUri) : params.anchor.trim();
+    }
+    if (params.title) link.title = params.title;
+    for (const [k2, v2] of Object.entries(params)) {
+      if (!["rel", "type", "profile", "anchor", "title"].includes(k2)) {
+        link[k2] = v2;
+      }
+    }
+    results.push(link);
+  }
+  return results;
+}
+function findLinkRelations(links, rel) {
+  const targetRel = rel.toLowerCase().trim();
+  return links.filter((link) => link.rel.includes(targetRel));
+}
+function getSelfConceptualUri(links, fallbackBaseUri) {
+  const selfLinks = findLinkRelations(links, "self");
+  if (selfLinks.length > 0 && selfLinks[0].uri) {
+    return selfLinks[0].uri;
+  }
+  return null;
+}
+var init_rfc8288_link = __esm({
+  "node_modules/wrx/src/parsers/rfc8288-link.ts"() {
+    "use strict";
+    init_uri();
+  }
+});
+
+// node_modules/wrx/src/parsers/rfc9264-linkset.ts
+function parseLinksetJson(jsonContent, baseUri) {
+  let doc;
+  if (typeof jsonContent === "string") {
+    try {
+      doc = JSON.parse(jsonContent);
+    } catch {
+      return [];
+    }
+  } else {
+    doc = jsonContent;
+  }
+  if (!doc || typeof doc !== "object") {
+    return [];
+  }
+  const linksetArray = Array.isArray(doc) ? doc : Array.isArray(doc.linkset) ? doc.linkset : [];
+  const entries = [];
+  for (const block of linksetArray) {
+    if (!block || typeof block !== "object") continue;
+    const rawAnchor = typeof block.anchor === "string" ? block.anchor : baseUri;
+    const resolvedAnchor = resolveRelativeUrl(rawAnchor, baseUri);
+    for (const [key, value] of Object.entries(block)) {
+      if (key === "anchor") continue;
+      const targets = Array.isArray(value) ? value : [value];
+      for (const target of targets) {
+        if (!target || typeof target !== "object" || typeof target.href !== "string") {
+          continue;
+        }
+        const resolvedHref = resolveRelativeUrl(target.href, baseUri);
+        const relTokens = key.toLowerCase().split(/\s+/).filter(Boolean);
+        const entry = {
+          anchor: resolvedAnchor,
+          href: resolvedHref,
+          rel: relTokens
+        };
+        if (typeof target.type === "string") entry.type = target.type.toLowerCase().trim();
+        if (typeof target.profile === "string") entry.profile = target.profile.trim();
+        if (typeof target.title === "string") entry.title = target.title;
+        for (const [k2, v2] of Object.entries(target)) {
+          if (!["href", "type", "profile", "title"].includes(k2)) {
+            entry[k2] = v2;
+          }
+        }
+        entries.push(entry);
+      }
+    }
+  }
+  return entries;
+}
+function parseLinksetText(textContent, baseUri) {
+  const webLinks = parseRfc8288LinkHeader(textContent, baseUri);
+  return webLinks.map((link) => {
+    const anchor = link.anchor ? resolveRelativeUrl(link.anchor, baseUri) : baseUri;
+    return {
+      anchor,
+      href: link.uri,
+      rel: link.rel,
+      type: link.type,
+      profile: link.profile,
+      title: link.title
+    };
+  });
+}
+function filterLinksetForTarget(entries, targetUri, conceptualUri) {
+  const targetSet = /* @__PURE__ */ new Set();
+  targetSet.add(targetUri);
+  if (conceptualUri) {
+    targetSet.add(conceptualUri);
+  }
+  return entries.filter((entry) => targetSet.has(entry.anchor));
+}
+var init_rfc9264_linkset = __esm({
+  "node_modules/wrx/src/parsers/rfc9264-linkset.ts"() {
+    "use strict";
+    init_uri();
+    init_rfc8288_link();
+  }
+});
+
+// node_modules/wrx/src/harvesters/link-header-harvester.ts
+async function fetchMetadataTarget(targetUrl, ctx, actId, planUri, derivedFromUri, sourceLabel, declaredType) {
+  const visitedKey = `${targetUrl}#rdf:${declaredType || ""}`;
+  if (ctx.visitedUrls.has(visitedKey)) return null;
+  ctx.visitedUrls.add(visitedKey);
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ctx.timeout);
+    const acceptHeader = declaredType ? `${declaredType}, ${RDF_ACCEPT}` : RDF_ACCEPT;
+    const res = await fetch(targetUrl, {
+      headers: {
+        "Accept": acceptHeader,
+        "User-Agent": ctx.userAgent || DEFAULT_USER_AGENT
+      },
+      signal: controller.signal
+    });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const rawCt = res.headers.get("content-type") || "";
+    const mime = baseMime(rawCt);
+    const body = await res.text();
+    const format = resolveRdfFormat(mime, declaredType, body);
+    if ((isRDFMime(mime) || format) && body.trim().length > 0) {
+      const finalFormat = format || mime;
+      const outputUri = `${ctx.targetUri}#metadata`;
+      ctx.tracker.recordDerivation(targetUrl, derivedFromUri, actId, planUri);
+      ctx.tracker.recordOutput(outputUri, body, actId, planUri, targetUrl);
+      return {
+        uri: ctx.targetUri,
+        url: targetUrl,
+        content: body,
+        mime: finalFormat,
+        format: finalFormat,
+        source: sourceLabel
+      };
+    }
+  } catch {
+  }
+  return null;
+}
+async function harvestLinkHeaders(ctx) {
+  const hits = [];
+  const linkHeader = ctx.initialResponse?.headers.get("link");
+  const actId = ctx.tracker.startActivity("HTTP Link Header Inspection", RFC8288_PLAN_URI);
+  ctx.tracker.recordUsage(actId, ctx.targetUri);
+  try {
+    const parsedLinks = linkHeader ? parseRfc8288LinkHeader(linkHeader, ctx.targetUri) : [];
+    const selfUri = getSelfConceptualUri(parsedLinks, ctx.targetUri);
+    if (selfUri) {
+      ctx.conceptualUri = selfUri;
+    }
+    const describedByLinks = findLinkRelations(parsedLinks, "describedby");
+    for (const p3 of findLinkRelations(parsedLinks, "profile")) {
+      if (p3.type && isRDFMime(p3.type)) {
+        describedByLinks.push(p3);
+      }
+    }
+    for (const link of describedByLinks) {
+      const hit = await fetchMetadataTarget(
+        link.uri,
+        ctx,
+        actId,
+        RFC8288_PLAN_URI,
+        ctx.targetUri,
+        "signposting-link-header",
+        link.type
+      );
+      if (hit) {
+        hits.push(hit);
+        if (!ctx.all) {
+          return hits;
+        }
+      }
+    }
+    const linksetCandidates = /* @__PURE__ */ new Set();
+    const linksetLinks = findLinkRelations(parsedLinks, "linkset");
+    for (const link of linksetLinks) {
+      linksetCandidates.add(link.uri);
+    }
+    for (const link of findLinkRelations(parsedLinks, "profile")) {
+      if (link.type && (isLinksetMime(link.type) || link.type.includes("linkset"))) {
+        linksetCandidates.add(link.uri);
+      }
+    }
+    if (linksetCandidates.size === 0 || ctx.all) {
+      linksetCandidates.add(ctx.targetUri);
+    }
+    for (const linksetUrl of linksetCandidates) {
+      const visitedKey = `${linksetUrl}#linkset`;
+      if (ctx.visitedUrls.has(visitedKey)) continue;
+      ctx.visitedUrls.add(visitedKey);
+      const linksetActId = ctx.tracker.startActivity("RFC 9264 Linkset Resolution", RFC9264_PLAN_URI);
+      ctx.tracker.recordUsage(linksetActId, linksetUrl);
+      ctx.tracker.recordInformedBy(linksetActId, actId);
+      ctx.tracker.recordDerivation(linksetUrl, ctx.targetUri, linksetActId, RFC9264_PLAN_URI);
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), ctx.timeout);
+        const res = await fetch(linksetUrl, {
+          headers: {
+            "Accept": "application/linkset+json, application/linkset;q=0.9, text/plain;q=0.5",
+            "User-Agent": ctx.userAgent || DEFAULT_USER_AGENT
+          },
+          signal: controller.signal
+        });
+        clearTimeout(timer);
+        if (res.ok) {
+          const contentType = (res.headers.get("content-type") || "").toLowerCase();
+          const bodyText = await res.text();
+          const isLinkset = contentType.includes("application/linkset") || contentType.includes("application/ld+json") || bodyText.trim().startsWith("{") && bodyText.includes("linkset");
+          if (isLinkset) {
+            let entries = contentType.includes("application/linkset+json") || contentType.includes("application/ld+json") || bodyText.trim().startsWith("{") ? parseLinksetJson(bodyText, linksetUrl) : parseLinksetText(bodyText, linksetUrl);
+            const matched = filterLinksetForTarget(entries, ctx.targetUri, ctx.conceptualUri);
+            for (const item of matched) {
+              if (item.rel.includes("describedby") || item.rel.includes("alternate") || item.rel.includes("item")) {
+                const hit = await fetchMetadataTarget(
+                  item.href,
+                  ctx,
+                  linksetActId,
+                  RFC9264_PLAN_URI,
+                  linksetUrl,
+                  "linkset",
+                  item.type
+                );
+                if (hit) hits.push(hit);
+              }
+            }
+          }
+        }
+      } catch {
+      } finally {
+        ctx.tracker.endActivity(linksetActId);
+      }
+    }
+  } finally {
+    ctx.tracker.endActivity(actId);
+  }
+  return hits;
+}
+var RFC8288_PLAN_URI, RFC9264_PLAN_URI;
+var init_link_header_harvester = __esm({
+  "node_modules/wrx/src/harvesters/link-header-harvester.ts"() {
+    "use strict";
+    init_constants();
+    init_utils();
+    init_mime();
+    init_rfc8288_link();
+    init_rfc9264_linkset();
+    RFC8288_PLAN_URI = "https://www.rfc-editor.org/rfc/rfc8288";
+    RFC9264_PLAN_URI = "https://www.rfc-editor.org/rfc/rfc9264";
+  }
+});
+
+// node_modules/wrx/src/parsers/html-link.ts
+function parseHtmlDiscovery(htmlContent, baseUri) {
+  if (!htmlContent || typeof htmlContent !== "string") {
+    return {
+      links: [],
+      embeddedRdf: [],
+      selfConceptualUri: null
+    };
+  }
+  const links = [];
+  const embeddedRdf = [];
+  let selfConceptualUri = null;
+  const linkTagRegex = /<link\b([^>]*)\/?>/gi;
+  let match;
+  while ((match = linkTagRegex.exec(htmlContent)) !== null) {
+    const attrString = match[1];
+    const relMatch = attrString.match(/\brel\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+    const hrefMatch = attrString.match(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+    const typeMatch = attrString.match(/\btype\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+    const profileMatch = attrString.match(/\bprofile\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+    const titleMatch = attrString.match(/\btitle\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+    const rawHref = (hrefMatch ? hrefMatch[1] ?? hrefMatch[2] ?? hrefMatch[3] : "")?.trim();
+    if (!rawHref) continue;
+    const rawRel = (relMatch ? relMatch[1] ?? relMatch[2] ?? relMatch[3] : "")?.trim() || "";
+    const relTokens = rawRel.toLowerCase().split(/\s+/).filter(Boolean);
+    const resolvedHref = resolveRelativeUrl(rawHref, baseUri);
+    const linkItem = {
+      rel: relTokens,
+      href: resolvedHref
+    };
+    if (typeMatch) {
+      linkItem.type = (typeMatch[1] ?? typeMatch[2] ?? typeMatch[3])?.trim().toLowerCase();
+    }
+    if (profileMatch) {
+      linkItem.profile = (profileMatch[1] ?? profileMatch[2] ?? profileMatch[3])?.trim();
+    }
+    if (titleMatch) {
+      linkItem.title = (titleMatch[1] ?? titleMatch[2] ?? titleMatch[3])?.trim();
+    }
+    if (relTokens.includes("self") && !selfConceptualUri) {
+      selfConceptualUri = resolvedHref;
+    }
+    links.push(linkItem);
+  }
+  const scriptRegex = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+  while ((match = scriptRegex.exec(htmlContent)) !== null) {
+    const attrString = match[1];
+    const scriptBody = match[2]?.trim();
+    if (!scriptBody) continue;
+    const typeMatch = attrString.match(/\btype\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+    const mime = (typeMatch ? typeMatch[1] ?? typeMatch[2] ?? typeMatch[3] : "")?.trim().toLowerCase();
+    if (mime === "application/ld+json") {
+      embeddedRdf.push({
+        content: scriptBody,
+        mime: "application/ld+json",
+        format: "jsonld"
+      });
+    } else if (mime === "text/turtle" || mime === "application/turtle") {
+      embeddedRdf.push({
+        content: scriptBody,
+        mime: "text/turtle",
+        format: "turtle"
+      });
+    } else if (mime === "application/rdf+xml") {
+      embeddedRdf.push({
+        content: scriptBody,
+        mime: "application/rdf+xml",
+        format: "rdfxml"
+      });
+    } else if (mime === "text/n3") {
+      embeddedRdf.push({
+        content: scriptBody,
+        mime: "text/n3",
+        format: "n3"
+      });
+    }
+  }
+  return {
+    links,
+    embeddedRdf,
+    selfConceptualUri
+  };
+}
+var init_html_link = __esm({
+  "node_modules/wrx/src/parsers/html-link.ts"() {
+    "use strict";
+    init_uri();
+  }
+});
+
+// node_modules/wrx/src/harvesters/html-signposting-harvester.ts
+async function harvestHtmlSignposting(ctx) {
+  const hits = [];
+  let htmlText = "";
+  if (ctx.initialMime === "text/html" && ctx.initialBody) {
+    htmlText = ctx.initialBody;
+  } else {
+    const targetUrl = ctx.conceptualUri || ctx.targetUri;
+    if (ctx.visitedUrls.has(targetUrl + "#html")) return hits;
+    ctx.visitedUrls.add(targetUrl + "#html");
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), ctx.timeout);
+      const res = await fetch(targetUrl, {
+        headers: {
+          "Accept": "text/html, application/xhtml+xml;q=0.9",
+          "User-Agent": ctx.userAgent || DEFAULT_USER_AGENT
+        },
+        signal: controller.signal
+      });
+      clearTimeout(timer);
+      if (res.ok) {
+        const mime = baseMime(res.headers.get("content-type") || "");
+        if (mime === "text/html" || mime === "application/xhtml+xml") {
+          htmlText = await res.text();
+        }
+      }
+    } catch {
+      return hits;
+    }
+  }
+  if (!htmlText) return hits;
+  const actId = ctx.tracker.startActivity("HTML Signposting & Embedded Discovery", HTML_PLAN_URI);
+  ctx.tracker.recordUsage(actId, ctx.targetUri);
+  try {
+    const discovery = parseHtmlDiscovery(htmlText, ctx.targetUri);
+    if (discovery.selfConceptualUri) {
+      ctx.conceptualUri = discovery.selfConceptualUri;
+    }
+    for (const embedded of discovery.embeddedRdf) {
+      const outputUri = `${ctx.targetUri}#metadata-embedded-${hits.length + 1}`;
+      ctx.tracker.recordOutput(outputUri, embedded.content, actId, HTML_PLAN_URI, ctx.targetUri);
+      hits.push({
+        uri: ctx.targetUri,
+        url: ctx.targetUri,
+        content: embedded.content,
+        mime: embedded.mime,
+        format: embedded.mime,
+        source: "embedded-script"
+      });
+    }
+    for (const link of discovery.links) {
+      if (!link.rel.includes("describedby") && !link.rel.includes("alternate")) {
+        continue;
+      }
+      const linkTarget = link.href;
+      if (ctx.visitedUrls.has(linkTarget)) continue;
+      ctx.visitedUrls.add(linkTarget);
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), ctx.timeout);
+        const res = await fetch(linkTarget, {
+          headers: {
+            "Accept": RDF_ACCEPT,
+            "User-Agent": ctx.userAgent || DEFAULT_USER_AGENT
+          },
+          signal: controller.signal
+        });
+        clearTimeout(timer);
+        if (res.ok) {
+          const mime = baseMime(res.headers.get("content-type") || "");
+          const body = await res.text();
+          if (isRDFMime(mime) && body.trim().length > 0) {
+            const outputUri = `${ctx.targetUri}#metadata`;
+            ctx.tracker.recordDerivation(linkTarget, ctx.targetUri, actId, HTML_PLAN_URI);
+            ctx.tracker.recordOutput(outputUri, body, actId, HTML_PLAN_URI, linkTarget);
+            hits.push({
+              uri: ctx.targetUri,
+              url: linkTarget,
+              content: body,
+              mime,
+              format: mime,
+              source: "signposting-html-link"
+            });
+          }
+        }
+      } catch {
+      }
+    }
+  } finally {
+    ctx.tracker.endActivity(actId);
+  }
+  return hits;
+}
+var HTML_PLAN_URI;
+var init_html_signposting_harvester = __esm({
+  "node_modules/wrx/src/harvesters/html-signposting-harvester.ts"() {
+    "use strict";
+    init_constants();
+    init_utils();
+    init_html_link();
+    HTML_PLAN_URI = "https://www.w3.org/TR/html5/";
+  }
+});
+
+// node_modules/wrx/src/parsers/robots-txt.ts
+function parseRobotsTxtSitemaps(robotsContent, baseOrigin) {
+  if (!robotsContent || typeof robotsContent !== "string") {
+    return [];
+  }
+  const sitemaps = /* @__PURE__ */ new Set();
+  const lines = robotsContent.split(/\r?\n/);
+  for (const rawLine of lines) {
+    const commentIndex = rawLine.indexOf("#");
+    const cleanLine = (commentIndex >= 0 ? rawLine.slice(0, commentIndex) : rawLine).trim();
+    if (!cleanLine) continue;
+    const colonIndex = cleanLine.indexOf(":");
+    if (colonIndex === -1) continue;
+    const fieldName = cleanLine.slice(0, colonIndex).trim().toLowerCase();
+    const fieldValue = cleanLine.slice(colonIndex + 1).trim();
+    if (fieldName === "sitemap" && fieldValue) {
+      const resolved = resolveRelativeUrl(fieldValue, baseOrigin);
+      sitemaps.add(resolved);
+    }
+  }
+  return [...sitemaps];
+}
+var init_robots_txt = __esm({
+  "node_modules/wrx/src/parsers/robots-txt.ts"() {
+    "use strict";
+    init_uri();
+  }
+});
+
+// node_modules/wrx/src/parsers/sitemap-xml.ts
+function extractLinksFromUrlBlock(urlBlock, baseUri) {
+  const links = [];
+  const linkRegex = /<(?:(?:xhtml:)?link|rs:ln)\b([^>]*)\/?>/gi;
+  let match;
+  while ((match = linkRegex.exec(urlBlock)) !== null) {
+    const attrString = match[1];
+    const relMatch = attrString.match(/\brel\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+    const hrefMatch = attrString.match(/\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+    const typeMatch = attrString.match(/\btype\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+    const profileMatch = attrString.match(/\bprofile\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+    const rawHref = (hrefMatch ? hrefMatch[1] ?? hrefMatch[2] ?? hrefMatch[3] : "")?.trim();
+    if (!rawHref) continue;
+    const rawRel = (relMatch ? relMatch[1] ?? relMatch[2] ?? relMatch[3] : "")?.trim() || "";
+    const relTokens = rawRel.toLowerCase().split(/\s+/).filter(Boolean);
+    const link = {
+      rel: relTokens,
+      href: resolveRelativeUrl(rawHref, baseUri)
+    };
+    if (typeMatch) {
+      link.type = (typeMatch[1] ?? typeMatch[2] ?? typeMatch[3])?.trim().toLowerCase();
+    }
+    if (profileMatch) {
+      link.profile = (profileMatch[1] ?? profileMatch[2] ?? profileMatch[3])?.trim();
+    }
+    links.push(link);
+  }
+  return links;
+}
+function parseSitemapXml(xmlContent, baseUri, targetUris = []) {
+  if (!xmlContent || typeof xmlContent !== "string") {
+    return {
+      isIndex: false,
+      sitemapUrls: [],
+      matchedUrls: []
+    };
+  }
+  const cleanXml = xmlContent.trim();
+  const normalizedTargets = new Set(targetUris.map((u3) => u3.trim()).filter(Boolean));
+  if (/<sitemapindex\b/i.test(cleanXml)) {
+    const sitemapUrls = [];
+    const sitemapBlockRegex = /<sitemap\b[^>]*>([\s\S]*?)<\/sitemap>/gi;
+    let sitemapMatch;
+    while ((sitemapMatch = sitemapBlockRegex.exec(cleanXml)) !== null) {
+      const block = sitemapMatch[1];
+      const locMatch = block.match(/<loc\b[^>]*>([\s\S]*?)<\/loc>/i);
+      if (locMatch && locMatch[1]) {
+        const rawLoc = locMatch[1].trim();
+        if (rawLoc) {
+          sitemapUrls.push(resolveRelativeUrl(rawLoc, baseUri));
+        }
+      }
+    }
+    return {
+      isIndex: true,
+      sitemapUrls,
+      matchedUrls: []
+    };
+  }
+  const matchedUrls = [];
+  const urlBlockRegex = /<url\b[^>]*>([\s\S]*?)<\/url>/gi;
+  let urlMatch;
+  while ((urlMatch = urlBlockRegex.exec(cleanXml)) !== null) {
+    const block = urlMatch[1];
+    const locMatch = block.match(/<loc\b[^>]*>([\s\S]*?)<\/loc>/i);
+    if (!locMatch || !locMatch[1]) continue;
+    const rawLoc = locMatch[1].trim();
+    const resolvedLoc = resolveRelativeUrl(rawLoc, baseUri);
+    if (normalizedTargets.size > 0 && !normalizedTargets.has(resolvedLoc) && !normalizedTargets.has(rawLoc)) {
+      continue;
+    }
+    const links = extractLinksFromUrlBlock(block, baseUri);
+    matchedUrls.push({
+      loc: resolvedLoc,
+      links
+    });
+  }
+  return {
+    isIndex: false,
+    sitemapUrls: [],
+    matchedUrls
+  };
+}
+var init_sitemap_xml = __esm({
+  "node_modules/wrx/src/parsers/sitemap-xml.ts"() {
+    "use strict";
+    init_uri();
+  }
+});
+
+// node_modules/wrx/src/harvesters/domain-sitemap-harvester.ts
+async function harvestDomainSitemap(ctx) {
+  const hits = [];
+  let origin;
+  try {
+    origin = new URL(ctx.conceptualUri || ctx.targetUri).origin;
+  } catch {
+    return hits;
+  }
+  const robotsUrl = `${origin}/robots.txt`;
+  let sitemapQueue = [];
+  const robotsActId = ctx.tracker.startActivity("Interrogate Host robots.txt", ROBOTS_PLAN_URI);
+  ctx.tracker.recordUsage(robotsActId, ctx.targetUri);
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ctx.timeout);
+    const robotsRes = await fetch(robotsUrl, {
+      headers: { "User-Agent": ctx.userAgent || DEFAULT_USER_AGENT },
+      signal: controller.signal
+    });
+    clearTimeout(timer);
+    if (robotsRes.ok) {
+      const robotsText = await robotsRes.text();
+      ctx.tracker.recordDerivation(robotsUrl, ctx.targetUri, robotsActId, ROBOTS_PLAN_URI);
+      const sitemaps = parseRobotsTxtSitemaps(robotsText, origin);
+      for (const s4 of sitemaps) {
+        sitemapQueue.push({ url: s4, depth: 1 });
+      }
+    }
+  } catch {
+  } finally {
+    ctx.tracker.endActivity(robotsActId);
+  }
+  if (sitemapQueue.length === 0) {
+    sitemapQueue.push({ url: `${origin}/sitemap.xml`, depth: 1 });
+  }
+  const visitedSitemaps = /* @__PURE__ */ new Set();
+  const sitemapActId = ctx.tracker.startActivity("Harvest Sitemaps & ResourceSync Links", SITEMAP_PLAN_URI);
+  ctx.tracker.recordUsage(sitemapActId, robotsUrl);
+  ctx.tracker.recordInformedBy(sitemapActId, robotsActId);
+  try {
+    while (sitemapQueue.length > 0 && visitedSitemaps.size < 50) {
+      const item = sitemapQueue.shift();
+      if (visitedSitemaps.has(item.url)) continue;
+      visitedSitemaps.add(item.url);
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), ctx.timeout);
+        const res = await fetch(item.url, {
+          headers: {
+            "Accept": "application/xml, text/xml;q=0.9, */*;q=0.1",
+            "User-Agent": ctx.userAgent || DEFAULT_USER_AGENT
+          },
+          signal: controller.signal
+        });
+        clearTimeout(timer);
+        if (!res.ok) continue;
+        const xmlText = await res.text();
+        ctx.tracker.recordDerivation(item.url, robotsUrl, sitemapActId, SITEMAP_PLAN_URI);
+        const parsed = parseSitemapXml(xmlText, item.url, [ctx.targetUri, ctx.conceptualUri]);
+        if (parsed.isIndex && item.depth < 2) {
+          for (const sub of parsed.sitemapUrls) {
+            if (!visitedSitemaps.has(sub)) {
+              sitemapQueue.push({ url: sub, depth: item.depth + 1 });
+            }
+          }
+          continue;
+        }
+        for (const urlEntry of parsed.matchedUrls) {
+          for (const link of urlEntry.links) {
+            if (ctx.visitedUrls.has(link.href)) continue;
+            ctx.visitedUrls.add(link.href);
+            try {
+              const linkController = new AbortController();
+              const linkTimer = setTimeout(() => linkController.abort(), ctx.timeout);
+              const metaRes = await fetch(link.href, {
+                headers: {
+                  "Accept": RDF_ACCEPT,
+                  "User-Agent": ctx.userAgent || DEFAULT_USER_AGENT
+                },
+                signal: linkController.signal
+              });
+              clearTimeout(linkTimer);
+              if (metaRes.ok) {
+                const mime = baseMime(metaRes.headers.get("content-type") || "");
+                const body = await metaRes.text();
+                if (isRDFMime(mime) && body.trim().length > 0) {
+                  const format = formatFromMime(mime);
+                  const outputUri = `${ctx.targetUri}#metadata`;
+                  ctx.tracker.recordDerivation(link.href, item.url, sitemapActId, SITEMAP_PLAN_URI);
+                  ctx.tracker.recordOutput(outputUri, body, sitemapActId, SITEMAP_PLAN_URI, link.href);
+                  hits.push({
+                    uri: ctx.targetUri,
+                    url: link.href,
+                    content: body,
+                    mime,
+                    format: mime,
+                    source: "sitemap-signposting"
+                  });
+                }
+              }
+            } catch {
+            }
+          }
+        }
+      } catch {
+      }
+    }
+  } finally {
+    ctx.tracker.endActivity(sitemapActId);
+  }
+  return hits;
+}
+var ROBOTS_PLAN_URI, SITEMAP_PLAN_URI;
+var init_domain_sitemap_harvester = __esm({
+  "node_modules/wrx/src/harvesters/domain-sitemap-harvester.ts"() {
+    "use strict";
+    init_constants();
+    init_utils();
+    init_mime();
+    init_robots_txt();
+    init_sitemap_xml();
+    ROBOTS_PLAN_URI = "https://www.rfc-editor.org/rfc/rfc9309";
+    SITEMAP_PLAN_URI = "http://www.openarchives.org/rs/1.1/resourcesync";
+  }
+});
+
+// node_modules/wrx/src/harvesters/index.ts
+var init_harvesters = __esm({
+  "node_modules/wrx/src/harvesters/index.ts"() {
+    "use strict";
+    init_types();
+    init_conneg_harvester();
+    init_link_header_harvester();
+    init_html_signposting_harvester();
+    init_domain_sitemap_harvester();
+  }
+});
+
+// node_modules/wrx/src/pipeline.ts
+async function extractRDF(uri, options) {
+  logger.info({ uri }, "Starting RDF discovery cascade");
+  const tracker = new ProvenanceTracker(uri);
+  const conceptualUri = deriveConceptualUri(uri);
+  const timeout = options?.timeout ?? 8e3;
+  const ctx = {
+    targetUri: uri,
+    conceptualUri,
+    tracker,
+    visitedUrls: /* @__PURE__ */ new Set(),
+    timeout,
+    userAgent: options?.userAgent
+  };
+  try {
+    const headController = new AbortController();
+    const headTimer = setTimeout(() => headController.abort(), Math.min(timeout, 3e3));
+    const headRes = await fetch(uri, {
+      method: "HEAD",
+      headers: {
+        "Accept": `${RDF_ACCEPT}, text/html;q=0.9, */*;q=0.1`,
+        "User-Agent": options?.userAgent || DEFAULT_USER_AGENT
+      },
+      signal: headController.signal
+    });
+    clearTimeout(headTimer);
+    if (headRes.ok) {
+      const linkHdr = headRes.headers.get("link");
+      if (linkHdr && (linkHdr.includes("describedby") || linkHdr.includes("linkset") || linkHdr.includes("profile"))) {
+        ctx.initialResponse = headRes;
+        const preflightHits = await harvestLinkHeaders(ctx);
+        if (preflightHits.length > 0) {
+          const firstHit = preflightHits[0];
+          firstHit.provenance = tracker.toTurtle();
+          return firstHit;
+        }
+      }
+    }
+  } catch {
+  }
+  for (const stage of STAGE_CONFIGS) {
+    try {
+      const hits = await stage.fn(ctx);
+      if (hits.length > 0) {
+        const firstHit = hits[0];
+        if (stage.stage === 1) {
+          logger.info(
+            { uri, source: "content-negotiation", url: uri, stage: 1 },
+            "Initial response is already RDF (MIME: %s) via content-negotiation",
+            firstHit.mime
+          );
+        }
+        firstHit.provenance = tracker.toTurtle();
+        return firstHit;
+      }
+    } catch {
+    }
+  }
+  return null;
+}
+async function extractAllRDF(uri, options) {
+  logger.info({ uri }, "Starting RDF discovery cascade (exhaustive mode) for URI: %s", uri);
+  const tracker = new ProvenanceTracker(uri);
+  const conceptualUri = deriveConceptualUri(uri);
+  const timeout = options?.timeout ?? 8e3;
+  const ctx = {
+    targetUri: uri,
+    conceptualUri,
+    tracker,
+    visitedUrls: /* @__PURE__ */ new Set(),
+    timeout,
+    all: true,
+    userAgent: options?.userAgent
+  };
+  const found = [];
+  const notFound = [];
+  const trace = [];
+  const seenPayloads = /* @__PURE__ */ new Set();
+  for (const stage of STAGE_CONFIGS) {
+    let stageHits = [];
+    try {
+      stageHits = await stage.fn(ctx);
+    } catch {
+    }
+    const uniqueStageHits = [];
+    for (const h3 of stageHits) {
+      const hashKey = `${h3.format || ""}::${h3.content.trim()}`;
+      if (!seenPayloads.has(hashKey)) {
+        seenPayloads.add(hashKey);
+        uniqueStageHits.push(h3);
+        found.push(h3);
+      }
+    }
+    const isFound = uniqueStageHits.length > 0;
+    if (!isFound) {
+      notFound.push(stage.source);
+    }
+    trace.push({
+      stage: stage.stage,
+      strategy: stage.stage,
+      source: stage.source,
+      label: stage.label,
+      standard: stage.standard,
+      found: isFound,
+      hits: uniqueStageHits.map((h3) => ({
+        format: h3.format || h3.mime || "unknown",
+        url: h3.url || uri,
+        chars: h3.content.length
+      }))
+    });
+  }
+  const provenance = tracker.toTurtle();
+  return {
+    found,
+    notFound,
+    trace,
+    provenance
+  };
+}
+var STAGE_CONFIGS;
+var init_pipeline = __esm({
+  "node_modules/wrx/src/pipeline.ts"() {
+    "use strict";
+    init_constants();
+    init_logger();
+    init_uri();
+    init_tracker();
+    init_harvesters();
+    STAGE_CONFIGS = [
+      {
+        stage: 1,
+        source: "content-negotiation",
+        label: "Direct Content Negotiation",
+        standard: "RFC 9110",
+        fn: harvestConneg
+      },
+      {
+        stage: 2,
+        source: "signposting-link-header",
+        label: "HTTP Link Headers & Linkset",
+        standard: "RFC 8288 / RFC 9264",
+        fn: harvestLinkHeaders
+      },
+      {
+        stage: 3,
+        source: "signposting-html-link",
+        label: "FAIR HTML Signposting & Embedded Scripts",
+        standard: "W3C HTML5 / FAIR Signposting",
+        fn: harvestHtmlSignposting
+      },
+      {
+        stage: 4,
+        source: "sitemap-signposting",
+        label: "Domain & Sitemap Discovery",
+        standard: "RFC 9309 / ResourceSync (RT-P06)",
+        fn: harvestDomainSitemap
+      }
+    ];
+  }
+});
+
+// wrx-stub:wrx-cli-stub
+var wrx_cli_stub_exports = {};
+__export(wrx_cli_stub_exports, {
+  runWrxCli: () => runWrxCli
+});
+async function runWrxCli() {
+}
+var init_wrx_cli_stub = __esm({
+  "wrx-stub:wrx-cli-stub"() {
+    "use strict";
+  }
+});
+
+// node_modules/wrx/wrx.ts
+var init_wrx = __esm({
+  "node_modules/wrx/wrx.ts"() {
+    "use strict";
+    init_pipeline();
+    init_uri();
+    init_tracker();
+    init_rfc8288_link();
+    init_rfc9264_linkset();
+    init_html_link();
+    init_robots_txt();
+    init_sitemap_xml();
+    init_logger();
+    init_wrx_cli_stub();
+    if (import.meta.main) {
+      (async () => {
+        const cliPath = "./src/cli/run.ts";
+        const { runWrxCli: runWrxCli2 } = await import(
+          /* @vite-ignore */
+          cliPath
+        );
+        await runWrxCli2();
+      })();
+    }
+  }
+});
+
+// node_modules/wrx/wrx.js
+var wrx_exports = {};
+__export(wrx_exports, {
+  ProvenanceTracker: () => ProvenanceTracker,
+  addLogListener: () => addLogListener,
+  deriveConceptualUri: () => deriveConceptualUri,
+  extractAllRDF: () => extractAllRDF,
+  extractRDF: () => extractRDF,
+  filterLinksetForTarget: () => filterLinksetForTarget,
+  findLinkRelations: () => findLinkRelations,
+  parseHtmlDiscovery: () => parseHtmlDiscovery,
+  parseLinksetJson: () => parseLinksetJson,
+  parseLinksetText: () => parseLinksetText,
+  parseRfc8288LinkHeader: () => parseRfc8288LinkHeader,
+  parseRobotsTxtSitemaps: () => parseRobotsTxtSitemaps,
+  parseSitemapXml: () => parseSitemapXml,
+  parseUriInfo: () => parseUriInfo,
+  removeLogListener: () => removeLogListener,
+  resolveRelativeUrl: () => resolveRelativeUrl,
+  runWrxCli: () => runWrxCli,
+  setLogLevel: () => setLogLevel,
+  wrx: () => extractRDF
+});
+var init_wrx2 = __esm({
+  async "node_modules/wrx/wrx.js"() {
+    "use strict";
+    init_wrx();
+    init_wrx_cli_stub();
+    if (import.meta.main) {
+      const { runWrxCli: runWrxCli2 } = await Promise.resolve().then(() => (init_wrx_cli_stub(), wrx_cli_stub_exports));
+      await runWrxCli2();
+    }
+  }
+});
+
 // node_modules/@lit/reactive-element/css-tag.js
 var t = globalThis;
 var e = t.ShadowRoot && (void 0 === t.ShadyCSS || t.ShadyCSS.nativeShadow) && "adoptedStyleSheets" in Document.prototype && "replace" in CSSStyleSheet.prototype;
@@ -23283,75 +25069,365 @@ function serializeQuads(quads) {
 }
 
 // src/rdf-webcomponents/components/source-rdf-fetch.ts
-var RDF_ACCEPT = "text/turtle,application/n-triples,application/n-quads,application/rdf+xml,application/ld+json,text/html";
-var wrxExtractorPromise = null;
+var RDF_ACCEPT2 = "text/turtle,application/n-triples,application/n-quads,application/rdf+xml,application/ld+json,text/html";
+var wrxModulePromise = null;
+var fetchProxyChain = Promise.resolve();
+function getOptionalExport(mod, key) {
+  if (!mod) {
+    return void 0;
+  }
+  try {
+    const desc = Object.getOwnPropertyDescriptor(mod, key);
+    if (desc && desc.value !== void 0) {
+      return desc.value;
+    }
+    if (key in mod) {
+      return mod[key];
+    }
+  } catch {
+    return void 0;
+  }
+  return void 0;
+}
 function getRuntimeLabel() {
   return typeof window === "undefined" ? "server" : "client";
 }
-async function getWrxExtractor() {
-  if (!wrxExtractorPromise) {
-    wrxExtractorPromise = import("wrx").then((module) => {
-      const extractRDF = module.extractRDF;
-      return typeof extractRDF === "function" ? extractRDF : null;
-    }).catch((error) => {
-      console.warn(`[source-rdf][${getRuntimeLabel()}] wrx module could not be loaded; using direct fetch fallback.`, error);
+async function getWrxModule() {
+  if (!wrxModulePromise) {
+    wrxModulePromise = init_wrx2().then(() => wrx_exports).then((module) => module).catch((error) => {
+      console.warn(
+        `[source-rdf][${getRuntimeLabel()}] wrx module could not be loaded; using direct fetch fallback.`,
+        error
+      );
       return null;
     });
   }
-  return wrxExtractorPromise;
+  return wrxModulePromise;
 }
-async function fetchRdfWithWrxFallback(sourceUrl, headers) {
-  const extractor = await getWrxExtractor();
-  if (extractor) {
+function resolveBrowserUrl(sourceUrl) {
+  if (typeof window === "undefined" || !window.location?.href) {
+    return sourceUrl;
+  }
+  try {
+    return new URL(sourceUrl, window.location.href).toString();
+  } catch {
+    return sourceUrl;
+  }
+}
+function applyCorsProxy(targetUrl, corsProxy) {
+  const proxy = corsProxy?.trim();
+  if (!proxy) {
+    return targetUrl;
+  }
+  if (!/^https?:\/\//i.test(targetUrl)) {
+    return targetUrl;
+  }
+  if (typeof window !== "undefined" && window.location?.origin) {
     try {
-      const extracted = await extractor(sourceUrl);
-      let content = null;
-      let url = sourceUrl;
-      let contentType = null;
-      if (typeof extracted === "string") {
-        content = extracted;
-      } else if (extracted && typeof extracted === "object" && typeof extracted.content === "string") {
-        content = extracted.content;
-        url = extracted.url ?? sourceUrl;
-        contentType = extracted.format ?? null;
+      const parsed = new URL(targetUrl);
+      if (parsed.origin === window.location.origin) {
+        return targetUrl;
       }
-      if (content) {
-        console.log(
-          `[source-rdf][${getRuntimeLabel()}] wrx extracted RDF from ${sourceUrl} -> ${url} (${contentType ?? "unknown format"})`
-        );
-        return {
-          content,
-          url,
-          contentType
-        };
+    } catch {
+      return targetUrl;
+    }
+  }
+  if (proxy.includes("{url}")) {
+    return proxy.replace("{url}", encodeURIComponent(targetUrl));
+  }
+  return `${proxy}${encodeURIComponent(targetUrl)}`;
+}
+function withScopedFetch(corsProxy, customHeaders, capturedHtml, capturedLinkHeaders, fn) {
+  const needsWrapper = Boolean(corsProxy?.trim()) || Object.keys(customHeaders).length > 0 || typeof globalThis.fetch === "function";
+  if (!needsWrapper || typeof globalThis.fetch !== "function") {
+    return fn();
+  }
+  const run = async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async (input, init) => {
+      const rawUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      const proxiedUrl = applyCorsProxy(rawUrl, corsProxy);
+      const mergedHeaders = new Headers(init?.headers);
+      for (const [k2, v2] of Object.entries(customHeaders)) {
+        if (!mergedHeaders.has(k2)) {
+          mergedHeaders.set(k2, v2);
+        }
       }
-      console.warn(
-        `[source-rdf][${getRuntimeLabel()}] wrx returned invalid or no RDF content for ${sourceUrl}; falling back to direct fetch.`
+      if (typeof window !== "undefined" && mergedHeaders.has("user-agent")) {
+        mergedHeaders.delete("user-agent");
+      }
+      const nextInit = {
+        ...init,
+        headers: mergedHeaders
+      };
+      const response = await originalFetch(
+        typeof input === "string" || input instanceof URL || proxiedUrl !== rawUrl ? proxiedUrl : input,
+        nextInit
       );
-    } catch (error) {
+      const linkHdr = response.headers?.get?.("link");
+      if (linkHdr) {
+        capturedLinkHeaders.push({ url: rawUrl, header: linkHdr });
+      }
+      const ct = (response.headers?.get?.("content-type") ?? "").toLowerCase();
+      if (ct.includes("text/html") || ct.includes("application/xhtml+xml")) {
+        try {
+          const cloned = response.clone();
+          const html = await cloned.text();
+          if (html) {
+            capturedHtml.push({ url: rawUrl, html });
+          }
+        } catch {
+        }
+      }
+      return response;
+    });
+    try {
+      return await fn();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  };
+  const chained = fetchProxyChain.then(run, run);
+  fetchProxyChain = chained.then(
+    () => void 0,
+    () => void 0
+  );
+  return chained;
+}
+function normalizeExtractedHit(raw, fallbackUrl) {
+  if (typeof raw === "string" && raw.trim()) {
+    return {
+      content: raw,
+      url: fallbackUrl,
+      contentType: null
+    };
+  }
+  if (raw && typeof raw === "object") {
+    const obj = raw;
+    if (typeof obj.content === "string" && obj.content.trim()) {
+      return {
+        content: obj.content,
+        url: obj.url ?? fallbackUrl,
+        contentType: obj.mime ?? obj.format ?? null,
+        format: obj.format,
+        source: obj.source
+      };
+    }
+  }
+  return null;
+}
+function collectLinkRelations(wrx, capturedHtml, capturedLinkHeaders) {
+  const relations = [];
+  const seen = /* @__PURE__ */ new Set();
+  const pushRelation = (rel) => {
+    const key = `${rel.rel}|${rel.href}|${rel.origin ?? ""}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      relations.push(rel);
+    }
+  };
+  const parseRfc8288LinkHeader2 = getOptionalExport(wrx, "parseRfc8288LinkHeader");
+  if (parseRfc8288LinkHeader2) {
+    for (const entry of capturedLinkHeaders) {
+      try {
+        const parsed = parseRfc8288LinkHeader2(entry.header, entry.url);
+        for (const item of parsed) {
+          pushRelation({
+            rel: item.rel.join(" ") || "related",
+            href: item.href,
+            anchor: item.anchor ?? entry.url,
+            title: item.title,
+            type: item.type,
+            origin: "link-header"
+          });
+        }
+      } catch {
+      }
+    }
+  }
+  const parseHtmlDiscovery2 = getOptionalExport(wrx, "parseHtmlDiscovery");
+  if (parseHtmlDiscovery2) {
+    for (const entry of capturedHtml) {
+      try {
+        const parsed = parseHtmlDiscovery2(entry.html, entry.url);
+        for (const item of parsed.links) {
+          pushRelation({
+            rel: item.rel.join(" ") || "related",
+            href: item.href,
+            anchor: entry.url,
+            title: item.title,
+            type: item.type,
+            profile: item.profile,
+            origin: "html"
+          });
+        }
+      } catch {
+      }
+    }
+  }
+  return relations;
+}
+async function fetchRdfWithWrx(sourceUrl, headers, options) {
+  const mode = options?.mode === "all" ? "all" : "first";
+  const resolvedUrl = resolveBrowserUrl(sourceUrl);
+  const timeout = options?.timeout ?? 8e3;
+  const wrx = await getWrxModule();
+  const logs = [];
+  const capturedHtml = [];
+  const capturedLinkHeaders = [];
+  const addLogListener2 = getOptionalExport(wrx, "addLogListener");
+  const removeLogListener2 = getOptionalExport(wrx, "removeLogListener");
+  const deriveConceptualUri2 = getOptionalExport(wrx, "deriveConceptualUri");
+  const extractAllRDF2 = getOptionalExport(wrx, "extractAllRDF");
+  const extractRDF2 = getOptionalExport(wrx, "extractRDF");
+  const logListener = (entry) => {
+    logs.push(entry);
+  };
+  if (addLogListener2) {
+    addLogListener2(logListener);
+  }
+  const hits = [];
+  let trace = [];
+  let provenanceTurtle = "";
+  let matchedStage = "None";
+  let conceptualUri = deriveConceptualUri2 ? deriveConceptualUri2(resolvedUrl) : resolvedUrl;
+  let wrxThrew = false;
+  try {
+    if (wrx && (mode === "all" ? extractAllRDF2 || extractRDF2 : extractRDF2)) {
+      await withScopedFetch(options?.corsProxy, headers, capturedHtml, capturedLinkHeaders, async () => {
+        if (mode === "all" && typeof extractAllRDF2 === "function") {
+          const overview = await extractAllRDF2(resolvedUrl, {
+            all: true,
+            timeout
+          });
+          trace = overview.trace ?? [];
+          provenanceTurtle = overview.provenance ?? "";
+          for (const item of overview.found ?? []) {
+            const hit = normalizeExtractedHit(item, sourceUrl);
+            if (hit) {
+              hits.push(hit);
+            }
+          }
+          const firstHitStep = trace.find((step) => step.found);
+          matchedStage = firstHitStep ? `Stage ${firstHitStep.stage}: ${firstHitStep.label}` : hits.length > 0 ? "wrx-all" : "None";
+          if (overview.found?.[0]?.uri) {
+            conceptualUri = overview.found[0].uri;
+          }
+        } else if (typeof extractRDF2 === "function") {
+          const extracted = await extractRDF2(resolvedUrl, { timeout });
+          const hit = normalizeExtractedHit(extracted, sourceUrl);
+          if (hit) {
+            hits.push(hit);
+            const rawObj = extracted && typeof extracted === "object" ? extracted : null;
+            provenanceTurtle = rawObj?.provenance ?? "";
+            matchedStage = rawObj?.source ?? "wrx-first";
+            if (rawObj?.uri) {
+              conceptualUri = rawObj.uri;
+            }
+            trace = [
+              {
+                stage: 1,
+                source: rawObj?.source ?? "wrx",
+                label: rawObj?.source ?? "wrx First-Hit Discovery",
+                found: true,
+                hits: [
+                  {
+                    format: hit.contentType ?? "unknown",
+                    url: hit.url,
+                    chars: hit.content.length
+                  }
+                ]
+              }
+            ];
+          }
+        }
+      });
+    } else {
       console.warn(
-        `[source-rdf][${getRuntimeLabel()}] wrx extraction threw for ${sourceUrl}; falling back to direct fetch.`,
-        error
+        `[source-rdf][${getRuntimeLabel()}] wrx extractor is unavailable; using direct fetch for ${sourceUrl}.`
       );
     }
-  } else {
+  } catch (error) {
+    wrxThrew = true;
     console.warn(
-      `[source-rdf][${getRuntimeLabel()}] wrx extractor is unavailable; using direct fetch for ${sourceUrl}.`
+      `[source-rdf][${getRuntimeLabel()}] wrx extraction threw for ${sourceUrl}; falling back to direct fetch.`,
+      error
+    );
+  } finally {
+    if (removeLogListener2) {
+      removeLogListener2(logListener);
+    }
+  }
+  const linkRelations = collectLinkRelations(wrx, capturedHtml, capturedLinkHeaders);
+  if (hits.length > 0) {
+    const primary = hits[0];
+    console.log(
+      `[source-rdf][${getRuntimeLabel()}] wrx extracted RDF from ${sourceUrl} -> ${primary.url} (${primary.contentType ?? "unknown format"})`
+    );
+    return {
+      hits,
+      discovery: {
+        mode,
+        matchedStage,
+        conceptualUri,
+        trace,
+        provenanceTurtle,
+        linkRelations,
+        hits: hits.map((h3) => ({
+          url: h3.url,
+          format: h3.format ?? h3.contentType ?? "unknown",
+          mime: h3.contentType ?? void 0,
+          source: h3.source,
+          chars: h3.content.length
+        })),
+        logs,
+        usedFallback: false
+      }
+    };
+  }
+  if (wrx && !wrxThrew) {
+    console.warn(
+      `[source-rdf][${getRuntimeLabel()}] wrx returned invalid or no RDF content for ${sourceUrl}; falling back to direct fetch.`
     );
   }
-  const response = await fetch(sourceUrl, {
+  const directTarget = applyCorsProxy(sourceUrl, options?.corsProxy);
+  const response = await fetch(directTarget, {
     headers: {
-      Accept: RDF_ACCEPT,
+      Accept: RDF_ACCEPT2,
       ...headers
     }
   });
   if (!response.ok) {
     throw new Error(`Failed to fetch ${sourceUrl}: ${response.status} ${response.statusText}`);
   }
-  return {
-    content: await response.text(),
+  const fallbackContent = await response.text();
+  const fallbackHit = {
+    content: fallbackContent,
     url: response.url || sourceUrl,
-    contentType: response.headers.get("Content-Type")
+    contentType: response.headers.get("Content-Type"),
+    source: "direct-fetch"
+  };
+  return {
+    hits: [fallbackHit],
+    discovery: {
+      mode,
+      matchedStage: "Direct Fetch Fallback",
+      conceptualUri,
+      trace,
+      provenanceTurtle,
+      linkRelations,
+      hits: [
+        {
+          url: fallbackHit.url,
+          format: fallbackHit.contentType ?? "unknown",
+          mime: fallbackHit.contentType ?? void 0,
+          source: "direct-fetch",
+          chars: fallbackHit.content.length
+        }
+      ],
+      logs,
+      usedFallback: true
+    }
   };
 }
 
@@ -23370,11 +25446,37 @@ var CONFIG_KEYS = /* @__PURE__ */ new Set([
   "cache",
   "cacheTtl",
   "shared",
-  "headers"
+  "headers",
+  "discoveryMode",
+  "corsProxy",
+  "timeout"
 ]);
-var ALLOWED_STRATEGIES = /* @__PURE__ */ new Set(["file", "sparql", "cbd"]);
+var ALLOWED_STRATEGIES = /* @__PURE__ */ new Set(["file", "wrx", "sparql", "cbd"]);
 var RELEVANT_CONFIG_KEYS = {
-  file: /* @__PURE__ */ new Set(["url", "format", "strategy", "cache", "cacheTtl", "shared", "headers"]),
+  file: /* @__PURE__ */ new Set([
+    "url",
+    "format",
+    "strategy",
+    "cache",
+    "cacheTtl",
+    "shared",
+    "headers",
+    "discoveryMode",
+    "corsProxy",
+    "timeout"
+  ]),
+  wrx: /* @__PURE__ */ new Set([
+    "url",
+    "format",
+    "strategy",
+    "cache",
+    "cacheTtl",
+    "shared",
+    "headers",
+    "discoveryMode",
+    "corsProxy",
+    "timeout"
+  ]),
   sparql: /* @__PURE__ */ new Set([
     "url",
     "format",
@@ -23464,6 +25566,15 @@ async function parseSourceRdfConfigRdf(content, format, source) {
       case "headers":
         config.headers = parseHeadersLiteral(value);
         break;
+      case "discoveryMode":
+        config.discoveryMode = value;
+        break;
+      case "corsProxy":
+        config.corsProxy = value;
+        break;
+      case "timeout":
+        config.timeout = Number(value);
+        break;
       default:
         break;
     }
@@ -23479,7 +25590,10 @@ function validateSourceRdfConfig(config, providedKeys) {
   const warnings = [];
   const strategy = config.strategy ?? "file";
   if (!ALLOWED_STRATEGIES.has(strategy)) {
-    throw new Error(`Unsupported strategy '${String(strategy)}'. Allowed: file, sparql, cbd`);
+    throw new Error(`Unsupported strategy '${String(strategy)}'. Allowed: file, wrx, sparql, cbd`);
+  }
+  if (config.discoveryMode !== void 0 && config.discoveryMode !== "first" && config.discoveryMode !== "all") {
+    throw new Error(`Unsupported discoveryMode '${String(config.discoveryMode)}'. Allowed: first, all`);
   }
   if (!config.url?.trim()) {
     throw new Error("source-rdf requires a url (either attribute or config RDF property).");
@@ -23538,10 +25652,12 @@ var SourceRdf = class extends i4 {
     super(...arguments);
     this.url = "";
     this.config = "";
+    this.corsProxy = "";
     this._quads = [];
     this._loading = false;
     this._error = null;
     this._cacheKey = "";
+    this._discovery = null;
   }
   get quads() {
     return this._quads;
@@ -23558,6 +25674,18 @@ var SourceRdf = class extends i4 {
   get cacheKey() {
     return this._cacheKey;
   }
+  get discovery() {
+    return this._discovery;
+  }
+  get provenance() {
+    return this._discovery?.provenanceTurtle ?? "";
+  }
+  get trace() {
+    return this._discovery?.trace ?? [];
+  }
+  get linkRelations() {
+    return this._discovery?.linkRelations ?? [];
+  }
   async reload() {
     await this._fetchData();
   }
@@ -23566,7 +25694,7 @@ var SourceRdf = class extends i4 {
   }
   updated(changedProperties) {
     super.updated(changedProperties);
-    if (changedProperties.has("url") || changedProperties.has("config")) {
+    if (changedProperties.has("url") || changedProperties.has("config") || changedProperties.has("strategy") || changedProperties.has("discoveryMode") || changedProperties.has("corsProxy")) {
       void this._fetchData();
     }
   }
@@ -23607,37 +25735,68 @@ var SourceRdf = class extends i4 {
       }
       const start = Date.now();
       const headers = merged.headers ?? {};
-      let content = "";
       let sourceUrl = merged.url;
       let format = merged.format;
-      if (strategy === "file") {
-        const result = await fetchRdfWithWrxFallback(sourceUrl, headers);
-        console.log(`[source-rdf] Fetched RDF content from ${result.url} with format ${result.contentType}`);
-        content = result.content;
-        sourceUrl = result.url;
-        format = this._resolveResponseFormat(format, sourceUrl, content, result.contentType);
+      this._discovery = null;
+      if (strategy === "file" || strategy === "wrx") {
+        const result = await fetchRdfWithWrx(sourceUrl, headers, {
+          mode: merged.discoveryMode ?? "first",
+          corsProxy: merged.corsProxy,
+          timeout: merged.timeout
+        });
+        this._discovery = result.discovery;
+        const mergedQuads = [];
+        const seenQuadKeys = /* @__PURE__ */ new Set();
+        const parseErrors = [];
+        for (const hit of result.hits) {
+          const hitFormat = this._resolveResponseFormat(
+            format,
+            hit.url,
+            hit.content,
+            hit.format ?? hit.contentType
+          );
+          const parseResult = await parseRdf(hit.content, hitFormat, hit.url);
+          if (parseResult.errors.length > 0) {
+            parseErrors.push(`${hit.url}: ${parseResult.errors[0].message}`);
+          }
+          for (const serialized of serializeQuads(parseResult.quads)) {
+            const key = `${serialized.subject.value}|${serialized.predicate.value}|${serialized.object.termType}:${serialized.object.value}:${serialized.object.datatype ?? ""}:${serialized.object.language ?? ""}|${serialized.graph?.value ?? ""}`;
+            if (!seenQuadKeys.has(key)) {
+              seenQuadKeys.add(key);
+              mergedQuads.push(serialized);
+            }
+          }
+        }
+        if (mergedQuads.length === 0 && parseErrors.length > 0) {
+          throw new Error(`RDF parsing failed: ${parseErrors[0]}`);
+        }
+        if (result.hits[0]) {
+          sourceUrl = result.hits[0].url;
+        }
+        this._quads = mergedQuads;
       } else {
         const sparqlQuery = buildSparqlQuery(strategy, merged);
-        content = await this._executeSparqlConstruct(sourceUrl, sparqlQuery, headers);
+        const content = await this._executeSparqlConstruct(sourceUrl, sparqlQuery, headers);
         if (strategy === "sparql" && merged.subjectQuery) {
           if (!content.trim()) {
             throw new Error("subject-query returned an empty RDF graph");
           }
         }
         format = this._resolveResponseFormat(format, sourceUrl, content, "text/turtle");
+        const parseResult = await parseRdf(content, format, sourceUrl);
+        if (parseResult.errors.length > 0) {
+          throw new Error(`RDF parsing failed: ${parseResult.errors[0].message}`);
+        }
+        this._quads = serializeQuads(parseResult.quads);
       }
-      const parseResult = await parseRdf(content, format, sourceUrl);
-      if (parseResult.errors.length > 0) {
-        throw new Error(`RDF parsing failed: ${parseResult.errors[0].message}`);
-      }
-      this._quads = serializeQuads(parseResult.quads);
-      this._cacheKey = `${sourceUrl}|${strategy}|${merged.subject ?? ""}`;
+      this._cacheKey = `${sourceUrl}|${strategy}|${merged.discoveryMode ?? "first"}|${merged.subject ?? ""}`;
       this._loading = false;
       const eventDetail = {
         quadCount: this._quads.length,
         url: sourceUrl,
         fromCache: false,
-        duration: Date.now() - start
+        duration: Date.now() - start,
+        discovery: this._discovery ?? void 0
       };
       this._emitEvent("triplestore-ready", eventDetail);
       this.requestUpdate();
@@ -23658,10 +25817,12 @@ var SourceRdf = class extends i4 {
       return explicitFormat;
     }
     const ct = (contentType ?? "").toLowerCase();
-    if (ct.includes("turtle")) return "turtle";
-    if (ct.includes("n-triples")) return "n-triples";
-    if (ct.includes("n-quads")) return "n-quads";
-    if (ct.includes("rdf+xml")) return "rdf-xml";
+    if (ct.includes("turtle") || ct === "n3" || ct === "text/n3" || ct === "trig" || ct === "application/trig") {
+      return "turtle";
+    }
+    if (ct.includes("n-triples") || ct === "ntriples") return "n-triples";
+    if (ct.includes("n-quads") || ct === "nquads") return "n-quads";
+    if (ct.includes("rdf+xml") || ct === "rdfxml") return "rdf-xml";
     if (ct.includes("ld+json") || ct.includes("json")) return "json-ld";
     return detectFormat(url, content);
   }
@@ -23693,12 +25854,20 @@ var SourceRdf = class extends i4 {
   _mergeWithAttributes(config) {
     return {
       ...config,
-      url: this.url || config.url
+      url: this.url || config.url,
+      strategy: this.strategy ?? config.strategy,
+      discoveryMode: this.discoveryMode ?? config.discoveryMode,
+      corsProxy: this.corsProxy || config.corsProxy,
+      timeout: this.timeout ?? config.timeout
     };
   }
   _collectProvidedKeys(configKeys) {
     const keys = new Set(configKeys);
     if (this.hasAttribute("url")) keys.add("url");
+    if (this.hasAttribute("strategy")) keys.add("strategy");
+    if (this.hasAttribute("discovery-mode")) keys.add("discoveryMode");
+    if (this.hasAttribute("cors-proxy")) keys.add("corsProxy");
+    if (this.hasAttribute("timeout")) keys.add("timeout");
     return keys;
   }
   async _executeSparqlConstruct(endpoint, query, headers) {
@@ -23791,6 +25960,18 @@ __decorateClass([
 __decorateClass([
   n4({ type: String, reflect: true })
 ], SourceRdf.prototype, "config", 2);
+__decorateClass([
+  n4({ type: String, reflect: true })
+], SourceRdf.prototype, "strategy", 2);
+__decorateClass([
+  n4({ type: String, reflect: true, attribute: "discovery-mode" })
+], SourceRdf.prototype, "discoveryMode", 2);
+__decorateClass([
+  n4({ type: String, reflect: true, attribute: "cors-proxy" })
+], SourceRdf.prototype, "corsProxy", 2);
+__decorateClass([
+  n4({ type: Number, reflect: true })
+], SourceRdf.prototype, "timeout", 2);
 SourceRdf = __decorateClass([
   t3("source-rdf")
 ], SourceRdf);

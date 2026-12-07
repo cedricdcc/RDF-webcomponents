@@ -19,7 +19,7 @@
  * ```
  */
 
-import { LitElement, html, css, svg, render, TemplateResult } from 'lit';
+import { LitElement, html, css, unsafeCSS, svg, render, TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 import { repeat } from 'lit/directives/repeat.js';
@@ -37,7 +37,13 @@ import {
   parseLensDisplayConfigRdf,
   validateLensDisplayConfig,
 } from './lens-display-config';
+import { applyTemplatePipes, evaluateIfCondition } from './template-pipes';
+import { registerUiSdkComponents } from './ui-sdk-runtime';
+import { UI_SDK_THEME_CSS } from './ui-sdk-theme';
 import DOMPurify from 'isomorphic-dompurify';
+
+// Auto-register @ui-sdk/web components when running in a browser context
+void registerUiSdkComponents();
 
 /**
  * Helper to split dot-notated paths into segments.
@@ -95,77 +101,117 @@ export class TemplateEngine {
   /**
    * Renders a single item
    */
-  private renderItem(template: string, data: any): string {
+  private renderItem(template: string, data: any, index = 0, count = 1): string {
     let result = template;
 
-    // Handle loops first so inner blocks are evaluated in each item's context.
-    result = result.replace(/\{\{#each\s+(\w+)\}\}([\s\S]*?)\{\{\/each\}\}/g, (_, field, content) => {
-      const items = this.getNestedValue(data, field);
-      if (Array.isArray(items)) {
-        return items.map((item, index) => {
-          let itemContent = content;
-          // Replace {{@index}} with the index
-          itemContent = itemContent.replace(/\{\{@index\}\}/g, String(index));
+    // 1. Handle balanced {{#each path}}...{{/each}} loops (supports nested loops)
+    result = this.replaceBalancedTag(
+      result,
+      /\{\{#each\s+([a-zA-Z0-9_.-]+)\}\}/g,
+      /\{\{\/each\}\}/g,
+      (field, content) => {
+        const items = this.getNestedValue(data, field.trim());
+        if (!Array.isArray(items)) return '';
+        const itemCount = items.length;
+        return items
+          .map((item, idx) => {
+            let itemContent = content;
+            itemContent = itemContent.replace(/\{\{@index\}\}/g, String(idx));
+            itemContent = itemContent.replace(/\{\{@count\}\}/g, String(itemCount));
 
-          // For primitive arrays, {{this}} should map directly to the primitive value.
-          // For object items, keep {{this}} unresolved here so renderItem can resolve
-          // item.this (for templates like {{#each _properties}}{{this}}{{/each}}).
-          if (typeof item !== 'object' || item === null) {
-            itemContent = itemContent.replace(/\{\{this\}\}/g, String(item));
-          }
+            if (typeof item !== 'object' || item === null) {
+              // Support {{this | pipe}} for primitive items
+              itemContent = itemContent.replace(/\{\{this\s*\|\s*([^}]+)\}\}/g, (_, pipeChain) =>
+                this.escapeHtml(applyTemplatePipes(item, pipeChain)),
+              );
+              itemContent = itemContent.replace(/\{\{this\}\}/g, String(item));
+            }
 
-          // Replace {{.field}} with nested values
-          if (typeof item === 'object' && item !== null) {
-            itemContent = this.renderItem(itemContent, item);
-          }
-          return itemContent;
-        }).join('');
-      }
-      return '';
-    });
+            if (typeof item === 'object' && item !== null) {
+              itemContent = this.renderItem(itemContent, item, idx, itemCount);
+            }
+            return itemContent;
+          })
+          .join('');
+      },
+    );
 
-    // Handle conditionals: {{#field}}...{{/field}}
-    result = result.replace(/\{\{#(\w+)\}\}([\s\S]*?)\{\{\/\1\}\}/g, (_, field, content) => {
-      const value = this.getNestedValue(data, field);
-      if (value && (Array.isArray(value) ? value.length > 0 : true)) {
-        return this.renderItem(content, data);
-      }
-      return '';
-    });
+    // 2. Handle balanced {{#if expr}}...{{else}}...{{/if}}
+    result = this.replaceBalancedTag(
+      result,
+      /\{\{#if\s+([^}]+?)\}\}/g,
+      /\{\{\/if\}\}/g,
+      (expr, content) => {
+        const [trueBranch, falseBranch = ''] = this.splitTopLevelElse(content);
+        const passed = evaluateIfCondition(expr, (p) => this.getNestedValue(data, p));
+        return this.renderItem(passed ? trueBranch : falseBranch, data, index, count);
+      },
+    );
 
-    // Handle inverse conditionals: {{^field}}...{{/field}}
-    result = result.replace(/\{\{\^(\w+)\}\}([\s\S]*?)\{\{\/\1\}\}/g, (_, field, content) => {
+    // 3. Handle conditionals: {{#field}}...{{/field}}
+    result = this.replaceBalancedTag(
+      result,
+      /\{\{#(?!each\b|if\b)([a-zA-Z0-9_.-]+)\}\}/g,
+      null,
+      (field, content) => {
+        const value = this.getNestedValue(data, field);
+        if (value && (Array.isArray(value) ? value.length > 0 : true)) {
+          return this.renderItem(content, data, index, count);
+        }
+        return '';
+      },
+      (field) => new RegExp(`\\{\\{\\/${field.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\}\\}`, 'g'),
+    );
+
+    // 4. Handle inverse conditionals: {{^field}}...{{/field}}
+    result = result.replace(/\{\{\^([a-zA-Z0-9_.-]+)\}\}([\s\S]*?)\{\{\/\1\}\}/g, (_, field, content) => {
       const value = this.getNestedValue(data, field);
       if (!value || (Array.isArray(value) && value.length === 0)) {
-        return this.renderItem(content, data);
+        return this.renderItem(content, data, index, count);
       }
       return '';
     });
 
-    // Handle ${data.field} interpolation
+    // 5. Handle ${data.field} interpolation
     result = result.replace(/\$\{(?:data\.)?([^}]+)\}/g, (_, path) => {
       const value = this.getNestedValue(data, path);
       return this.escapeHtml(this.formatTemplateValue(value));
     });
 
-    // Handle {{{field}}} (unescaped, sanitized to prevent XSS)
-    result = result.replace(/\{\{\{([^}]+)\}\}\}/g, (_, path) => {
-      const value = this.getNestedValue(data, path.trim());
-      return DOMPurify.sanitize(String(value ?? ''));
+    // 6. Handle {{{field}}} or {{{field | pipe}}} (unescaped, sanitized with <ui-*> allowed)
+    result = result.replace(/\{\{\{([^}]+)\}\}\}/g, (_, expr) => {
+      const [rawPath, ...pipes] = expr.split('|');
+      const trimmedPath = rawPath.trim();
+      const value = trimmedPath === 'this' ? data : this.getNestedValue(data, trimmedPath);
+      const rendered =
+        pipes.length > 0 ? applyTemplatePipes(value, pipes.join('|')) : String(value ?? '');
+      return DOMPurify.sanitize(rendered, {
+        CUSTOM_ELEMENT_HANDLING: {
+          tagNameCheck: /^ui-/,
+          attributeNameCheck: /^[a-z0-9-]+$/i,
+          allowCustomizedBuiltInElements: true,
+        },
+      });
     });
 
-    // Handle {{field}} interpolation (mustache-style)
-    result = result.replace(/\{\{([^#/][^}]*)\}\}/g, (_, path) => {
-      const trimmedPath = path.trim();
-      
-      // Handle special helpers
+    // 7. Handle {{field}} or {{field | pipe}} interpolation
+    result = result.replace(/\{\{([^#/][^}]*)\}\}/g, (_, expr) => {
+      const [rawPath, ...pipes] = expr.split('|');
+      const trimmedPath = rawPath.trim();
+
       if (trimmedPath === '@index') {
-        return '0'; // Default in non-loop context
+        return String(index);
       }
-      
-      const value = this.getNestedValue(data, trimmedPath);
-      
-      // Handle different value types
+      if (trimmedPath === '@count') {
+        return String(count);
+      }
+
+      const value = trimmedPath === 'this' ? data : this.getNestedValue(data, trimmedPath);
+
+      if (pipes.length > 0) {
+        return this.escapeHtml(applyTemplatePipes(value, pipes.join('|')));
+      }
+
       if (value === null || value === undefined) {
         return '';
       }
@@ -173,6 +219,87 @@ export class TemplateEngine {
     });
 
     return result;
+  }
+
+  private replaceBalancedTag(
+    input: string,
+    openRegex: RegExp,
+    closeRegex: RegExp | null,
+    handler: (capturedArg: string, body: string) => string,
+    makeCloseRegex?: (capturedArg: string) => RegExp,
+  ): string {
+    let output = input;
+    let safety = 0;
+
+    while (safety++ < 200) {
+      openRegex.lastIndex = 0;
+      const openMatch = openRegex.exec(output);
+      if (!openMatch) break;
+
+      const arg = openMatch[1];
+      const bodyStart = openMatch.index + openMatch[0].length;
+      const activeClose = makeCloseRegex ? makeCloseRegex(arg) : closeRegex!;
+
+      // Scan forward counting nested open tags matching the same family
+      let depth = 1;
+      let cursor = bodyStart;
+      let closeStart = -1;
+      let closeEnd = -1;
+
+      while (depth > 0) {
+        openRegex.lastIndex = cursor;
+        activeClose.lastIndex = cursor;
+        const nextOpen = openRegex.exec(output);
+        const nextClose = activeClose.exec(output);
+
+        if (!nextClose) break;
+
+        if (nextOpen && nextOpen.index < nextClose.index) {
+          if (!makeCloseRegex || nextOpen[1] === arg) {
+            depth += 1;
+          }
+          cursor = nextOpen.index + nextOpen[0].length;
+        } else {
+          depth -= 1;
+          if (depth === 0) {
+            closeStart = nextClose.index;
+            closeEnd = nextClose.index + nextClose[0].length;
+          } else {
+            cursor = nextClose.index + nextClose[0].length;
+          }
+        }
+      }
+
+      if (closeStart === -1) break;
+
+      const body = output.slice(bodyStart, closeStart);
+      const replaced = handler(arg, body);
+      output = output.slice(0, openMatch.index) + replaced + output.slice(closeEnd);
+    }
+
+    return output;
+  }
+
+  private splitTopLevelElse(content: string): [string, string] {
+    let depth = 0;
+    const tokenRegex = /\{\{(#if\s+[^}]+?|\/if|else)\}\}/g;
+    let match: RegExpExecArray | null;
+
+    while ((match = tokenRegex.exec(content)) !== null) {
+      const token = match[1].trim();
+      if (token.startsWith('#if')) {
+        depth += 1;
+      } else if (token === '/if') {
+        depth = Math.max(0, depth - 1);
+      } else if (token === 'else' && depth === 0) {
+        return [
+          content.slice(0, match.index),
+          content.slice(match.index + match[0].length),
+        ];
+      }
+    }
+
+    return [content, ''];
   }
 
   /**
@@ -303,7 +430,9 @@ export class LensDisplay extends LitElement implements LensDisplayProps {
   // Static Properties
   // ===========================================================================
 
-  static override styles = css`
+  static override styles = [
+    unsafeCSS(UI_SDK_THEME_CSS),
+    css`
     :host {
       display: block;
     }
@@ -429,7 +558,8 @@ export class LensDisplay extends LitElement implements LensDisplayProps {
     .rdf-animated {
       animation: fadeIn 0.3s ease-out;
     }
-  `;
+  `,
+  ];
 
   // ===========================================================================
   // Properties
@@ -545,6 +675,7 @@ export class LensDisplay extends LitElement implements LensDisplayProps {
 
   override connectedCallback(): void {
     super.connectedCallback();
+    void registerUiSdkComponents();
     // Attach as early as possible to avoid missing early child events.
     this.addEventListener('shape-processed', this._onShapeProcessed as EventListener);
   }

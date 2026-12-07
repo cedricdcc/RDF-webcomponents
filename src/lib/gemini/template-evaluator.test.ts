@@ -78,4 +78,29 @@ describe('template-evaluator', () => {
     expect(doc).toContain('<meta name="viewport"');
     expect(doc).toContain('<div class="test">Hello World</div>');
   });
+
+  it('evaluates pipes, #if/#else, @count, and ui-* bundle injection', () => {
+    const template = `
+      <p>Total: {{@count}}</p>
+      {{#each items}}
+        <ui-avatar>{{name | initials}}</ui-avatar>
+        {{#if eq role "Architect"}}
+          <span class="arch">{{role | uppercase}}</span>
+        {{else}}
+          <span class="other">{{role | truncate:4}}</span>
+        {{/if}}
+      {{/each}}
+    `;
+    const rendered = evaluateMustacheTemplate(template, sampleData);
+    expect(rendered).toContain('<p>Total: 2</p>');
+    expect(rendered).toContain('<ui-avatar>AS</ui-avatar>');
+    expect(rendered).toContain('<span class="other">Data…</span>');
+    expect(rendered).toContain('<span class="arch">ARCHITECT</span>');
+
+    const doc = generatePreviewDocument('<ui-accordion></ui-accordion>', {
+      bundleUrl: '/lens-display.js',
+    });
+    expect(doc).toContain('<script type="module" src="/lens-display.js"></script>');
+    expect(doc).toContain('ui-accordion');
+  });
 });

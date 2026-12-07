@@ -20,6 +20,17 @@ import {
   Bot,
 } from "lucide-react";
 import { LlmDesignerDialog } from "@/components/demo/llm-designer-dialog";
+import {
+  blocksToTemplate,
+  buildUiSdkPresetTemplate,
+  TEMPLATE_PIPE_OPTIONS,
+  UI_SDK_TEMPLATE_PRESETS,
+  UI_SDK_WIDGET_OPTIONS,
+  type UiSdkPresetId,
+  type UiSdkWidgetKind,
+  type VisualBlock,
+} from "@/lib/gemini/block-converter";
+import type { WrxDiscoveryMetadata, WrxDiscoveryMode } from "@/rdf-webcomponents/types";
 
 type RuntimeConfig = {
   dataUrl: string;
@@ -28,14 +39,6 @@ type RuntimeConfig = {
   shapeClass: string;
   multiple: boolean;
   key: number;
-};
-
-type VisualBlock = {
-  id: string;
-  type: "property" | "conditional" | "html";
-  name: string;
-  label: string;
-  content?: string;
 };
 
 const rawBasePath = process.env.NEXT_PUBLIC_BASE_PATH?.trim() ?? "";
@@ -165,10 +168,13 @@ export default function DemoPage() {
 
   // Step Wizard States
   const [activeStep, setActiveStep] = useState(1);
-  const [step1Tab, setStep1Tab] = useState<"data" | "console">("data");
+  const [step1Tab, setStep1Tab] = useState<"data" | "wrx" | "console">("data");
   const [step2Tab, setStep2Tab] = useState<"visualizer" | "editor" | "console">("visualizer");
   const [step3Tab, setStep3Tab] = useState<"render" | "export" | "console">("render");
   const [copiedExport, setCopiedExport] = useState(false);
+  const [wrxDiscoveryMode, setWrxDiscoveryMode] = useState<WrxDiscoveryMode>("first");
+  const [wrxCorsProxy, setWrxCorsProxy] = useState("");
+  const [wrxDiscovery, setWrxDiscovery] = useState<WrxDiscoveryMetadata | null>(null);
 
   // Analyzer States
   const [quads, setQuads] = useState<any[]>([]);
@@ -303,71 +309,41 @@ export default function DemoPage() {
   };
 
   const compileVisualBlocksToHtml = (blocks: VisualBlock[]) => {
-    let fieldsHtml = "";
-    
-    blocks.forEach(block => {
-      if (block.type === 'property') {
-        fieldsHtml += `    <!-- Block: ${block.name} -->\n`;
-        fieldsHtml += `    <h3>{{${block.name}}}</h3>\n\n`;
-      } else if (block.type === 'conditional') {
-        fieldsHtml += `    <!-- Block: ? ${block.name} -->\n`;
-        fieldsHtml += `    {{#${block.name}}}<p><strong>${block.label}:</strong> {{${block.name}}}</p>{{/${block.name}}}\n\n`;
-      } else if (block.type === 'html') {
-        fieldsHtml += `    <!-- Block: HTML -->\n`;
-        fieldsHtml += `    ${block.content}\n\n`;
-      }
+    return blocksToTemplate(blocks, "card");
+  };
+
+  const updateBlockWidget = (id: string, widget: UiSdkWidgetKind) => {
+    setVisualBlocks((prev) => {
+      const next = prev.map((b) => (b.id === id ? { ...b, widget } : b));
+      const compiled = compileVisualBlocksToHtml(next);
+      setTemplateInput(compiled);
+      runPipelineWithValues({ template: compiled });
+      return next;
     });
-    
-    return `<div class="generated-grid">
-  <!-- Block: # each items -->
-  {{#each items}}
-  <article class="generated-card">
-${fieldsHtml}  </article>
-  {{/each}}
-</div>
+  };
 
-<style>
-  .generated-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-    gap: 1.25rem;
-    padding: 0.5rem 0;
-  }
+  const updateBlockPipe = (id: string, pipe: string) => {
+    setVisualBlocks((prev) => {
+      const next = prev.map((b) => (b.id === id ? { ...b, pipe: pipe || undefined } : b));
+      const compiled = compileVisualBlocksToHtml(next);
+      setTemplateInput(compiled);
+      runPipelineWithValues({ template: compiled });
+      return next;
+    });
+  };
 
-  .generated-card {
-    border: 1px solid #e2e8f0;
-    border-radius: 0.75rem;
-    padding: 1.25rem;
-    background: #ffffff;
-    box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05);
-    transition: all 0.2s ease;
-  }
-
-  .generated-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.05);
-    border-color: #cbd5e1;
-  }
-
-  .generated-card h3 {
-    margin: 0 0 0.75rem 0;
-    font-size: 1.1rem;
-    font-weight: 600;
-    color: #0f172a;
-  }
-
-  .generated-card p {
-    margin: 0.35rem 0;
-    font-size: 0.875rem;
-    color: #475569;
-    line-height: 1.5;
-  }
-
-  .generated-card strong {
-    color: #1e293b;
-    font-weight: 500;
-  }
-</style>`;
+  const applyUiSdkPreset = (presetId: UiSdkPresetId) => {
+    const propsForClass =
+      selectedClass && analyzedClasses[selectedClass]
+        ? Object.keys(analyzedClasses[selectedClass].properties).map(
+            (pred) => pred.split(/[#/]/).pop() || pred,
+          )
+        : visualBlocks.map((b) => b.name).filter(Boolean);
+    const classLabel = selectedClass ? selectedClass.split(/[#/]/).pop() || "Resource" : "Resource";
+    const generated = buildUiSdkPresetTemplate(presetId, propsForClass, classLabel);
+    setTemplateInput(generated);
+    runPipelineWithValues({ template: generated });
+    pushEvent(`Applied UI SDK template preset: ${presetId}`);
   };
 
   const addVisualBlock = (type: 'property' | 'conditional' | 'html', name: string) => {
@@ -497,6 +473,13 @@ ${fieldsHtml}  </article>
       triples.push(`srdf:format ${toTurtleString(dataFormat)}`);
     }
 
+    if (dataStrategy === "file" || dataStrategy === "wrx") {
+      triples.push(`srdf:discoveryMode ${toTurtleString(wrxDiscoveryMode)}`);
+      if (wrxCorsProxy.trim()) {
+        triples.push(`srdf:corsProxy ${toTurtleString(wrxCorsProxy.trim())}`);
+      }
+    }
+
     if (dataStrategy === "sparql") {
       if (sparqlSelectorMode === "subjectClass" && subjectClass.trim()) {
         triples.push(`srdf:subjectClass ${toIriOrString(subjectClass)}`);
@@ -551,6 +534,8 @@ ${fieldsHtml}  </article>
     previewSourceUrl,
     dataFormat,
     dataStrategy,
+    wrxDiscoveryMode,
+    wrxCorsProxy,
     sparqlSelectorMode,
     subjectClass,
     subjectValue,
@@ -1288,6 +1273,7 @@ ${fieldsHtml}  </article>
       if (sourceElement) {
         const loadedQuads = sourceElement.quads || [];
         setQuads(loadedQuads);
+        setWrxDiscovery(detail?.discovery ?? sourceElement.discovery ?? null);
         analyzeQuads(loadedQuads);
       }
     };
@@ -1380,6 +1366,12 @@ ${fieldsHtml}  </article>
             </div>
             
             <div className="flex items-center gap-2">
+              <Link
+                href="/wrx-playground"
+                className="rounded-lg border border-sky-200 bg-sky-50 px-3.5 py-1.5 text-xs font-semibold text-sky-800 hover:bg-sky-100 transition-all"
+              >
+                WRX + A2UI Playground
+              </Link>
               <button
                 type="button"
                 className="rounded-lg border px-3.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 bg-white shadow-sm active:scale-[0.98] transition-all cursor-pointer"
@@ -1487,14 +1479,42 @@ ${fieldsHtml}  </article>
                     </label>
 
                     {useRemoteData ? (
-                      <label className="block space-y-1.5 text-xs">
-                        <span className="font-semibold text-slate-600">RDF URL or SPARQL endpoint</span>
-                        <input
-                          className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono text-[11px] focus:outline-none focus:ring-1 focus:ring-slate-900"
-                          value={remoteDataUrl}
-                          onChange={(e) => setRemoteDataUrl(e.target.value)}
-                        />
-                      </label>
+                      <div className="space-y-2.5">
+                        <label className="block space-y-1.5 text-xs">
+                          <span className="font-semibold text-slate-600">RDF URL, HTML Signposting URI, or SPARQL endpoint</span>
+                          <input
+                            className="w-full rounded-lg border border-slate-200 px-3 py-2 font-mono text-[11px] focus:outline-none focus:ring-1 focus:ring-slate-900"
+                            value={remoteDataUrl}
+                            onChange={(e) => setRemoteDataUrl(e.target.value)}
+                          />
+                        </label>
+                        <div className="flex flex-wrap gap-1.5">
+                          {[
+                            { label: "FAIR Signposting HTML", url: withBasePath("/demo/wrx-signposting.html"), mode: "all" as WrxDiscoveryMode },
+                            { label: "Research Graph", url: withBasePath("/demo/research-dataset.ttl"), mode: "all" as WrxDiscoveryMode },
+                            { label: "People", url: withBasePath("/demo/people.ttl"), mode: "first" as WrxDiscoveryMode },
+                            { label: "Books", url: withBasePath("/demo/books.ttl"), mode: "first" as WrxDiscoveryMode },
+                            { label: "Organisations", url: withBasePath("/demo/organisations.ttl"), mode: "first" as WrxDiscoveryMode },
+                          ].map((preset) => (
+                            <button
+                              key={preset.url}
+                              type="button"
+                              onClick={() => {
+                                setRemoteDataUrl(preset.url);
+                                setDataStrategy("wrx");
+                                setWrxDiscoveryMode(preset.mode);
+                              }}
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-medium border cursor-pointer transition-colors ${
+                                remoteDataUrl === preset.url
+                                  ? "bg-indigo-600 text-white border-indigo-600"
+                                  : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+                              }`}
+                            >
+                              {preset.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
                     ) : (
                       <label className="block space-y-1.5 text-xs flex-1">
                         <span className="font-semibold text-slate-600">RDF input (Turtle / N3 Format)</span>
@@ -1531,9 +1551,16 @@ ${fieldsHtml}  </article>
                             <select
                               className="w-full rounded-lg border border-slate-200 px-2 py-1.5 bg-white cursor-pointer"
                               value={dataStrategy}
-                              onChange={(e) => setDataStrategy(e.target.value)}
+                              onChange={(e) => {
+                                const next = e.target.value;
+                                setDataStrategy(next);
+                                if (next === "wrx") {
+                                  setWrxDiscoveryMode("all");
+                                }
+                              }}
                             >
-                              <option value="file">file</option>
+                              <option value="wrx">wrx (cascading discovery)</option>
+                              <option value="file">file (wrx-assisted)</option>
                               <option value="sparql">sparql</option>
                               <option value="cbd">cbd</option>
                             </select>
@@ -1552,6 +1579,31 @@ ${fieldsHtml}  </article>
                               <option value="n-triples">n-triples</option>
                             </select>
                           </label>
+
+                          {(dataStrategy === "file" || dataStrategy === "wrx") && (
+                            <div className="col-span-2 grid grid-cols-2 gap-3 border-t pt-2 mt-1">
+                              <label className="block space-y-1 text-xs">
+                                <span className="font-semibold text-slate-600">srdf:discoveryMode</span>
+                                <select
+                                  className="w-full rounded-lg border border-slate-200 px-2 py-1.5 bg-white cursor-pointer"
+                                  value={wrxDiscoveryMode}
+                                  onChange={(e) => setWrxDiscoveryMode(e.target.value as WrxDiscoveryMode)}
+                                >
+                                  <option value="first">first (extractRDF)</option>
+                                  <option value="all">all (extractAllRDF)</option>
+                                </select>
+                              </label>
+                              <label className="block space-y-1 text-xs">
+                                <span className="font-semibold text-slate-600">srdf:corsProxy (optional)</span>
+                                <input
+                                  className="w-full rounded-lg border border-slate-200 px-2 py-1.5 font-mono text-[10px] bg-white"
+                                  placeholder="https://corsproxy.io/?url="
+                                  value={wrxCorsProxy}
+                                  onChange={(e) => setWrxCorsProxy(e.target.value)}
+                                />
+                              </label>
+                            </div>
+                          )}
 
                           {dataStrategy === "sparql" && (
                             <div className="col-span-2 space-y-2 border-t pt-2 mt-1">
@@ -1686,6 +1738,14 @@ ${fieldsHtml}  </article>
                         </button>
                         <button
                           type="button"
+                          className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${step1Tab === "wrx" ? "bg-slate-900 text-white shadow-sm" : "border text-slate-600 hover:bg-slate-50"}`}
+                          onClick={() => setStep1Tab("wrx")}
+                        >
+                          <Search className="h-3.5 w-3.5" />
+                          wrx Discovery{wrxDiscovery?.hits?.length ? ` (${wrxDiscovery.hits.length})` : ""}
+                        </button>
+                        <button
+                          type="button"
                           className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${step1Tab === "console" ? "bg-slate-900 text-white shadow-sm" : "border text-slate-600 hover:bg-slate-50"}`}
                           onClick={() => setStep1Tab("console")}
                         >
@@ -1814,6 +1874,95 @@ ${fieldsHtml}  </article>
                                   </div>
                                 );
                               })()}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    ) : step1Tab === "wrx" ? (
+                      <div className="space-y-4 flex-1 flex flex-col">
+                        {!wrxDiscovery ? (
+                          <div className="flex flex-col items-center justify-center py-16 text-center border-2 border-dashed rounded-xl bg-slate-50 flex-1">
+                            <Search className="h-10 w-10 text-slate-300 mb-2" />
+                            <p className="text-sm font-bold text-slate-600">No wrx Discovery Run Yet</p>
+                            <p className="text-xs text-slate-400 max-w-xs mt-1">
+                              Fetch a remote or local preset URL with <code>wrx</code> or <code>file</code> strategy to inspect the 4-stage cascade, signposting links, and PROV-O provenance.
+                            </p>
+                          </div>
+                        ) : (
+                          <div className="space-y-4">
+                            <div className="flex flex-wrap gap-2 text-xs">
+                              <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
+                                Stage: {wrxDiscovery.matchedStage}
+                              </span>
+                              <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-mono">
+                                mode: {wrxDiscovery.mode}
+                              </span>
+                              <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-mono">
+                                {wrxDiscovery.hits.length} hit(s)
+                              </span>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-2">
+                              {[1, 2, 3, 4].map((stageNum) => {
+                                const step = wrxDiscovery.trace.find((t) => t.stage === stageNum);
+                                const hitCount = step?.hits?.length ?? 0;
+                                return (
+                                  <div
+                                    key={stageNum}
+                                    className={`p-2.5 rounded-lg border text-xs ${
+                                      step?.found
+                                        ? "border-emerald-200 bg-emerald-50/70"
+                                        : "border-slate-200 bg-slate-50"
+                                    }`}
+                                  >
+                                    <div className="flex items-center justify-between font-semibold">
+                                      <span>Stage {stageNum}</span>
+                                      <span className="text-[10px] font-mono">
+                                        {step?.found ? `${hitCount} hit(s)` : step ? "0 hits" : "Skipped"}
+                                      </span>
+                                    </div>
+                                    <div className="text-[11px] text-slate-600 mt-0.5">
+                                      {step?.label ??
+                                        ["Content Negotiation", "HTTP Link Headers", "HTML Signposting", "Sitemap Discovery"][stageNum - 1]}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+
+                            {wrxDiscovery.linkRelations.length > 0 && (
+                              <div className="space-y-1.5">
+                                <span className="text-xs font-semibold text-slate-600">
+                                  Harvested Signposting Relations ({wrxDiscovery.linkRelations.length})
+                                </span>
+                                <div className="border rounded-lg overflow-hidden text-[11px]">
+                                  {wrxDiscovery.linkRelations.map((rel, i) => (
+                                    <div key={i} className="flex items-center justify-between gap-2 px-2.5 py-1.5 border-t first:border-t-0 bg-white">
+                                      <span className="font-mono font-bold text-indigo-700">{rel.rel}</span>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setUseRemoteData(true);
+                                          setRemoteDataUrl(rel.href);
+                                          setDataStrategy("wrx");
+                                          runPipelineWithValues({ dataUrl: rel.href, strategy: "wrx" });
+                                        }}
+                                        className="font-mono text-sky-700 underline truncate text-right cursor-pointer"
+                                        title={`Load ${rel.href}`}
+                                      >
+                                        {rel.href}
+                                      </button>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            <div className="space-y-1.5">
+                              <span className="text-xs font-semibold text-slate-600">PROV-O Provenance (Turtle)</span>
+                              <pre className="max-h-40 overflow-auto rounded-lg bg-slate-950 p-3 font-mono text-[10px] text-slate-200">
+                                {wrxDiscovery.provenanceTurtle || "# No PROV-O provenance generated for this source."}
+                              </pre>
                             </div>
                           </div>
                         )}
@@ -2114,6 +2263,95 @@ ${fieldsHtml}  </article>
                           Edit the SHACL node shapes manually. Click Run Pipeline to compile updates.
                         </p>
                       </div>
+                    ) : step1Tab === "wrx" ? (
+                      <div className="space-y-4 flex-1 flex flex-col">
+                        {!wrxDiscovery ? (
+                          <div className="flex flex-col items-center justify-center py-16 text-center border-2 border-dashed rounded-xl bg-slate-50 flex-1">
+                            <Search className="h-10 w-10 text-slate-300 mb-2" />
+                            <p className="text-sm font-bold text-slate-600">No wrx Discovery Run Yet</p>
+                            <p className="text-xs text-slate-400 max-w-xs mt-1">
+                              Fetch a remote or local preset URL with <code>wrx</code> or <code>file</code> strategy to inspect the 4-stage cascade, signposting links, and PROV-O provenance.
+                            </p>
+                          </div>
+                        ) : (
+                          <div className="space-y-4">
+                            <div className="flex flex-wrap gap-2 text-xs">
+                              <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
+                                Stage: {wrxDiscovery.matchedStage}
+                              </span>
+                              <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-mono">
+                                mode: {wrxDiscovery.mode}
+                              </span>
+                              <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-mono">
+                                {wrxDiscovery.hits.length} hit(s)
+                              </span>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-2">
+                              {[1, 2, 3, 4].map((stageNum) => {
+                                const step = wrxDiscovery.trace.find((t) => t.stage === stageNum);
+                                const hitCount = step?.hits?.length ?? 0;
+                                return (
+                                  <div
+                                    key={stageNum}
+                                    className={`p-2.5 rounded-lg border text-xs ${
+                                      step?.found
+                                        ? "border-emerald-200 bg-emerald-50/70"
+                                        : "border-slate-200 bg-slate-50"
+                                    }`}
+                                  >
+                                    <div className="flex items-center justify-between font-semibold">
+                                      <span>Stage {stageNum}</span>
+                                      <span className="text-[10px] font-mono">
+                                        {step?.found ? `${hitCount} hit(s)` : step ? "0 hits" : "Skipped"}
+                                      </span>
+                                    </div>
+                                    <div className="text-[11px] text-slate-600 mt-0.5">
+                                      {step?.label ??
+                                        ["Content Negotiation", "HTTP Link Headers", "HTML Signposting", "Sitemap Discovery"][stageNum - 1]}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+
+                            {wrxDiscovery.linkRelations.length > 0 && (
+                              <div className="space-y-1.5">
+                                <span className="text-xs font-semibold text-slate-600">
+                                  Harvested Signposting Relations ({wrxDiscovery.linkRelations.length})
+                                </span>
+                                <div className="border rounded-lg overflow-hidden text-[11px]">
+                                  {wrxDiscovery.linkRelations.map((rel, i) => (
+                                    <div key={i} className="flex items-center justify-between gap-2 px-2.5 py-1.5 border-t first:border-t-0 bg-white">
+                                      <span className="font-mono font-bold text-indigo-700">{rel.rel}</span>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setUseRemoteData(true);
+                                          setRemoteDataUrl(rel.href);
+                                          setDataStrategy("wrx");
+                                          runPipelineWithValues({ dataUrl: rel.href, strategy: "wrx" });
+                                        }}
+                                        className="font-mono text-sky-700 underline truncate text-right cursor-pointer"
+                                        title={`Load ${rel.href}`}
+                                      >
+                                        {rel.href}
+                                      </button>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            <div className="space-y-1.5">
+                              <span className="text-xs font-semibold text-slate-600">PROV-O Provenance (Turtle)</span>
+                              <pre className="max-h-40 overflow-auto rounded-lg bg-slate-950 p-3 font-mono text-[10px] text-slate-200">
+                                {wrxDiscovery.provenanceTurtle || "# No PROV-O provenance generated for this source."}
+                              </pre>
+                            </div>
+                          </div>
+                        )}
+                      </div>
                     ) : (
                       <div className="flex-1 flex flex-col">
                         <p className="text-[10px] text-slate-500 mb-2">
@@ -2186,6 +2424,29 @@ ${fieldsHtml}  </article>
 
                     {step3Mode === "visual" ? (
                       <div className="space-y-4 flex-1 flex flex-col justify-between">
+                        {/* UI SDK Template Presets Strip */}
+                        <div className="space-y-1.5 rounded-xl border border-indigo-100 bg-indigo-50/40 p-2.5">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-800">
+                              UI SDK Interactive Presets (@ui-sdk/web)
+                            </span>
+                            <span className="text-[10px] text-indigo-600">1-click apply</span>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {UI_SDK_TEMPLATE_PRESETS.map((preset) => (
+                              <button
+                                key={preset.id}
+                                type="button"
+                                onClick={() => applyUiSdkPreset(preset.id)}
+                                title={preset.description}
+                                className="px-2.5 py-1 rounded-md text-[10px] font-semibold bg-white hover:bg-indigo-600 hover:text-white text-indigo-700 border border-indigo-200 transition-colors cursor-pointer"
+                              >
+                                {preset.label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
                         {/* Drag and Drop Canvas */}
                         <div className="border-2 border-dashed border-amber-300 bg-amber-50/20 rounded-xl p-4 flex-1 flex flex-col space-y-3 min-h-[300px]">
                           <div className="flex items-center justify-between pb-2 border-b border-amber-200">
@@ -2271,28 +2532,63 @@ ${fieldsHtml}  </article>
                                     </div>
                                   </div>
 
-                                  <div className="flex items-center gap-1.5 ml-2 opacity-50 group-hover:opacity-100 transition-opacity">
-                                    {/* Toggle type button */}
-                                    {block.type !== "html" && (
-                                      <button
-                                        type="button"
-                                        onClick={(e) => { e.stopPropagation(); toggleBlockConditional(block.id); }}
-                                        className="rounded hover:bg-slate-100 text-slate-600 hover:text-slate-800 transition-colors text-[9px] font-semibold cursor-pointer border bg-slate-50 px-1.5 py-0.5 shadow-sm"
-                                        title={block.type === "property" ? "Change to Conditional block" : "Change to Simple Property block"}
-                                      >
-                                        {block.type === "property" ? "? Cond" : "🗲 Prop"}
-                                      </button>
-                                    )}
-                                    {/* Delete Button */}
-                                    <button
-                                      type="button"
-                                      onClick={(e) => { e.stopPropagation(); deleteVisualBlock(block.id); }}
-                                      className="p-1 rounded hover:bg-red-50 text-red-500 hover:text-red-700 transition-colors cursor-pointer text-[10px] font-bold"
-                                      title="Delete block"
-                                    >
-                                      ✕
-                                    </button>
-                                  </div>
+                                    {/* Widget & Pipe selectors + Toggle/Delete */}
+                                    <div className="flex flex-col items-end gap-1 ml-2">
+                                      {block.type !== "html" && (
+                                        <div className="flex items-center gap-1">
+                                          <select
+                                            aria-label={`Widget for ${block.name}`}
+                                            value={block.widget ?? (block.type === "property" ? "heading" : "text")}
+                                            onClick={(e) => e.stopPropagation()}
+                                            onChange={(e) =>
+                                              updateBlockWidget(block.id, e.target.value as UiSdkWidgetKind)
+                                            }
+                                            className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-700 cursor-pointer"
+                                          >
+                                            {UI_SDK_WIDGET_OPTIONS.map((opt) => (
+                                              <option key={opt.value} value={opt.value}>
+                                                {opt.label}
+                                              </option>
+                                            ))}
+                                          </select>
+                                          <select
+                                            aria-label={`Pipe for ${block.name}`}
+                                            value={block.pipe ?? ""}
+                                            onClick={(e) => e.stopPropagation()}
+                                            onChange={(e) => updateBlockPipe(block.id, e.target.value)}
+                                            className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-mono text-slate-700 cursor-pointer"
+                                          >
+                                            {TEMPLATE_PIPE_OPTIONS.map((opt) => (
+                                              <option key={opt.value || "none"} value={opt.value}>
+                                                {opt.label}
+                                              </option>
+                                            ))}
+                                          </select>
+                                        </div>
+                                      )}
+                                      <div className="flex items-center gap-1.5 opacity-60 group-hover:opacity-100 transition-opacity">
+                                        {/* Toggle type button */}
+                                        {block.type !== "html" && (
+                                          <button
+                                            type="button"
+                                            onClick={(e) => { e.stopPropagation(); toggleBlockConditional(block.id); }}
+                                            className="rounded hover:bg-slate-100 text-slate-600 hover:text-slate-800 transition-colors text-[9px] font-semibold cursor-pointer border bg-slate-50 px-1.5 py-0.5 shadow-sm"
+                                            title={block.type === "property" ? "Change to Conditional block" : "Change to Simple Property block"}
+                                          >
+                                            {block.type === "property" ? "? Cond" : "🗲 Prop"}
+                                          </button>
+                                        )}
+                                        {/* Delete Button */}
+                                        <button
+                                          type="button"
+                                          onClick={(e) => { e.stopPropagation(); deleteVisualBlock(block.id); }}
+                                          className="p-1 rounded hover:bg-red-50 text-red-500 hover:text-red-700 transition-colors cursor-pointer text-[10px] font-bold"
+                                          title="Delete block"
+                                        >
+                                          ✕
+                                        </button>
+                                      </div>
+                                    </div>
                                 </div>
                               ))
                             )}
@@ -2329,6 +2625,95 @@ ${fieldsHtml}  </article>
                             )}
                           </div>
                         </div>
+                      </div>
+                    ) : step1Tab === "wrx" ? (
+                      <div className="space-y-4 flex-1 flex flex-col">
+                        {!wrxDiscovery ? (
+                          <div className="flex flex-col items-center justify-center py-16 text-center border-2 border-dashed rounded-xl bg-slate-50 flex-1">
+                            <Search className="h-10 w-10 text-slate-300 mb-2" />
+                            <p className="text-sm font-bold text-slate-600">No wrx Discovery Run Yet</p>
+                            <p className="text-xs text-slate-400 max-w-xs mt-1">
+                              Fetch a remote or local preset URL with <code>wrx</code> or <code>file</code> strategy to inspect the 4-stage cascade, signposting links, and PROV-O provenance.
+                            </p>
+                          </div>
+                        ) : (
+                          <div className="space-y-4">
+                            <div className="flex flex-wrap gap-2 text-xs">
+                              <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
+                                Stage: {wrxDiscovery.matchedStage}
+                              </span>
+                              <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-mono">
+                                mode: {wrxDiscovery.mode}
+                              </span>
+                              <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-mono">
+                                {wrxDiscovery.hits.length} hit(s)
+                              </span>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-2">
+                              {[1, 2, 3, 4].map((stageNum) => {
+                                const step = wrxDiscovery.trace.find((t) => t.stage === stageNum);
+                                const hitCount = step?.hits?.length ?? 0;
+                                return (
+                                  <div
+                                    key={stageNum}
+                                    className={`p-2.5 rounded-lg border text-xs ${
+                                      step?.found
+                                        ? "border-emerald-200 bg-emerald-50/70"
+                                        : "border-slate-200 bg-slate-50"
+                                    }`}
+                                  >
+                                    <div className="flex items-center justify-between font-semibold">
+                                      <span>Stage {stageNum}</span>
+                                      <span className="text-[10px] font-mono">
+                                        {step?.found ? `${hitCount} hit(s)` : step ? "0 hits" : "Skipped"}
+                                      </span>
+                                    </div>
+                                    <div className="text-[11px] text-slate-600 mt-0.5">
+                                      {step?.label ??
+                                        ["Content Negotiation", "HTTP Link Headers", "HTML Signposting", "Sitemap Discovery"][stageNum - 1]}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+
+                            {wrxDiscovery.linkRelations.length > 0 && (
+                              <div className="space-y-1.5">
+                                <span className="text-xs font-semibold text-slate-600">
+                                  Harvested Signposting Relations ({wrxDiscovery.linkRelations.length})
+                                </span>
+                                <div className="border rounded-lg overflow-hidden text-[11px]">
+                                  {wrxDiscovery.linkRelations.map((rel, i) => (
+                                    <div key={i} className="flex items-center justify-between gap-2 px-2.5 py-1.5 border-t first:border-t-0 bg-white">
+                                      <span className="font-mono font-bold text-indigo-700">{rel.rel}</span>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setUseRemoteData(true);
+                                          setRemoteDataUrl(rel.href);
+                                          setDataStrategy("wrx");
+                                          runPipelineWithValues({ dataUrl: rel.href, strategy: "wrx" });
+                                        }}
+                                        className="font-mono text-sky-700 underline truncate text-right cursor-pointer"
+                                        title={`Load ${rel.href}`}
+                                      >
+                                        {rel.href}
+                                      </button>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            <div className="space-y-1.5">
+                              <span className="text-xs font-semibold text-slate-600">PROV-O Provenance (Turtle)</span>
+                              <pre className="max-h-40 overflow-auto rounded-lg bg-slate-950 p-3 font-mono text-[10px] text-slate-200">
+                                {wrxDiscovery.provenanceTurtle || "# No PROV-O provenance generated for this source."}
+                              </pre>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     ) : (
                       <div className="space-y-4 flex-1 flex flex-col justify-between">
@@ -2392,9 +2777,9 @@ ${fieldsHtml}  </article>
                               </div>
                             </div>
 
-                            {/* Control Structure Loops */}
+                            {/* Control Structure Loops, Pipes & UI SDK */}
                             <div className="space-y-1 border-t pt-2.5">
-                              <span className="text-[9px] font-bold text-slate-400 block uppercase tracking-wider">Control Loops</span>
+                              <span className="text-[9px] font-bold text-slate-400 block uppercase tracking-wider">Control Loops, Pipes &amp; UI SDK</span>
                               <div className="flex flex-wrap gap-1.5">
                                 <button
                                   type="button"
@@ -2404,6 +2789,27 @@ ${fieldsHtml}  </article>
                                 >
                                   <span># each items</span>
                                   <span className="text-[9px] text-amber-400 font-bold font-sans">+</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => insertBlockAtCursor(`{{#if eq role "Data Engineer"}}\n  <span class="badge">Engineer</span>\n{{else}}\n  <span>{{role}}</span>\n{{/if}}`)}
+                                  className="flex items-center gap-1 px-2 py-1 rounded-md bg-purple-50 hover:bg-purple-100 border border-purple-200 text-purple-700 font-mono text-[10px] font-medium cursor-pointer"
+                                >
+                                  #if ... else
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => insertBlockAtCursor(`<ui-accordion collapsible>\n  <ui-accordion-item value="item-{{@index}}">\n    <ui-accordion-header><h4><ui-accordion-trigger><button type="button">Details</button></ui-accordion-trigger></h4></ui-accordion-header>\n    <ui-accordion-panel hidden>{{name}}</ui-accordion-panel>\n  </ui-accordion-item>\n</ui-accordion>`)}
+                                  className="flex items-center gap-1 px-2 py-1 rounded-md bg-teal-50 hover:bg-teal-100 border border-teal-200 text-teal-700 font-mono text-[10px] font-medium cursor-pointer"
+                                >
+                                  + &lt;ui-accordion&gt;
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => insertBlockAtCursor(`<ui-popover>\n  <ui-popover-trigger><button type="button">Inspect</button></ui-popover-trigger>\n  <ui-popover-content hidden><ui-popover-title>{{name}}</ui-popover-title><ui-popover-close><button type="button">Close</button></ui-popover-close></ui-popover-content>\n</ui-popover>`)}
+                                  className="flex items-center gap-1 px-2 py-1 rounded-md bg-teal-50 hover:bg-teal-100 border border-teal-200 text-teal-700 font-mono text-[10px] font-medium cursor-pointer"
+                                >
+                                  + &lt;ui-popover&gt;
                                 </button>
                               </div>
                             </div>
@@ -2570,6 +2976,95 @@ ${fieldsHtml}  </article>
                             {copiedExport ? "Copied Standalone Export to Clipboard!" : "Copy Standalone HTML to Clipboard"}
                           </button>
                         </div>
+                      </div>
+                    ) : step1Tab === "wrx" ? (
+                      <div className="space-y-4 flex-1 flex flex-col">
+                        {!wrxDiscovery ? (
+                          <div className="flex flex-col items-center justify-center py-16 text-center border-2 border-dashed rounded-xl bg-slate-50 flex-1">
+                            <Search className="h-10 w-10 text-slate-300 mb-2" />
+                            <p className="text-sm font-bold text-slate-600">No wrx Discovery Run Yet</p>
+                            <p className="text-xs text-slate-400 max-w-xs mt-1">
+                              Fetch a remote or local preset URL with <code>wrx</code> or <code>file</code> strategy to inspect the 4-stage cascade, signposting links, and PROV-O provenance.
+                            </p>
+                          </div>
+                        ) : (
+                          <div className="space-y-4">
+                            <div className="flex flex-wrap gap-2 text-xs">
+                              <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
+                                Stage: {wrxDiscovery.matchedStage}
+                              </span>
+                              <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-mono">
+                                mode: {wrxDiscovery.mode}
+                              </span>
+                              <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-mono">
+                                {wrxDiscovery.hits.length} hit(s)
+                              </span>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-2">
+                              {[1, 2, 3, 4].map((stageNum) => {
+                                const step = wrxDiscovery.trace.find((t) => t.stage === stageNum);
+                                const hitCount = step?.hits?.length ?? 0;
+                                return (
+                                  <div
+                                    key={stageNum}
+                                    className={`p-2.5 rounded-lg border text-xs ${
+                                      step?.found
+                                        ? "border-emerald-200 bg-emerald-50/70"
+                                        : "border-slate-200 bg-slate-50"
+                                    }`}
+                                  >
+                                    <div className="flex items-center justify-between font-semibold">
+                                      <span>Stage {stageNum}</span>
+                                      <span className="text-[10px] font-mono">
+                                        {step?.found ? `${hitCount} hit(s)` : step ? "0 hits" : "Skipped"}
+                                      </span>
+                                    </div>
+                                    <div className="text-[11px] text-slate-600 mt-0.5">
+                                      {step?.label ??
+                                        ["Content Negotiation", "HTTP Link Headers", "HTML Signposting", "Sitemap Discovery"][stageNum - 1]}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+
+                            {wrxDiscovery.linkRelations.length > 0 && (
+                              <div className="space-y-1.5">
+                                <span className="text-xs font-semibold text-slate-600">
+                                  Harvested Signposting Relations ({wrxDiscovery.linkRelations.length})
+                                </span>
+                                <div className="border rounded-lg overflow-hidden text-[11px]">
+                                  {wrxDiscovery.linkRelations.map((rel, i) => (
+                                    <div key={i} className="flex items-center justify-between gap-2 px-2.5 py-1.5 border-t first:border-t-0 bg-white">
+                                      <span className="font-mono font-bold text-indigo-700">{rel.rel}</span>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setUseRemoteData(true);
+                                          setRemoteDataUrl(rel.href);
+                                          setDataStrategy("wrx");
+                                          runPipelineWithValues({ dataUrl: rel.href, strategy: "wrx" });
+                                        }}
+                                        className="font-mono text-sky-700 underline truncate text-right cursor-pointer"
+                                        title={`Load ${rel.href}`}
+                                      >
+                                        {rel.href}
+                                      </button>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+
+                            <div className="space-y-1.5">
+                              <span className="text-xs font-semibold text-slate-600">PROV-O Provenance (Turtle)</span>
+                              <pre className="max-h-40 overflow-auto rounded-lg bg-slate-950 p-3 font-mono text-[10px] text-slate-200">
+                                {wrxDiscovery.provenanceTurtle || "# No PROV-O provenance generated for this source."}
+                              </pre>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     ) : (
                       <div className="flex-1 flex flex-col">

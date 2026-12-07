@@ -58,6 +58,7 @@
 export { SourceRdf } from './components/source-rdf';
 export { RdfLens } from './components/rdf-lens';
 export { LensDisplay } from './components/lens-display';
+export { A2uiDisplay } from './components/a2ui-display';
 export { LinkOrchestration } from './components/link-orchestration';
 
 // ============================================================================
@@ -68,15 +69,31 @@ export type {
   SourceRdfProps,
   RdfLensProps,
   LensDisplayProps,
+  A2uiDisplayProps,
+  A2uiDisplayMode,
   RdfFormat,
   DataSourceStrategy,
+  WrxDiscoveryMode,
+  WrxDiscoveryMetadata,
+  WrxTraceStep,
+  WrxLinkRelation,
+  WrxLogEntry,
   SerializedQuad,
   SerializedTerm,
   TriplestoreReadyEvent,
   ShapeProcessedEvent,
   RenderCompleteEvent,
+  A2uiReadyEvent,
+  A2uiActionEvent,
+  IriNavigateEvent,
   ErrorEvent as RdfErrorEvent,
 } from './types';
+
+export { analyzeQuads, analyzeStructuredData } from './a2ui/rdf-analyzer';
+export type { RdfGraphAnalysis, AnalyzedEntity } from './a2ui/rdf-analyzer';
+export { synthesizeA2uiFromAnalysis, summarizeAnalysisForLlm } from './a2ui/rdf-to-a2ui';
+export { validateA2uiMessagesAgainstCatalog, getRdfA2uiSchemaCatalog } from './a2ui/catalog-schema';
+export { createRdfA2uiProcessor } from './a2ui/catalog';
 
 export { MessageType } from './types';
 
@@ -102,6 +119,7 @@ if (typeof window !== 'undefined') {
     'source-rdf': customElements.get('source-rdf') ? '✓' : '✗',
     'rdf-lens': customElements.get('rdf-lens') ? '✓' : '✗',
     'lens-display': customElements.get('lens-display') ? '✓' : '✗',
+    'a2ui-display': customElements.get('a2ui-display') ? '✓' : '✗',
     'link-orchestration': customElements.get('link-orchestration') ? '✓' : '✗',
   });
 }

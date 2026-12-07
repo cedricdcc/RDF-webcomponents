@@ -39,6 +39,9 @@ type AdapterConfig = {
   cacheTtl?: number;
   shared?: boolean;
   headers?: Record<string, string>;
+  discoveryMode?: 'first' | 'all';
+  corsProxy?: string;
+  timeout?: number;
 };
 
 type LensConfig = {
@@ -51,10 +54,13 @@ type LensConfig = {
 };
 
 type DisplayConfig = {
+  renderer?: 'lens' | 'a2ui';
   template?: string;
   templateInline?: string;
   theme?: string;
   class?: string;
+  mode?: 'auto' | 'cards' | 'table' | 'compact';
+  followLinks?: boolean;
 };
 
 type LinkOrchestrationRule = {
@@ -628,19 +634,32 @@ export class LinkOrchestration extends LitElement {
   private async _createStagedPipeline(
     link: HTMLAnchorElement,
     rule: LinkOrchestrationRule,
-  ): Promise<{ display: HTMLElement; lens: HTMLElement; adapter: HTMLElement; inlineTemplateBlobUrl?: string }> {
+  ): Promise<{ display: HTMLElement; lens: HTMLElement | null; adapter: HTMLElement; inlineTemplateBlobUrl?: string }> {
     const adapter = document.createElement('source-rdf');
     adapter.setAttribute('url', rule.adapter?.url ?? link.href);
 
     this._applyAdapterConfig(adapter, rule.adapter);
 
-    const lens = document.createElement('rdf-lens');
-    this._applyLensConfig(lens, rule.lens);
-    lens.appendChild(adapter);
+    const useA2ui = rule.display?.renderer === 'a2ui';
+    const hasLensConfig = Boolean(
+      rule.lens && (rule.lens.shapeFile || rule.lens.shapes || rule.lens.shapeClass),
+    );
 
-    const display = document.createElement('lens-display');
-    const inlineTemplateBlobUrl = this._applyDisplayConfig(display, rule.display);
-    display.appendChild(lens);
+    let lens: HTMLElement | null = null;
+    let innerChild: HTMLElement = adapter;
+
+    if (!useA2ui || hasLensConfig) {
+      lens = document.createElement('rdf-lens');
+      this._applyLensConfig(lens, rule.lens);
+      lens.appendChild(adapter);
+      innerChild = lens;
+    }
+
+    const display = document.createElement(useA2ui ? 'a2ui-display' : 'lens-display');
+    const inlineTemplateBlobUrl = useA2ui
+      ? this._applyA2uiDisplayConfig(display, rule.display)
+      : this._applyDisplayConfig(display, rule.display);
+    display.appendChild(innerChild);
 
     await this._awaitPipeline(display);
 
@@ -677,6 +696,9 @@ export class LinkOrchestration extends LitElement {
     if (typeof config.cacheTtl === 'number') triples.push(`srdf:cacheTtl ${config.cacheTtl}`);
     if (typeof config.shared === 'boolean') triples.push(`srdf:shared ${config.shared}`);
     if (config.headers) triples.push(`srdf:headers ${this._ttlString(JSON.stringify(config.headers))}`);
+    if (config.discoveryMode) triples.push(`srdf:discoveryMode ${this._ttlString(config.discoveryMode)}`);
+    if (config.corsProxy) triples.push(`srdf:corsProxy ${this._ttlString(config.corsProxy)}`);
+    if (typeof config.timeout === 'number') triples.push(`srdf:timeout ${config.timeout}`);
 
     if (triples.length === 0) {
       return '';
@@ -751,6 +773,41 @@ export class LinkOrchestration extends LitElement {
 
     if (config.template) {
       display.setAttribute('template', config.template);
+    }
+
+    return undefined;
+  }
+
+  private _applyA2uiDisplayConfig(display: HTMLElement, config?: DisplayConfig): undefined {
+    if (!config) {
+      return undefined;
+    }
+
+    if (config.mode) display.setAttribute('mode', config.mode);
+    if (config.theme) display.setAttribute('theme', config.theme);
+    if (typeof config.followLinks === 'boolean') {
+      if (config.followLinks) {
+        display.setAttribute('follow-links', '');
+      } else {
+        display.removeAttribute('follow-links');
+      }
+    }
+
+    const triples: string[] = [];
+    if (config.mode) triples.push(`ardf:mode ${this._ttlString(config.mode)}`);
+    if (config.theme) triples.push(`ardf:theme ${this._ttlString(config.theme)}`);
+    if (typeof config.followLinks === 'boolean') triples.push(`ardf:followLinks ${config.followLinks}`);
+    if (config.class) triples.push(`ardf:class ${this._ttlString(config.class)}`);
+
+    if (triples.length > 0) {
+      display.setAttribute(
+        'config',
+        [
+          '@prefix ardf: <https://cedricdcc.github.io/RDF-webcomponents/ns/a2ui-display.ttl#> .',
+          '',
+          `[] a ardf:A2uiDisplayConfig ;\n  ${triples.join(' ;\n  ')} .`,
+        ].join('\n'),
+      );
     }
 
     return undefined;

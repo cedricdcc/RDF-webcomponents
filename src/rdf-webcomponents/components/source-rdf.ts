@@ -6,14 +6,19 @@
 import { LitElement, css, html, PropertyValues } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import type {
+  DataSourceStrategy,
   ErrorEvent as RdfErrorEvent,
   RdfFormat,
   SerializedQuad,
   SourceRdfProps,
   TriplestoreReadyEvent,
+  WrxDiscoveryMetadata,
+  WrxDiscoveryMode,
+  WrxLinkRelation,
+  WrxTraceStep,
 } from '../types';
 import { serializeQuads, parseRdf, detectFormat } from '../core/worker/parsers';
-import { fetchRdfWithWrxFallback } from './source-rdf-fetch';
+import { fetchRdfWithWrx } from './source-rdf-fetch';
 import {
   buildSparqlQuery,
   type SourceRdfConfig,
@@ -95,10 +100,23 @@ export class SourceRdf extends LitElement implements SourceRdfProps {
   @property({ type: String, reflect: true })
   config = '';
 
+  @property({ type: String, reflect: true })
+  strategy?: DataSourceStrategy;
+
+  @property({ type: String, reflect: true, attribute: 'discovery-mode' })
+  discoveryMode?: WrxDiscoveryMode;
+
+  @property({ type: String, reflect: true, attribute: 'cors-proxy' })
+  corsProxy = '';
+
+  @property({ type: Number, reflect: true })
+  timeout?: number;
+
   private _quads: SerializedQuad[] = [];
   private _loading = false;
   private _error: string | null = null;
   private _cacheKey = '';
+  private _discovery: WrxDiscoveryMetadata | null = null;
 
   get quads(): SerializedQuad[] {
     return this._quads;
@@ -120,6 +138,22 @@ export class SourceRdf extends LitElement implements SourceRdfProps {
     return this._cacheKey;
   }
 
+  get discovery(): WrxDiscoveryMetadata | null {
+    return this._discovery;
+  }
+
+  get provenance(): string {
+    return this._discovery?.provenanceTurtle ?? '';
+  }
+
+  get trace(): WrxTraceStep[] {
+    return this._discovery?.trace ?? [];
+  }
+
+  get linkRelations(): WrxLinkRelation[] {
+    return this._discovery?.linkRelations ?? [];
+  }
+
   async reload(): Promise<void> {
     await this._fetchData();
   }
@@ -133,7 +167,10 @@ export class SourceRdf extends LitElement implements SourceRdfProps {
 
     if (
       changedProperties.has('url') ||
-      changedProperties.has('config')
+      changedProperties.has('config') ||
+      changedProperties.has('strategy') ||
+      changedProperties.has('discoveryMode') ||
+      changedProperties.has('corsProxy')
     ) {
       void this._fetchData();
     }
@@ -187,19 +224,53 @@ export class SourceRdf extends LitElement implements SourceRdfProps {
       const start = Date.now();
       const headers = merged.headers ?? {};
 
-      let content = '';
       let sourceUrl = merged.url!;
       let format = merged.format;
+      this._discovery = null;
 
-      if (strategy === 'file') {
-        const result = await fetchRdfWithWrxFallback(sourceUrl, headers);
-        console.log(`[source-rdf] Fetched RDF content from ${result.url} with format ${result.contentType}`);
-        content = result.content;
-        sourceUrl = result.url;
-        format = this._resolveResponseFormat(format, sourceUrl, content, result.contentType);
+      if (strategy === 'file' || strategy === 'wrx') {
+        const result = await fetchRdfWithWrx(sourceUrl, headers, {
+          mode: merged.discoveryMode ?? 'first',
+          corsProxy: merged.corsProxy,
+          timeout: merged.timeout,
+        });
+        this._discovery = result.discovery;
+
+        const mergedQuads: SerializedQuad[] = [];
+        const seenQuadKeys = new Set<string>();
+        const parseErrors: string[] = [];
+
+        for (const hit of result.hits) {
+          const hitFormat = this._resolveResponseFormat(
+            format,
+            hit.url,
+            hit.content,
+            hit.format ?? hit.contentType,
+          );
+          const parseResult = await parseRdf(hit.content, hitFormat, hit.url);
+          if (parseResult.errors.length > 0) {
+            parseErrors.push(`${hit.url}: ${parseResult.errors[0].message}`);
+          }
+          for (const serialized of serializeQuads(parseResult.quads)) {
+            const key = `${serialized.subject.value}|${serialized.predicate.value}|${serialized.object.termType}:${serialized.object.value}:${serialized.object.datatype ?? ''}:${serialized.object.language ?? ''}|${serialized.graph?.value ?? ''}`;
+            if (!seenQuadKeys.has(key)) {
+              seenQuadKeys.add(key);
+              mergedQuads.push(serialized);
+            }
+          }
+        }
+
+        if (mergedQuads.length === 0 && parseErrors.length > 0) {
+          throw new Error(`RDF parsing failed: ${parseErrors[0]}`);
+        }
+
+        if (result.hits[0]) {
+          sourceUrl = result.hits[0].url;
+        }
+        this._quads = mergedQuads;
       } else {
         const sparqlQuery = buildSparqlQuery(strategy, merged);
-        content = await this._executeSparqlConstruct(sourceUrl, sparqlQuery, headers);
+        const content = await this._executeSparqlConstruct(sourceUrl, sparqlQuery, headers);
         if (strategy === 'sparql' && merged.subjectQuery) {
           // User requirement: subject-query must return triples.
           if (!content.trim()) {
@@ -207,15 +278,14 @@ export class SourceRdf extends LitElement implements SourceRdfProps {
           }
         }
         format = this._resolveResponseFormat(format, sourceUrl, content, 'text/turtle');
+        const parseResult = await parseRdf(content, format!, sourceUrl);
+        if (parseResult.errors.length > 0) {
+          throw new Error(`RDF parsing failed: ${parseResult.errors[0].message}`);
+        }
+        this._quads = serializeQuads(parseResult.quads);
       }
 
-      const parseResult = await parseRdf(content, format!, sourceUrl);
-      if (parseResult.errors.length > 0) {
-        throw new Error(`RDF parsing failed: ${parseResult.errors[0].message}`);
-      }
-
-      this._quads = serializeQuads(parseResult.quads);
-      this._cacheKey = `${sourceUrl}|${strategy}|${merged.subject ?? ''}`;
+      this._cacheKey = `${sourceUrl}|${strategy}|${merged.discoveryMode ?? 'first'}|${merged.subject ?? ''}`;
       this._loading = false;
 
       const eventDetail: TriplestoreReadyEvent = {
@@ -223,6 +293,7 @@ export class SourceRdf extends LitElement implements SourceRdfProps {
         url: sourceUrl,
         fromCache: false,
         duration: Date.now() - start,
+        discovery: this._discovery ?? undefined,
       };
 
       this._emitEvent('triplestore-ready', eventDetail);
@@ -253,10 +324,12 @@ export class SourceRdf extends LitElement implements SourceRdfProps {
     }
 
     const ct = (contentType ?? '').toLowerCase();
-    if (ct.includes('turtle')) return 'turtle';
-    if (ct.includes('n-triples')) return 'n-triples';
-    if (ct.includes('n-quads')) return 'n-quads';
-    if (ct.includes('rdf+xml')) return 'rdf-xml';
+    if (ct.includes('turtle') || ct === 'n3' || ct === 'text/n3' || ct === 'trig' || ct === 'application/trig') {
+      return 'turtle';
+    }
+    if (ct.includes('n-triples') || ct === 'ntriples') return 'n-triples';
+    if (ct.includes('n-quads') || ct === 'nquads') return 'n-quads';
+    if (ct.includes('rdf+xml') || ct === 'rdfxml') return 'rdf-xml';
     if (ct.includes('ld+json') || ct.includes('json')) return 'json-ld';
 
     return detectFormat(url, content);
@@ -298,6 +371,10 @@ export class SourceRdf extends LitElement implements SourceRdfProps {
     return {
       ...config,
       url: this.url || config.url,
+      strategy: this.strategy ?? config.strategy,
+      discoveryMode: this.discoveryMode ?? config.discoveryMode,
+      corsProxy: this.corsProxy || config.corsProxy,
+      timeout: this.timeout ?? config.timeout,
     };
   }
 
@@ -305,6 +382,10 @@ export class SourceRdf extends LitElement implements SourceRdfProps {
     const keys = new Set(configKeys);
 
     if (this.hasAttribute('url')) keys.add('url');
+    if (this.hasAttribute('strategy')) keys.add('strategy');
+    if (this.hasAttribute('discovery-mode')) keys.add('discoveryMode');
+    if (this.hasAttribute('cors-proxy')) keys.add('corsProxy');
+    if (this.hasAttribute('timeout')) keys.add('timeout');
 
     return keys;
   }

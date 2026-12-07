@@ -248,5 +248,28 @@ describe('block-converter', () => {
     expect(compiled).toContain('{{#each items}}');
     expect(compiled).toContain('.rdf-card-grid');
   });
+
+  it('validates #if/#else conditionals, @count, and pipe expressions', () => {
+    const validTemplate = `
+      <div data-total="{{@count}}">
+        {{#each items}}
+          <ui-avatar>{{name | initials}}</ui-avatar>
+          {{#if gt age 30}}
+            <span>{{role | uppercase}}</span>
+          {{else}}
+            <span>Junior</span>
+          {{/if}}
+        {{/each}}
+      </div>
+    `;
+    const report = validateTemplateAgainstJson(validTemplate, [
+      { name: 'Alice Smith', age: 31, role: 'Engineer' },
+    ]);
+    expect(report.valid).toBe(true);
+    expect(report.errors.length).toBe(0);
+    expect(report.matchedProperties).toContain('name');
+    expect(report.matchedProperties).toContain('age');
+    expect(report.matchedProperties).toContain('role');
+  });
 });
 

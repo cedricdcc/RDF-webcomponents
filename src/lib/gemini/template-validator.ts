@@ -106,9 +106,9 @@ export function validateTemplateAgainstJson(
   }
 
   try {
-    // 1. Check balanced Mustache block tags: {{#tag}}, {{^tag}} vs {{/tag}}
-    const tagStack: { name: string; full: string; line: number; isEach?: boolean }[] = [];
-    const blockRegex = /\{\{([#^/])\s*([a-zA-Z0-9_.-]+(?:\s+[a-zA-Z0-9_.-]+)?)\s*\}\}/g;
+    // 1. Check balanced Mustache / UI-SDK conditional & loop block tags
+    const tagStack: { name: string; full: string; line: number; isEach?: boolean; isIf?: boolean }[] = [];
+    const blockRegex = /\{\{([#^/])\s*([^}]+?)\s*\}\}/g;
 
     let match: RegExpExecArray | null;
     let blockCount = 0;
@@ -125,17 +125,21 @@ export function validateTemplateAgainstJson(
       const rawTag = match[2].trim();
       const line = getLineNumber(match.index);
 
-      // Normalize tag name (e.g. "each items" -> "items" or "each items")
+      // Normalize tag name (e.g. "each items" -> "items", "if eq role \"Admin\"" -> "role")
       let tagName = rawTag;
-      if (rawTag.startsWith('each ')) {
+      const isEach = rawTag.startsWith('each ');
+      const isIf = rawTag.startsWith('if ');
+      if (isEach) {
         tagName = rawTag.slice(5).trim();
+      } else if (isIf) {
+        const expr = rawTag.slice(3).trim();
+        const opMatch = expr.match(/^(?:eq|ne|gt|lt|gte|lte|contains)\s+([a-zA-Z0-9_.-]+)\s+/);
+        tagName = opMatch ? opMatch[1] : expr;
       }
 
       if (type === '#' || type === '^') {
-        const isEach = rawTag.startsWith('each ');
-        tagStack.push({ name: tagName, full: match[0], line, isEach });
+        tagStack.push({ name: tagName, full: match[0], line, isEach, isIf });
 
-        // Check if tag property exists in JSON (special keywords like 'this' or 'items' allowed)
         if (
           tagName !== 'this' &&
           tagName !== 'items' &&
@@ -157,8 +161,9 @@ export function validateTemplateAgainstJson(
           });
         } else {
           const isMatchingEach = top.isEach && (rawTag === 'each' || tagName === top.name);
+          const isMatchingIf = top.isIf && rawTag === 'if';
           const isStandardMatch = top.name === tagName || top.name === rawTag;
-          if (!isMatchingEach && !isStandardMatch) {
+          if (!isMatchingEach && !isMatchingIf && !isStandardMatch) {
             errors.push({
               type: 'unbalanced_tag',
               message: `Mismatched closing tag: expected closing for ${top.full} (line ${top.line}) but found {{/${rawTag}}} on line ${line}.`,
@@ -181,14 +186,22 @@ export function validateTemplateAgainstJson(
       });
     }
 
-    // 2. Check standalone variable expressions {{prop}}, {{{prop}}}, and ${data.prop}
-    const varRegex = /\{\{\{?([a-zA-Z0-9_.-]+)\}?\}\}|\$\{data\.([a-zA-Z0-9_.-]+)\}/g;
+    // 2. Check standalone variable expressions {{prop}}, {{prop | pipe}}, {{{prop}}}, and ${data.prop}
+    const varRegex = /\{\{\{?\s*([^#/^{}]+?)\s*\}?\}\}|\$\{data\.([a-zA-Z0-9_.-]+)\}/g;
     while ((match = varRegex.exec(templateHtml)) !== null) {
-      const varName = (match[1] || match[2] || '').trim();
+      const rawExpr = (match[1] || match[2] || '').trim();
+      const varName = rawExpr.split('|')[0].trim();
       if (!varName) continue;
 
       // Skip special built-in mustache variables
-      if (varName === 'this' || varName === '@index' || varName === '@key' || varName === '.') {
+      if (
+        varName === 'this' ||
+        varName === '@index' ||
+        varName === '@count' ||
+        varName === '@key' ||
+        varName === 'else' ||
+        varName === '.'
+      ) {
         continue;
       }
 

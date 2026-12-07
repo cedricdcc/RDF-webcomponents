@@ -50,4 +50,63 @@ describe('TemplateEngine', () => {
     };
     expect(engine.render(template, data)).toBe('Name: , Nested: , Array: ');
   });
+
+  it('supports pipes, #if/#else conditionals, @count, nested #each, and ui-* elements', () => {
+    const template = `
+      <div data-total="{{items | count}}">
+        {{#each items}}
+          <ui-accordion-item data-count="{{@count}}" data-index="{{@index}}">
+            <ui-avatar>{{name | initials}}</ui-avatar>
+            <span>{{type | compactUri | localName}}</span>
+            <span>{{published | formatDate}}</span>
+            {{#if gt score 80}}
+              <ui-rating value="{{score | percent:100}}"></ui-rating>
+            {{else}}
+              <span>Standard</span>
+            {{/if}}
+            <ul>{{#each tags}}<li>{{this | uppercase}}</li>{{/each}}</ul>
+          </ui-accordion-item>
+        {{/each}}
+      </div>
+    `;
+    const data = {
+      items: [
+        {
+          name: 'Alice Smith',
+          type: 'http://xmlns.com/foaf/0.1/Person',
+          published: '2026-05-06',
+          score: 90,
+          tags: ['rdf', 'wrx'],
+        },
+        {
+          name: 'Bob',
+          type: 'https://schema.org/Dataset',
+          published: '2025-01-15',
+          score: 50,
+          tags: [],
+        },
+      ],
+    };
+
+    const rendered = engine.render(template, data);
+    expect(rendered).toContain('data-total="2"');
+    expect(rendered).toContain('data-count="2" data-index="0"');
+    expect(rendered).toContain('<ui-avatar>AS</ui-avatar>');
+    expect(rendered).toContain('<span>Person</span>');
+    expect(rendered).toContain('2026');
+    expect(rendered).toContain('<ui-rating value="90"></ui-rating>');
+    expect(rendered).toContain('<li>RDF</li><li>WRX</li>');
+    expect(rendered).toContain('<span>Standard</span>');
+  });
+
+  it('preserves ui-* custom elements inside triple-brace sanitized HTML', () => {
+    const template = '{{{richWidget}}}';
+    const data = {
+      richWidget: '<ui-tabs default-value="a"><ui-tabs-panel value="a">Safe</ui-tabs-panel></ui-tabs>',
+    };
+    const rendered = engine.render(template, data);
+    expect(rendered).toContain('<ui-tabs');
+    expect(rendered).toContain('<ui-tabs-panel');
+    expect(rendered).toContain('Safe');
+  });
 });
