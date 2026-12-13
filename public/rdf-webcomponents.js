@@ -55704,6 +55704,59 @@ function validateRdfLensConfig(config) {
   return [];
 }
 
+// src/rdf-webcomponents/core/quad-index.ts
+var SHACL_INVERSE_PATH = "http://www.w3.org/ns/shacl#inversePath";
+var RDFL_CONTEXT = "https://w3id.org/rdf-lens/ontology#Context";
+function termKey(term) {
+  return `${term.termType}:${term.value}`;
+}
+function buildSubjectQuadIndex(quads) {
+  const index = /* @__PURE__ */ new Map();
+  for (const quad3 of quads) {
+    const key = termKey(quad3.subject);
+    let bucket = index.get(key);
+    if (!bucket) {
+      bucket = [];
+      index.set(key, bucket);
+    }
+    bucket.push(quad3);
+  }
+  return index;
+}
+function canUseForwardSubgraph(shapeQuads) {
+  for (const quad3 of shapeQuads) {
+    if (quad3.predicate.value === SHACL_INVERSE_PATH || quad3.object.value === SHACL_INVERSE_PATH || quad3.subject.value === SHACL_INVERSE_PATH || quad3.predicate.value === RDFL_CONTEXT || quad3.object.value === RDFL_CONTEXT || quad3.subject.value === RDFL_CONTEXT) {
+      return false;
+    }
+  }
+  return true;
+}
+function collectReachableQuads(root, index) {
+  const visited = /* @__PURE__ */ new Set([termKey(root)]);
+  const queue = [root];
+  const reachable = [];
+  let head = 0;
+  while (head < queue.length) {
+    const current = queue[head++];
+    const outgoing = index.get(termKey(current));
+    if (!outgoing) {
+      continue;
+    }
+    for (const quad3 of outgoing) {
+      reachable.push(quad3);
+      const obj = quad3.object;
+      if (obj.termType === "NamedNode" || obj.termType === "BlankNode") {
+        const objKey = termKey(obj);
+        if (!visited.has(objKey)) {
+          visited.add(objKey);
+          queue.push(obj);
+        }
+      }
+    }
+  }
+  return reachable;
+}
+
 // src/rdf-webcomponents/components/rdf-lens.ts
 var RdfLens = class extends i4 {
   constructor() {
@@ -56037,12 +56090,16 @@ var RdfLens = class extends i4 {
     }
     const results = [];
     const subjectsToProcess = this._resolvedConfig.multiple ? subjects2 : subjects2.slice(0, 1);
+    const useForwardSubgraph = canUseForwardSubgraph(shapeQuads);
+    const subjectIndex = useForwardSubgraph ? buildSubjectQuadIndex(dataQuads) : null;
     console.log(`[rdf-lens] executing lens for ${subjectsToProcess.length} subject(s) (multiple=${this._resolvedConfig.multiple})`);
     for (const subjectUri of subjectsToProcess) {
       try {
+        const subjectNode = namedNode2(subjectUri);
+        const subjectQuads = subjectIndex ? collectReachableQuads(subjectNode, subjectIndex) : dataQuads;
         const result = lens.execute({
-          id: namedNode2(subjectUri),
-          quads: dataQuads
+          id: subjectNode,
+          quads: subjectQuads
         });
         console.log(`[rdf-lens] extracted subject ${subjectUri}:`, result);
         results.push(result);
@@ -59632,6 +59689,39 @@ var removed = purify_default.removed;
 
 // src/rdf-webcomponents/components/lens-display.ts
 void registerUiSdkComponents();
+var ALLOWED_TEMPLATE_PROTOCOLS = /* @__PURE__ */ new Set(["http:", "https:", "blob:"]);
+var TEMPLATE_SANITIZE_CONFIG = {
+  ADD_TAGS: ["style"],
+  ADD_ATTR: ["target"],
+  FORBID_TAGS: ["script", "iframe", "object", "embed"],
+  FORCE_BODY: true,
+  CUSTOM_ELEMENT_HANDLING: {
+    tagNameCheck: /^ui-[a-z0-9-]+$/,
+    attributeNameCheck: /^(?!on|(?:formaction|srcdoc|dynsrc|lowsrc|ping|is)$)[a-z0-9-]+$/i,
+    allowCustomizedBuiltInElements: false
+  }
+};
+function sanitizeTemplateHtml(renderedHtml) {
+  return browser_default.sanitize(renderedHtml, TEMPLATE_SANITIZE_CONFIG);
+}
+function validateTemplateUrl(rawUrl) {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    throw new Error("Invalid template URL: URL must not be empty");
+  }
+  const base = typeof globalThis.location?.href === "string" && /^https?:/i.test(globalThis.location.href) ? globalThis.location.href : "http://localhost/";
+  let parsed2;
+  try {
+    parsed2 = new URL(trimmed, base);
+  } catch {
+    throw new Error(`Invalid template URL: "${rawUrl}"`);
+  }
+  if (!ALLOWED_TEMPLATE_PROTOCOLS.has(parsed2.protocol)) {
+    throw new Error(
+      `Disallowed template URL scheme "${parsed2.protocol}". Only http:, https:, blob:, and relative URLs are allowed.`
+    );
+  }
+}
 function splitPath(path) {
   if (!path) return [];
   return path.split(".").map((p5) => p5.trim()).filter(Boolean);
@@ -59645,6 +59735,7 @@ var TemplateEngine = class {
    * Loads a template from a URL
    */
   async loadTemplate(url) {
+    validateTemplateUrl(url);
     const cached = this.templateCache.get(url);
     if (cached !== void 0) {
       return cached;
@@ -59676,7 +59767,8 @@ var TemplateEngine = class {
    */
   render(template, data) {
     const items = Array.isArray(data) ? data : [data];
-    return items.map((item) => this.renderItem(template, item)).join("");
+    const rendered2 = items.map((item) => this.renderItem(template, item)).join("");
+    return sanitizeTemplateHtml(rendered2);
   }
   /**
    * Renders a single item
@@ -59697,10 +59789,18 @@ var TemplateEngine = class {
           itemContent = itemContent.replace(/\{\{@count\}\}/g, String(itemCount));
           if (typeof item !== "object" || item === null) {
             itemContent = itemContent.replace(
-              /\{\{this\s*\|\s*([^}]+)\}\}/g,
-              (_3, pipeChain) => this.escapeHtml(applyTemplatePipes(item, pipeChain))
+              /\{\{\{\s*this(?:\s*\|\s*([^}]+))?\s*\}\}\}|(?<!\{)\{\{\s*this(?:\s*\|\s*([^}]+))?\s*\}\}(?!\})/g,
+              (match2, triplePipe, doublePipe) => {
+                if (match2.startsWith("{{{")) {
+                  const rendered2 = triplePipe ? applyTemplatePipes(item, triplePipe) : String(item ?? "");
+                  return this.sanitizeHtml(rendered2);
+                }
+                if (doublePipe) {
+                  return this.escapeHtml(applyTemplatePipes(item, doublePipe));
+                }
+                return this.escapeHtml(this.formatTemplateValue(item));
+              }
             );
-            itemContent = itemContent.replace(/\{\{this\}\}/g, String(item));
           }
           if (typeof item === "object" && item !== null) {
             itemContent = this.renderItem(itemContent, item, idx, itemCount);
@@ -59748,13 +59848,7 @@ var TemplateEngine = class {
       const trimmedPath = rawPath.trim();
       const value = trimmedPath === "this" ? data : this.getNestedValue(data, trimmedPath);
       const rendered2 = pipes.length > 0 ? applyTemplatePipes(value, pipes.join("|")) : String(value ?? "");
-      return browser_default.sanitize(rendered2, {
-        CUSTOM_ELEMENT_HANDLING: {
-          tagNameCheck: /^ui-[a-z0-9-]+$/,
-          attributeNameCheck: /^(?!on|(?:formaction|srcdoc|dynsrc|lowsrc|ping|is)$)[a-z0-9-]+$/i,
-          allowCustomizedBuiltInElements: false
-        }
-      });
+      return this.sanitizeHtml(rendered2);
     });
     result = result.replace(/\{\{([^#/][^}]*)\}\}/g, (_3, expr) => {
       const [rawPath, ...pipes] = expr.split("|");
@@ -59886,6 +59980,18 @@ var TemplateEngine = class {
       }
     }
     return String(value);
+  }
+  /**
+   * Sanitizes HTML while preserving <ui-*> custom elements
+   */
+  sanitizeHtml(html2) {
+    return browser_default.sanitize(html2, {
+      CUSTOM_ELEMENT_HANDLING: {
+        tagNameCheck: /^ui-[a-z0-9-]+$/,
+        attributeNameCheck: /^(?!on|(?:formaction|srcdoc|dynsrc|lowsrc|ping|is)$)[a-z0-9-]+$/i,
+        allowCustomizedBuiltInElements: false
+      }
+    });
   }
   /**
    * Escapes HTML special characters
@@ -94569,6 +94675,7 @@ var LinkOrchestration = class extends i4 {
     this._records = /* @__PURE__ */ new Map();
     this._ownerId = `orchestrator-${Math.random().toString(36).slice(2, 10)}`;
     this._resolvedConfig = { rules: [] };
+    this._compiledRules = [];
     this._configOverride = null;
     this._isConnected = false;
   }
@@ -94625,6 +94732,7 @@ var LinkOrchestration = class extends i4 {
     try {
       const config = await this._resolveConfig();
       this._resolvedConfig = config;
+      this._compiledRules = this._compileRules(config.rules);
       if (typeof config.debounceMs === "number") {
         this.debounceMs = config.debounceMs;
       }
@@ -94648,10 +94756,11 @@ var LinkOrchestration = class extends i4 {
       ownerId: this._ownerId,
       scope: this._isGlobal() ? "document" : "descendants"
     });
+    const context2 = this._createScanContext();
     const candidates2 = this._collectCandidates();
-    const matched = this._matchCandidates(candidates2);
+    const { matches: matched, candidateMatches } = this._matchCandidates(candidates2, context2);
     for (const [link, record] of this._records.entries()) {
-      const expectedRule = this._findFirstMatchingRule(link);
+      const expectedRule = candidateMatches.has(link) ? candidateMatches.get(link) ?? null : this._findFirstMatchingRule(link, context2);
       if (!expectedRule || expectedRule.id !== record.ruleId) {
         this._rollbackLink(link);
       }
@@ -94738,11 +94847,15 @@ var LinkOrchestration = class extends i4 {
   _collectCandidates() {
     const root = this._scopeRoot();
     const links = Array.from(root.querySelectorAll("a[href]"));
+    const isGlobal = this._isGlobal();
+    const bodyOrchestrators = isGlobal ? Array.from(document.querySelectorAll("body link-orchestration")).filter(
+      (orchestrator) => orchestrator !== this
+    ) : [];
     return links.filter((link) => {
       if (!this.allowRecursive && link.closest(`[${ORCHESTRATED_INSTANCE_ATTR}="true"]`)) {
         return false;
       }
-      if (this._isGlobal() && this._isOwnedByBodyOrchestrator(link)) {
+      if (isGlobal && this._isOwnedByBodyOrchestrator(link, bodyOrchestrators)) {
         return false;
       }
       const owner8 = link.getAttribute(ORCHESTRATOR_OWNER_ATTR);
@@ -94752,23 +94865,59 @@ var LinkOrchestration = class extends i4 {
       return true;
     });
   }
-  _matchCandidates(candidates2) {
+  _createScanContext() {
+    return {
+      root: this._scopeRoot(),
+      xpathCache: /* @__PURE__ */ new Map(),
+      urlCache: /* @__PURE__ */ new Map(),
+      contentTypeCache: /* @__PURE__ */ new Map()
+    };
+  }
+  _compileRules(rules2) {
+    const compiled = [];
+    for (const rule of rules2) {
+      if (!rule || !rule.id || rule.enabled === false) {
+        continue;
+      }
+      const match2 = rule.match;
+      if (!match2 || match2.enabled === false) {
+        continue;
+      }
+      const urlPatternRegex = match2.urlPattern ? this._compileGlob(match2.urlPattern) : null;
+      let urlRegex = null;
+      if (match2.urlRegex) {
+        try {
+          urlRegex = new RegExp(match2.urlRegex);
+        } catch {
+          continue;
+        }
+      }
+      compiled.push({
+        rule,
+        match: match2,
+        urlPatternRegex,
+        urlRegex
+      });
+    }
+    return compiled;
+  }
+  _matchCandidates(candidates2, context2) {
     const matches2 = [];
+    const candidateMatches = /* @__PURE__ */ new Map();
     for (const link of candidates2) {
-      const rule = this._findFirstMatchingRule(link);
+      const rule = this._findFirstMatchingRule(link, context2);
+      candidateMatches.set(link, rule);
       if (rule) {
         matches2.push({ link, rule });
       }
     }
-    return matches2;
+    return { matches: matches2, candidateMatches };
   }
-  _findFirstMatchingRule(link) {
-    for (const rule of this._resolvedConfig.rules) {
-      if (!rule || !rule.id || rule.enabled === false) {
-        continue;
-      }
-      if (this._matchesRule(link, rule)) {
-        return rule;
+  _findFirstMatchingRule(link, context2) {
+    const href = link.href;
+    for (const compiledRule of this._compiledRules) {
+      if (this._matchesRule(link, href, compiledRule, context2)) {
+        return compiledRule.rule;
       }
     }
     return null;
@@ -94796,11 +94945,8 @@ var LinkOrchestration = class extends i4 {
       return isInternalTarget && addedAllInternal && removedAllInternal;
     });
   }
-  _matchesRule(link, rule) {
-    const match2 = rule.match;
-    if (!match2 || match2.enabled === false) {
-      return false;
-    }
+  _matchesRule(link, href, compiledRule, context2) {
+    const { rule, match: match2, urlPatternRegex, urlRegex } = compiledRule;
     if (match2.css) {
       try {
         if (!link.matches(match2.css)) {
@@ -94810,7 +94956,7 @@ var LinkOrchestration = class extends i4 {
         return false;
       }
     }
-    if (match2.xpath && !this._matchesXPath(link, match2.xpath)) {
+    if (match2.xpath && !this._matchesXPath(link, match2.xpath, context2)) {
       return false;
     }
     if (match2.parentCss) {
@@ -94822,58 +94968,72 @@ var LinkOrchestration = class extends i4 {
         return false;
       }
     }
-    if (match2.urlPattern && !this._globMatch(link.href, match2.urlPattern)) {
+    if (urlPatternRegex && !urlPatternRegex.test(href)) {
       return false;
     }
-    if (match2.urlRegex) {
-      let regex;
-      try {
-        regex = new RegExp(match2.urlRegex);
-      } catch {
-        return false;
-      }
-      if (!regex.test(link.href)) {
-        return false;
-      }
+    if (urlRegex && !urlRegex.test(href)) {
+      return false;
     }
     if (match2.hostEquals) {
-      const url = this._safeUrl(link.href);
+      const url = this._getLinkUrl(link, href, context2);
       if (!url || url.hostname !== match2.hostEquals) {
         return false;
       }
     }
     if (match2.pathStartsWith) {
-      const url = this._safeUrl(link.href);
+      const url = this._getLinkUrl(link, href, context2);
       if (!url || !url.pathname.startsWith(match2.pathStartsWith)) {
         return false;
       }
     }
-    const contentType = rule.overrideContentType || this._detectContentType(link);
-    if (match2.contentType && contentType !== match2.contentType) {
-      return false;
+    if (match2.contentType) {
+      const contentType = rule.overrideContentType || this._getContentType(link, context2);
+      if (contentType !== match2.contentType) {
+        return false;
+      }
     }
     return true;
   }
-  _matchesXPath(link, xpath) {
-    try {
-      const root = this._scopeRoot();
-      const result = document.evaluate(
-        xpath,
-        root,
-        null,
-        XPathResult.ORDERED_NODE_SNAPSHOT_TYPE,
-        null
-      );
-      for (let i10 = 0; i10 < result.snapshotLength; i10 += 1) {
-        const node = result.snapshotItem(i10);
-        if (node === link) {
-          return true;
+  _matchesXPath(link, xpath, context2) {
+    let matchedNodes = context2.xpathCache.get(xpath);
+    if (!matchedNodes) {
+      matchedNodes = /* @__PURE__ */ new Set();
+      try {
+        const result = document.evaluate(
+          xpath,
+          context2.root,
+          null,
+          XPathResult.ORDERED_NODE_SNAPSHOT_TYPE,
+          null
+        );
+        for (let i10 = 0; i10 < result.snapshotLength; i10 += 1) {
+          const node = result.snapshotItem(i10);
+          if (node) {
+            matchedNodes.add(node);
+          }
         }
+      } catch {
       }
-    } catch {
-      return false;
+      context2.xpathCache.set(xpath, matchedNodes);
     }
-    return false;
+    return matchedNodes.has(link);
+  }
+  _getLinkUrl(link, href, context2) {
+    if (context2.urlCache.has(link)) {
+      return context2.urlCache.get(link) ?? null;
+    }
+    const url = this._safeUrl(href);
+    context2.urlCache.set(link, url);
+    return url;
+  }
+  _getContentType(link, context2) {
+    const cached = context2.contentTypeCache.get(link);
+    if (cached) {
+      return cached;
+    }
+    const detected = this._detectContentType(link);
+    context2.contentTypeCache.set(link, detected);
+    return detected;
   }
   _safeUrl(value) {
     try {
@@ -94882,10 +95042,9 @@ var LinkOrchestration = class extends i4 {
       return null;
     }
   }
-  _globMatch(value, pattern) {
+  _compileGlob(pattern) {
     const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*");
-    const regex = new RegExp(`^${escaped}$`);
-    return regex.test(value);
+    return new RegExp(`^${escaped}$`);
   }
   _detectContentType(link) {
     const hasMedia = !!link.querySelector("img, picture, video, svg, canvas");
@@ -95250,10 +95409,12 @@ var LinkOrchestration = class extends i4 {
   _isGlobal() {
     return this.parentElement?.tagName === "HEAD";
   }
-  _isOwnedByBodyOrchestrator(link) {
-    const orchestrators = Array.from(document.querySelectorAll("body link-orchestration"));
-    for (const orchestrator of orchestrators) {
-      if (orchestrator !== this && orchestrator.contains(link)) {
+  _isOwnedByBodyOrchestrator(link, bodyOrchestrators) {
+    if (bodyOrchestrators.length === 0) {
+      return false;
+    }
+    for (const orchestrator of bodyOrchestrators) {
+      if (orchestrator.contains(link)) {
         return true;
       }
     }

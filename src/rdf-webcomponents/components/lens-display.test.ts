@@ -1,3 +1,5 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TemplateEngine } from './lens-display';
 
@@ -114,6 +116,49 @@ describe('TemplateEngine', () => {
     expect(rendered).toContain('Safe');
   });
 
+  it('escapes HTML special characters in primitive {{this}} loop interpolation', () => {
+    const marker = '<b data-canary="unescaped-this">tag</b>';
+    const rendered = engine.render(
+      '<div>{{#each tags}}<span>{{this}}</span>{{/each}}</div>',
+      { tags: [marker, `a & b 'single' "double"`] },
+    );
+
+    expect(rendered).not.toContain(marker);
+    expect(rendered).toContain(
+      '<span>&lt;b data-canary="unescaped-this"&gt;tag&lt;/b&gt;</span>',
+    );
+    expect(rendered).toContain(
+      `<span>a &amp; b 'single' "double"</span>`,
+    );
+  });
+
+  it('handles whitespace inside {{ this }}, $ replacement patterns, null/undefined, and pipes in primitive loops', () => {
+    const rendered = engine.render(
+      '{{#each tags}}[{{ this }}|{{ this | uppercase }}]{{/each}}',
+      { tags: ["$& $' $` $$", null, undefined, '<tag>'] },
+    );
+
+    expect(rendered).toBe(
+      "[$&amp; $&#39; $` $$|$&amp; $&#39; $` $$][|][|][&lt;tag&gt;|&lt;TAG&gt;]",
+    );
+  });
+
+  it('sanitizes triple-brace {{{this}}} in primitive loops without breaking double-brace escaping', () => {
+    const rendered = engine.render(
+      '{{#each items}}<div class="raw">{{{this}}}</div><div class="esc">{{this}}</div>{{/each}}',
+      {
+        items: [
+          '<img src=x onerror="alert(1)"><ui-badge>ok</ui-badge><script>alert(2)</script>',
+        ],
+      },
+    );
+
+    expect(rendered).toBe(
+      '<div class="raw"><img src="x"><ui-badge>ok</ui-badge></div>' +
+        '<div class="esc">&lt;img src=x onerror="alert(1)"&gt;&lt;ui-badge&gt;ok&lt;/ui-badge&gt;&lt;script&gt;alert(2)&lt;/script&gt;</div>',
+    );
+  });
+
   it('strips inline event handlers from ui-* custom elements in triple-brace HTML', () => {
     const rendered = engine.render('<div>{{{description}}}</div>', {
       description: '<ui-box tabindex="0" onfocus="void(0)" data-canary="dp-bypass">hi</ui-box>',
@@ -224,6 +269,154 @@ describe('TemplateEngine', () => {
 
       resolveFirst(new Response('<p>Stale</p>', { status: 200 }));
       await expect(first).resolves.toBe('<p>Stale</p>');
+    });
+  });
+
+  describe('HTML sanitization', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('sanitizes remote templates loaded over localhost HTTP (strips iframe and script while keeping interpolation)', async () => {
+      const inertTemplate =
+        '<div data-canary="unsanitized-tpl"><iframe src="about:blank" data-canary="unsanitized-iframe"></iframe><script>window.__xss = true;</script><p>{{name}}</p></div>';
+
+      const server = createServer((_, res) => {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(inertTemplate);
+      });
+
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+      const { port } = server.address() as AddressInfo;
+      const templateUrl = `http://127.0.0.1:${port}/template.html`;
+
+      try {
+        const localEngine = new TemplateEngine();
+        const fetchedTemplate = await localEngine.loadTemplate(templateUrl);
+        const renderedHtml = localEngine.render(fetchedTemplate, { name: 'Alice' });
+
+        expect(renderedHtml).toContain('Alice');
+        expect(renderedHtml).toContain('data-canary="unsanitized-tpl"');
+        expect(renderedHtml).not.toContain('<iframe');
+        expect(renderedHtml).not.toContain('unsanitized-iframe');
+        expect(renderedHtml).not.toContain('<script');
+        expect(renderedHtml).not.toContain('window.__xss');
+      } finally {
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+      }
+    });
+
+    it('strips script, iframe, object, embed, on* handlers, and unsafe URI schemes from inline templates', () => {
+      const maliciousTemplate = `
+        <div onclick="alert(1)">
+          <script>alert('xss')</script>
+          <iframe src="https://evil.example/frame"></iframe>
+          <object data="https://evil.example/obj"></object>
+          <embed src="https://evil.example/embed">
+          <img src="x" onerror="alert(2)">
+          <a href="javascript:alert(3)" target="_blank">Bad JS Link</a>
+          <a href="data:text/html,<script>alert(4)</script>">Bad Data Link</a>
+          <ui-avatar onclick="alert(5)" ONMOUSEOVER="alert(6)" data-role="badge">{{name | initials}}</ui-avatar>
+          <p>{{name}}</p>
+        </div>
+      `;
+
+      const rendered = engine.render(maliciousTemplate, { name: 'Alice Smith' });
+
+      expect(rendered).toContain('Alice Smith');
+      expect(rendered).toContain('<ui-avatar data-role="badge">AS</ui-avatar>');
+      expect(rendered).not.toContain('<script');
+      expect(rendered).not.toContain('<iframe');
+      expect(rendered).not.toContain('<object');
+      expect(rendered).not.toContain('<embed');
+      expect(rendered).not.toMatch(/\bonclick\s*=/i);
+      expect(rendered).not.toMatch(/\bonerror\s*=/i);
+      expect(rendered).not.toMatch(/\bonmouseover\s*=/i);
+      expect(rendered).not.toContain('javascript:');
+      expect(rendered).not.toContain('data:text/html');
+    });
+
+    it('strips on* event handlers from ui-* elements inside triple-brace interpolations', () => {
+      const template = '{{{widget}}}';
+      const rendered = engine.render(template, {
+        widget: '<ui-button variant="primary" onclick="alert(1)" onfocus="alert(2)">Safe</ui-button>',
+      });
+
+      expect(rendered).toContain('<ui-button variant="primary">Safe</ui-button>');
+      expect(rendered).not.toMatch(/\bonclick\s*=/i);
+      expect(rendered).not.toMatch(/\bonfocus\s*=/i);
+    });
+
+    it('preserves leading and trailing <style> blocks, <ui-*> elements, and safe links', () => {
+      const template = `
+        <style>.lead { color: navy; }</style>
+        <article class="person-card">
+          <ui-avatar>{{name | initials}}</ui-avatar>
+          <h3>{{name}}</h3>
+          <a href="mailto:{{email}}" target="_blank" rel="noopener noreferrer">{{email}}</a>
+        </article>
+        <style>.person-card { border: 1px solid #e2e8f0; }</style>
+      `;
+
+      const rendered = engine.render(template, {
+        name: 'Alice Smith',
+        email: 'alice@example.org',
+      });
+
+      expect(rendered).toContain('<style>.lead { color: navy; }</style>');
+      expect(rendered).toContain('<style>.person-card { border: 1px solid #e2e8f0; }</style>');
+      expect(rendered).toContain('<ui-avatar>AS</ui-avatar>');
+      expect(rendered).toContain('href="mailto:alice@example.org"');
+      expect(rendered).toContain('target="_blank"');
+    });
+  });
+
+  describe('loadTemplate URL scheme validation', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('rejects disallowed URL schemes without invoking fetch', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch');
+      const localEngine = new TemplateEngine();
+
+      const disallowedUrls = [
+        'javascript:alert(1)',
+        'data:text/html,<script>alert(1)</script>',
+        'file:///etc/passwd',
+        '  javascript:alert(1)',
+        '',
+        '   ',
+      ];
+
+      for (const badUrl of disallowedUrls) {
+        await expect(localEngine.loadTemplate(badUrl)).rejects.toThrow();
+      }
+
+      expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it('allows http:, https:, blob:, and relative template URLs', async () => {
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+        new Response('<p>{{name}}</p>', { status: 200 }),
+      );
+      const localEngine = new TemplateEngine();
+
+      const allowedUrls = [
+        'http://example.com/card.html',
+        'https://example.com/card.html',
+        'blob:https://example.com/550e8400-e29b-41d4-a716-446655440000',
+        'person-card.html',
+        './demo/person-card.html',
+        '/demo/person-card.html',
+      ];
+
+      for (const url of allowedUrls) {
+        const tpl = await localEngine.loadTemplate(url);
+        expect(tpl).toBe('<p>{{name}}</p>');
+      }
+
+      expect(fetchSpy).toHaveBeenCalledTimes(allowedUrls.length);
     });
   });
 });

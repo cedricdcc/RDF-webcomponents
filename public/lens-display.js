@@ -41399,6 +41399,39 @@ var removed = purify_default.removed;
 
 // src/rdf-webcomponents/components/lens-display.ts
 void registerUiSdkComponents();
+var ALLOWED_TEMPLATE_PROTOCOLS = /* @__PURE__ */ new Set(["http:", "https:", "blob:"]);
+var TEMPLATE_SANITIZE_CONFIG = {
+  ADD_TAGS: ["style"],
+  ADD_ATTR: ["target"],
+  FORBID_TAGS: ["script", "iframe", "object", "embed"],
+  FORCE_BODY: true,
+  CUSTOM_ELEMENT_HANDLING: {
+    tagNameCheck: /^ui-[a-z0-9-]+$/,
+    attributeNameCheck: /^(?!on|(?:formaction|srcdoc|dynsrc|lowsrc|ping|is)$)[a-z0-9-]+$/i,
+    allowCustomizedBuiltInElements: false
+  }
+};
+function sanitizeTemplateHtml(renderedHtml) {
+  return browser_default.sanitize(renderedHtml, TEMPLATE_SANITIZE_CONFIG);
+}
+function validateTemplateUrl(rawUrl) {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    throw new Error("Invalid template URL: URL must not be empty");
+  }
+  const base = typeof globalThis.location?.href === "string" && /^https?:/i.test(globalThis.location.href) ? globalThis.location.href : "http://localhost/";
+  let parsed2;
+  try {
+    parsed2 = new URL(trimmed, base);
+  } catch {
+    throw new Error(`Invalid template URL: "${rawUrl}"`);
+  }
+  if (!ALLOWED_TEMPLATE_PROTOCOLS.has(parsed2.protocol)) {
+    throw new Error(
+      `Disallowed template URL scheme "${parsed2.protocol}". Only http:, https:, blob:, and relative URLs are allowed.`
+    );
+  }
+}
 function splitPath(path) {
   if (!path) return [];
   return path.split(".").map((p3) => p3.trim()).filter(Boolean);
@@ -41412,6 +41445,7 @@ var TemplateEngine = class {
    * Loads a template from a URL
    */
   async loadTemplate(url) {
+    validateTemplateUrl(url);
     const cached = this.templateCache.get(url);
     if (cached !== void 0) {
       return cached;
@@ -41443,7 +41477,8 @@ var TemplateEngine = class {
    */
   render(template, data) {
     const items = Array.isArray(data) ? data : [data];
-    return items.map((item) => this.renderItem(template, item)).join("");
+    const rendered2 = items.map((item) => this.renderItem(template, item)).join("");
+    return sanitizeTemplateHtml(rendered2);
   }
   /**
    * Renders a single item
@@ -41464,10 +41499,18 @@ var TemplateEngine = class {
           itemContent = itemContent.replace(/\{\{@count\}\}/g, String(itemCount));
           if (typeof item !== "object" || item === null) {
             itemContent = itemContent.replace(
-              /\{\{this\s*\|\s*([^}]+)\}\}/g,
-              (_2, pipeChain) => this.escapeHtml(applyTemplatePipes(item, pipeChain))
+              /\{\{\{\s*this(?:\s*\|\s*([^}]+))?\s*\}\}\}|(?<!\{)\{\{\s*this(?:\s*\|\s*([^}]+))?\s*\}\}(?!\})/g,
+              (match, triplePipe, doublePipe) => {
+                if (match.startsWith("{{{")) {
+                  const rendered2 = triplePipe ? applyTemplatePipes(item, triplePipe) : String(item ?? "");
+                  return this.sanitizeHtml(rendered2);
+                }
+                if (doublePipe) {
+                  return this.escapeHtml(applyTemplatePipes(item, doublePipe));
+                }
+                return this.escapeHtml(this.formatTemplateValue(item));
+              }
             );
-            itemContent = itemContent.replace(/\{\{this\}\}/g, String(item));
           }
           if (typeof item === "object" && item !== null) {
             itemContent = this.renderItem(itemContent, item, idx, itemCount);
@@ -41515,13 +41558,7 @@ var TemplateEngine = class {
       const trimmedPath = rawPath.trim();
       const value = trimmedPath === "this" ? data : this.getNestedValue(data, trimmedPath);
       const rendered2 = pipes.length > 0 ? applyTemplatePipes(value, pipes.join("|")) : String(value ?? "");
-      return browser_default.sanitize(rendered2, {
-        CUSTOM_ELEMENT_HANDLING: {
-          tagNameCheck: /^ui-[a-z0-9-]+$/,
-          attributeNameCheck: /^(?!on|(?:formaction|srcdoc|dynsrc|lowsrc|ping|is)$)[a-z0-9-]+$/i,
-          allowCustomizedBuiltInElements: false
-        }
-      });
+      return this.sanitizeHtml(rendered2);
     });
     result = result.replace(/\{\{([^#/][^}]*)\}\}/g, (_2, expr) => {
       const [rawPath, ...pipes] = expr.split("|");
@@ -41653,6 +41690,18 @@ var TemplateEngine = class {
       }
     }
     return String(value);
+  }
+  /**
+   * Sanitizes HTML while preserving <ui-*> custom elements
+   */
+  sanitizeHtml(html2) {
+    return browser_default.sanitize(html2, {
+      CUSTOM_ELEMENT_HANDLING: {
+        tagNameCheck: /^ui-[a-z0-9-]+$/,
+        attributeNameCheck: /^(?!on|(?:formaction|srcdoc|dynsrc|lowsrc|ping|is)$)[a-z0-9-]+$/i,
+        allowCustomizedBuiltInElements: false
+      }
+    });
   }
   /**
    * Escapes HTML special characters
@@ -42174,7 +42223,8 @@ LensDisplay = __decorateClass([
 ], LensDisplay);
 export {
   LensDisplay,
-  TemplateEngine
+  TemplateEngine,
+  sanitizeTemplateHtml
 };
 /*! Bundled license information:
 
