@@ -29185,14 +29185,14 @@ var require_dist = __commonJS({
 });
 
 // node_modules/rdf-lens/dist/ontology.js
-var import_types7, RDFS, SHACL, RDFL;
+var import_types8, RDFS, SHACL, RDFL;
 var init_ontology = __esm({
   "node_modules/rdf-lens/dist/ontology.js"() {
     "use strict";
-    import_types7 = __toESM(require_dist(), 1);
-    RDFS = (0, import_types7.createTermNamespace)("http://www.w3.org/2000/01/rdf-schema#", "subClassOf");
-    SHACL = (0, import_types7.createTermNamespace)("http://www.w3.org/ns/shacl#", "Shape", "NodeShape", "PropertyShape", "targetNode", "targetClass", "targetSubjectsOf", "targetObjectsOf", "property", "path", "class", "name", "description", "defaultValue", "alternativePath", "zeroOrMorePath", "oneOrMorePath", "zeroOrOnePath", "inversePath", "minCount", "maxCount", "datatype");
-    RDFL = (0, import_types7.createUriAndTermNamespace)("https://w3id.org/rdf-lens/ontology#", "CBD", "PathLens", "Context", "TypedExtract", "EnvVariable", "envKey", "envDefault", "datatype");
+    import_types8 = __toESM(require_dist(), 1);
+    RDFS = (0, import_types8.createTermNamespace)("http://www.w3.org/2000/01/rdf-schema#", "subClassOf");
+    SHACL = (0, import_types8.createTermNamespace)("http://www.w3.org/ns/shacl#", "Shape", "NodeShape", "PropertyShape", "targetNode", "targetClass", "targetSubjectsOf", "targetObjectsOf", "property", "path", "class", "name", "description", "defaultValue", "alternativePath", "zeroOrMorePath", "oneOrMorePath", "zeroOrOnePath", "inversePath", "minCount", "maxCount", "datatype");
+    RDFL = (0, import_types8.createUriAndTermNamespace)("https://w3id.org/rdf-lens/ontology#", "CBD", "PathLens", "Context", "TypedExtract", "EnvVariable", "envKey", "envDefault", "datatype");
   }
 });
 
@@ -29327,29 +29327,29 @@ function optionalField(predicate2, name, convert) {
   });
 }
 function dataTypeToExtract(dataType, t8) {
-  if (dataType.equals(import_types8.XSD.terms.integer))
+  if (dataType.equals(import_types9.XSD.terms.integer))
     return +t8.value;
-  if (dataType.equals(import_types8.XSD.terms.custom("float")))
+  if (dataType.equals(import_types9.XSD.terms.custom("float")))
     return +t8.value;
-  if (dataType.equals(import_types8.XSD.terms.custom("double")))
+  if (dataType.equals(import_types9.XSD.terms.custom("double")))
     return +t8.value;
-  if (dataType.equals(import_types8.XSD.terms.custom("decimal")))
+  if (dataType.equals(import_types9.XSD.terms.custom("decimal")))
     return +t8.value;
-  if (dataType.equals(import_types8.XSD.terms.string))
+  if (dataType.equals(import_types9.XSD.terms.string))
     return t8.value;
-  if (dataType.equals(import_types8.XSD.terms.dateTime))
+  if (dataType.equals(import_types9.XSD.terms.dateTime))
     return new Date(t8.value);
-  if (dataType.equals(import_types8.XSD.terms.custom("boolean")))
+  if (dataType.equals(import_types9.XSD.terms.custom("boolean")))
     return t8.value === "true";
-  if (dataType.equals(import_types8.XSD.terms.custom("iri")))
+  if (dataType.equals(import_types9.XSD.terms.custom("iri")))
     return new import_rdf_data_factory2.NamedNode(t8.value);
-  if (dataType.equals(import_types8.XSD.terms.custom("anyURI"))) {
+  if (dataType.equals(import_types9.XSD.terms.custom("anyURI"))) {
     return new import_rdf_data_factory2.NamedNode(t8.value);
   }
   return t8;
 }
 function envLens(dataType) {
-  const checkType = pred(import_types8.RDF.terms.type).thenSome(new BasicLens(({ id }, ctx) => {
+  const checkType = pred(import_types9.RDF.terms.type).thenSome(new BasicLens(({ id }, ctx) => {
     if (!id.equals(RDFL.terms.EnvVariable)) {
       throw new LensError("Expected type " + RDFL.EnvVariable, ctx.lineage);
     }
@@ -29364,7 +29364,7 @@ function envLens(dataType) {
   const envDatatype = pred(RDFL.terms.datatype).one(void 0).map((found2) => ({ dt: found2?.id }));
   return checkType.and(envName, defaultValue, envDatatype).map(([_3, { key }, { defaultValue: defaultValue2 }, { dt }], ctx) => {
     const value = process.env[key] || defaultValue2;
-    const thisDt = dataType || dt || import_types8.XSD.terms.custom("literal");
+    const thisDt = dataType || dt || import_types9.XSD.terms.custom("literal");
     if (value) {
       return dataTypeToExtract(thisDt, literal2(value));
     } else {
@@ -29409,7 +29409,7 @@ function envReplace() {
       }
     }), id);
   });
-  const actualReplace = match(void 0, import_types8.RDF.terms.type, RDFL.terms.EnvVariable).thenAll(subject).reduce(reduce, empty());
+  const actualReplace = match(void 0, import_types9.RDF.terms.type, RDFL.terms.EnvVariable).thenAll(subject).reduce(reduce, empty());
   return sliced().then(actualReplace);
 }
 function extractLeaf(datatype) {
@@ -29457,7 +29457,7 @@ function getCacheState(le, ctx, st) {
   return o11;
 }
 function extractShape(cache, subclasses, apply2) {
-  const checkTy = pred(import_types8.RDF.terms.type).one().map(({ id }, ctx) => {
+  const checkTy = pred(import_types9.RDF.terms.type).one().map(({ id }, ctx) => {
     if (id.equals(SHACL.NodeShape))
       return {};
     throw new LensError("Expected type sh:NodeShape", [
@@ -29496,18 +29496,18 @@ function extractShapes(quads, apply2 = {}, customClasses = {}) {
   }
   return { lenses: cache, shapes, subClasses };
 }
-var import_types8, import_rdf_data_factory2, literal2, quad2, RDFListElement, RdfList, ShaclSequencePath, ShaclAlternativepath, ShaclPredicatePath, ShaclInversePath, ShaclPath, getId, CBDLens, Cached, TypedExtract;
+var import_types9, import_rdf_data_factory2, literal2, quad2, RDFListElement, RdfList, ShaclSequencePath, ShaclAlternativepath, ShaclPredicatePath, ShaclInversePath, ShaclPath, getId, CBDLens, Cached, TypedExtract;
 var init_shacl = __esm({
   "node_modules/rdf-lens/dist/shacl.js"() {
     "use strict";
-    import_types8 = __toESM(require_dist(), 1);
+    import_types9 = __toESM(require_dist(), 1);
     init_lens();
     import_rdf_data_factory2 = __toESM(require_rdf_data_factory(), 1);
     init_ontology();
     ({ literal: literal2, quad: quad2 } = new import_rdf_data_factory2.DataFactory());
-    RDFListElement = pred(import_types8.RDF.terms.first).expectOne().and(pred(import_types8.RDF.terms.rest).expectOne());
+    RDFListElement = pred(import_types9.RDF.terms.first).expectOne().and(pred(import_types9.RDF.terms.rest).expectOne());
     RdfList = new BasicLens((c8, ctx) => {
-      if (c8.id.equals(import_types8.RDF.terms.nil)) {
+      if (c8.id.equals(import_types9.RDF.terms.nil)) {
         return [];
       }
       const [first2, rest] = RDFListElement.execute(c8, ctx);
@@ -29532,7 +29532,7 @@ var init_shacl = __esm({
       const optionLenses = options.map((id) => ShaclPath.execute({ id, quads: c8.quads }, ctx));
       return optionLenses[0].orAll(...optionLenses.slice(1));
     });
-    ShaclPredicatePath = extractLeaf(import_types8.XSD.terms.custom("iri")).map(pred);
+    ShaclPredicatePath = extractLeaf(import_types9.XSD.terms.custom("iri")).map(pred);
     ShaclInversePath = pred(SHACL.inversePath).one().then(new BasicLens((c8, ctx) => {
       const pathList = RdfList.execute(c8, ctx);
       if (pathList.length === 0) {
@@ -29608,7 +29608,7 @@ var init_shacl = __esm({
     };
     TypedExtract = function(cache, apply2, subClasses) {
       const lens = new BasicLens(({ id, quads }, ctx) => {
-        const ty = quads.find((q) => q.subject.equals(id) && q.predicate.equals(import_types8.RDF.terms.type))?.object.value;
+        const ty = quads.find((q) => q.subject.equals(id) && q.predicate.equals(import_types9.RDF.terms.type))?.object.value;
         ctx.lineage.push({ name: "Found type", opts: ty });
         ctx.lineage.push({ name: "TypedExtract", opts: void 0 });
         if (!ty) {
@@ -58001,6 +58001,19 @@ function serializeTerm(term) {
 }
 var DEFAULT_CACHE_TTL = 3600;
 var MAX_CACHE_SIZE = 1e3;
+var MIN_CBD_DEPTH = 1;
+var MAX_CBD_DEPTH = 10;
+function isValidCbdDepth(depth) {
+  return typeof depth === "number" && Number.isFinite(depth) && Number.isInteger(depth) && depth >= MIN_CBD_DEPTH && depth <= MAX_CBD_DEPTH;
+}
+function assertValidCbdDepth(depth) {
+  if (!isValidCbdDepth(depth)) {
+    throw new RangeError(
+      `Invalid CBD depth '${String(depth)}'. Must be a finite integer between ${MIN_CBD_DEPTH} and ${MAX_CBD_DEPTH}.`
+    );
+  }
+  return depth;
+}
 
 // src/rdf-webcomponents/core/worker/parsers/index.ts
 var factory = new import_rdf_data_factory.DataFactory();
@@ -58619,6 +58632,40 @@ async function fetchRdfWithWrx(sourceUrl, headers, options) {
   };
 }
 
+// src/rdf-webcomponents/core/sparql-escape.ts
+var FORBIDDEN_IRI_CHARS = /[\u0000-\u0020\u007F<>"{}|^`\\]|\s/;
+var URI_SCHEME_PATTERN = /^[A-Za-z][A-Za-z0-9+.-]*:/;
+function formatSparqlIri(iri) {
+  if (typeof iri !== "string") {
+    throw new Error("Invalid SPARQL IRI: value must be a string");
+  }
+  const trimmed = iri.trim();
+  if (!trimmed) {
+    throw new Error("Invalid SPARQL IRI: value must not be empty");
+  }
+  if (FORBIDDEN_IRI_CHARS.test(trimmed)) {
+    throw new Error(`Invalid SPARQL IRI: contains forbidden characters: ${JSON.stringify(trimmed)}`);
+  }
+  if (!URI_SCHEME_PATTERN.test(trimmed)) {
+    throw new Error(`Invalid SPARQL IRI: missing or invalid URI scheme: ${JSON.stringify(trimmed)}`);
+  }
+  try {
+    new URL(trimmed);
+  } catch {
+    throw new Error(`Invalid SPARQL IRI: malformed URI: ${JSON.stringify(trimmed)}`);
+  }
+  return `<${trimmed}>`;
+}
+function formatSparqlLimit(limit) {
+  if (limit === void 0) {
+    return "";
+  }
+  if (typeof limit !== "number" || !Number.isSafeInteger(limit) || limit <= 0) {
+    throw new RangeError(`Invalid SPARQL LIMIT value: ${String(limit)}. Expected a positive safe integer.`);
+  }
+  return `LIMIT ${limit}`;
+}
+
 // src/rdf-webcomponents/components/source-rdf-config.ts
 var SOURCE_RDF_NS = "https://cedricdcc.github.io/RDF-webcomponents/ns/source-rdf.ttl#";
 var RDF_TYPE2 = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
@@ -58783,6 +58830,11 @@ function validateSourceRdfConfig(config, providedKeys) {
   if (config.discoveryMode !== void 0 && config.discoveryMode !== "first" && config.discoveryMode !== "all") {
     throw new Error(`Unsupported discoveryMode '${String(config.discoveryMode)}'. Allowed: first, all`);
   }
+  if (config.depth !== void 0 && !isValidCbdDepth(config.depth)) {
+    throw new Error(
+      `Invalid depth '${String(config.depth)}'. Must be a finite integer between ${MIN_CBD_DEPTH} and ${MAX_CBD_DEPTH}.`
+    );
+  }
   if (!config.url?.trim()) {
     throw new Error("source-rdf requires a url (either attribute or config RDF property).");
   }
@@ -58796,9 +58848,18 @@ function validateSourceRdfConfig(config, providedKeys) {
         throw new Error("subject-query must be a DESCRIBE or CONSTRUCT query returning triples");
       }
     }
+    if (config.subject?.trim()) {
+      formatSparqlIri(config.subject);
+    }
+    if (config.subjectClass?.trim()) {
+      formatSparqlIri(config.subjectClass);
+    }
   }
-  if (strategy === "cbd" && !config.subject?.trim()) {
-    throw new Error("cbd strategy requires subject");
+  if (strategy === "cbd") {
+    if (!config.subject?.trim()) {
+      throw new Error("cbd strategy requires subject");
+    }
+    formatSparqlIri(config.subject);
   }
   if (providedKeys.size > 0) {
     const relevant = RELEVANT_CONFIG_KEYS[strategy];
@@ -58812,20 +58873,21 @@ function validateSourceRdfConfig(config, providedKeys) {
 }
 function buildSparqlQuery(strategy, config) {
   if (strategy === "cbd") {
-    return buildCbdConstructQuery(config.subject, config.depth ?? 2);
+    return buildCbdConstructQuery(config.subject ?? "", config.depth ?? 2);
   }
   if (config.subjectQuery) {
     return config.subjectQuery;
   }
   if (config.subjectClass) {
-    return `CONSTRUCT { ?s ?p ?o } WHERE { ?s a <${config.subjectClass}> . ?s ?p ?o . }`;
+    return `CONSTRUCT { ?s ?p ?o } WHERE { ?s a ${formatSparqlIri(config.subjectClass)} . ?s ?p ?o . }`;
   }
-  return `DESCRIBE <${config.subject}>`;
+  return `DESCRIBE ${formatSparqlIri(config.subject ?? "")}`;
 }
 function buildCbdConstructQuery(subject2, depth) {
-  const safeDepth = Math.max(1, depth);
-  const constructLines = [`<${subject2}> ?p ?o .`];
-  const whereLines = [`<${subject2}> ?p ?o .`];
+  const formattedSubject = formatSparqlIri(subject2);
+  const safeDepth = Number.isFinite(depth) ? Math.min(MAX_CBD_DEPTH, Math.max(MIN_CBD_DEPTH, Math.floor(depth))) : MIN_CBD_DEPTH;
+  const constructLines = [`${formattedSubject} ?p ?o .`];
+  const whereLines = [`${formattedSubject} ?p ?o .`];
   for (let i10 = 1; i10 <= safeDepth; i10++) {
     const prevVar = i10 === 1 ? "o" : `o${i10 - 1}`;
     constructLines.push(`?o${i10 - 1} ?p${i10} ?o${i10} .`);
@@ -62462,6 +62524,39 @@ function shouldShowLensDisplayEmptyState(data, loading2, error, configError) {
   return isEmpty && !loading2 && !error && !configError;
 }
 void registerUiSdkComponents();
+var ALLOWED_TEMPLATE_PROTOCOLS = /* @__PURE__ */ new Set(["http:", "https:", "blob:"]);
+var TEMPLATE_SANITIZE_CONFIG = {
+  ADD_TAGS: ["style"],
+  ADD_ATTR: ["target"],
+  FORBID_TAGS: ["script", "iframe", "object", "embed"],
+  FORCE_BODY: true,
+  CUSTOM_ELEMENT_HANDLING: {
+    tagNameCheck: /^ui-[a-z0-9-]+$/,
+    attributeNameCheck: /^(?!on|(?:formaction|srcdoc|dynsrc|lowsrc|ping|is)$)[a-z0-9-]+$/i,
+    allowCustomizedBuiltInElements: false
+  }
+};
+function sanitizeTemplateHtml(renderedHtml) {
+  return browser_default.sanitize(renderedHtml, TEMPLATE_SANITIZE_CONFIG);
+}
+function validateTemplateUrl(rawUrl) {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    throw new Error("Invalid template URL: URL must not be empty");
+  }
+  const base = typeof globalThis.location?.href === "string" && /^https?:/i.test(globalThis.location.href) ? globalThis.location.href : "http://localhost/";
+  let parsed2;
+  try {
+    parsed2 = new URL(trimmed, base);
+  } catch {
+    throw new Error(`Invalid template URL: "${rawUrl}"`);
+  }
+  if (!ALLOWED_TEMPLATE_PROTOCOLS.has(parsed2.protocol)) {
+    throw new Error(
+      `Disallowed template URL scheme "${parsed2.protocol}". Only http:, https:, blob:, and relative URLs are allowed.`
+    );
+  }
+}
 function splitPath(path) {
   if (!path) return [];
   return path.split(".").map((p5) => p5.trim()).filter(Boolean);
@@ -62474,6 +62569,7 @@ var TemplateEngine = class {
    * Loads a template from a URL
    */
   async loadTemplate(url) {
+    validateTemplateUrl(url);
     const cached = this.templateCache.get(url);
     if (cached) {
       return cached;
@@ -62491,149 +62587,216 @@ var TemplateEngine = class {
    */
   render(template, data) {
     const items = Array.isArray(data) ? data : [data];
-    return items.map((item) => this.renderItem(template, item)).join("");
+    const rendered2 = items.map((item) => this.renderItem(template, item)).join("");
+    return sanitizeTemplateHtml(rendered2);
   }
   /**
-   * Renders a single item
+   * Renders a single item using a single-pass scanner so interpolated data
+   * never re-enters template parsing.
    */
   renderItem(template, data, index = 0, count3 = 1) {
-    let result = template;
-    result = this.replaceBalancedTag(
-      result,
-      /\{\{#each\s+([a-zA-Z0-9_.-]+)\}\}/g,
-      /\{\{\/each\}\}/g,
-      (field2, content) => {
-        const items = this.getNestedValue(data, field2.trim());
-        if (!Array.isArray(items)) return "";
-        const itemCount = items.length;
-        return items.map((item, idx) => {
-          let itemContent = content;
-          itemContent = itemContent.replace(/\{\{@index\}\}/g, String(idx));
-          itemContent = itemContent.replace(/\{\{@count\}\}/g, String(itemCount));
-          if (typeof item !== "object" || item === null) {
-            itemContent = itemContent.replace(
-              /\{\{\{\s*this(?:\s*\|\s*([^}]+))?\s*\}\}\}|(?<!\{)\{\{\s*this(?:\s*\|\s*([^}]+))?\s*\}\}(?!\})/g,
-              (match2, triplePipe, doublePipe) => {
-                if (match2.startsWith("{{{")) {
-                  const rendered2 = triplePipe ? applyTemplatePipes(item, triplePipe) : String(item ?? "");
-                  return this.sanitizeHtml(rendered2);
-                }
-                if (doublePipe) {
-                  return this.escapeHtml(applyTemplatePipes(item, doublePipe));
-                }
-                return this.escapeHtml(this.formatTemplateValue(item));
-              }
-            );
-          }
-          if (typeof item === "object" && item !== null) {
-            itemContent = this.renderItem(itemContent, item, idx, itemCount);
-          }
-          return itemContent;
-        }).join("");
+    if (!template) return "";
+    const parts = [];
+    const tripleBraceRe = /\{\{\{([^}]+)\}\}\}/y;
+    const eachOpenRe = /\{\{#each\s+([a-zA-Z0-9_.-]+)\}\}/y;
+    const ifOpenRe = /\{\{#if\s+([^}]+?)\}\}/y;
+    const sectionOpenRe = /\{\{#(?!each\b|if\b)([a-zA-Z0-9_.-]+)\}\}/y;
+    const inverseOpenRe = /\{\{\^([a-zA-Z0-9_.-]+)\}\}/y;
+    const mustacheExprRe = /\{\{([^#/][^}]*)\}\}/y;
+    const dollarExprRe = /\$\{(?:data\.)?([^}]+)\}/y;
+    let cursor = 0;
+    while (cursor < template.length) {
+      const nextBrace = template.indexOf("{{", cursor);
+      const nextDollar = template.indexOf("${", cursor);
+      let nextIdx = -1;
+      if (nextBrace !== -1 && nextDollar !== -1) {
+        nextIdx = Math.min(nextBrace, nextDollar);
+      } else {
+        nextIdx = nextBrace !== -1 ? nextBrace : nextDollar;
       }
-    );
-    result = this.replaceBalancedTag(
-      result,
-      /\{\{#if\s+([^}]+?)\}\}/g,
-      /\{\{\/if\}\}/g,
-      (expr, content) => {
-        const [trueBranch, falseBranch = ""] = this.splitTopLevelElse(content);
-        const passed = evaluateIfCondition(expr, (p5) => this.getNestedValue(data, p5));
-        return this.renderItem(passed ? trueBranch : falseBranch, data, index, count3);
+      if (nextIdx === -1) {
+        parts.push(template.slice(cursor));
+        break;
       }
-    );
-    result = this.replaceBalancedTag(
-      result,
-      /\{\{#(?!each\b|if\b)([a-zA-Z0-9_.-]+)\}\}/g,
-      null,
-      (field2, content) => {
-        const value = this.getNestedValue(data, field2);
-        if (value && (Array.isArray(value) ? value.length > 0 : true)) {
-          return this.renderItem(content, data, index, count3);
+      if (nextIdx > cursor) {
+        parts.push(template.slice(cursor, nextIdx));
+        cursor = nextIdx;
+      }
+      if (template.startsWith("${", cursor)) {
+        dollarExprRe.lastIndex = cursor;
+        const dollarMatch = dollarExprRe.exec(template);
+        if (dollarMatch) {
+          const value = this.getNestedValue(data, dollarMatch[1]);
+          parts.push(this.escapeHtml(this.formatTemplateValue(value)));
+          cursor = dollarExprRe.lastIndex;
+          continue;
         }
-        return "";
-      },
-      (field2) => new RegExp(`\\{\\{\\/${field2.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\}\\}`, "g")
-    );
-    result = result.replace(/\{\{\^([a-zA-Z0-9_.-]+)\}\}([\s\S]*?)\{\{\/\1\}\}/g, (_3, field2, content) => {
-      const value = this.getNestedValue(data, field2);
-      if (!value || Array.isArray(value) && value.length === 0) {
-        return this.renderItem(content, data, index, count3);
+        parts.push(template[cursor]);
+        cursor += 1;
+        continue;
       }
-      return "";
-    });
-    result = result.replace(/\$\{(?:data\.)?([^}]+)\}/g, (_3, path) => {
-      const value = this.getNestedValue(data, path);
-      return this.escapeHtml(this.formatTemplateValue(value));
-    });
-    result = result.replace(/\{\{\{([^}]+)\}\}\}/g, (_3, expr) => {
-      const [rawPath, ...pipes] = expr.split("|");
-      const trimmedPath = rawPath.trim();
-      const value = trimmedPath === "this" ? data : this.getNestedValue(data, trimmedPath);
-      const rendered2 = pipes.length > 0 ? applyTemplatePipes(value, pipes.join("|")) : String(value ?? "");
-      return this.sanitizeHtml(rendered2);
-    });
-    result = result.replace(/\{\{([^#/][^}]*)\}\}/g, (_3, expr) => {
-      const [rawPath, ...pipes] = expr.split("|");
-      const trimmedPath = rawPath.trim();
-      if (trimmedPath === "@index") {
-        return String(index);
+      if (template.startsWith("{{{", cursor)) {
+        tripleBraceRe.lastIndex = cursor;
+        const tripleMatch = tripleBraceRe.exec(template);
+        if (tripleMatch) {
+          const [rawPath, ...pipes] = tripleMatch[1].split("|");
+          const trimmedPath = rawPath.trim();
+          const value = trimmedPath === "this" ? data : this.getNestedValue(data, trimmedPath);
+          const rendered2 = pipes.length > 0 ? applyTemplatePipes(value, pipes.join("|")) : String(value ?? "");
+          parts.push(this.sanitizeHtml(rendered2));
+          cursor = tripleBraceRe.lastIndex;
+          continue;
+        }
       }
-      if (trimmedPath === "@count") {
-        return String(count3);
-      }
-      const value = trimmedPath === "this" ? data : this.getNestedValue(data, trimmedPath);
-      if (pipes.length > 0) {
-        return this.escapeHtml(applyTemplatePipes(value, pipes.join("|")));
-      }
-      if (value === null || value === void 0) {
-        return "";
-      }
-      return this.escapeHtml(this.formatTemplateValue(value));
-    });
-    return result;
-  }
-  replaceBalancedTag(input, openRegex, closeRegex, handler, makeCloseRegex) {
-    let output = input;
-    let safety = 0;
-    while (safety++ < 200) {
-      openRegex.lastIndex = 0;
-      const openMatch = openRegex.exec(output);
-      if (!openMatch) break;
-      const arg = openMatch[1];
-      const bodyStart = openMatch.index + openMatch[0].length;
-      const activeClose = makeCloseRegex ? makeCloseRegex(arg) : closeRegex;
-      let depth = 1;
-      let cursor = bodyStart;
-      let closeStart = -1;
-      let closeEnd = -1;
-      while (depth > 0) {
-        openRegex.lastIndex = cursor;
-        activeClose.lastIndex = cursor;
-        const nextOpen = openRegex.exec(output);
-        const nextClose = activeClose.exec(output);
-        if (!nextClose) break;
-        if (nextOpen && nextOpen.index < nextClose.index) {
-          if (!makeCloseRegex || nextOpen[1] === arg) {
-            depth += 1;
+      eachOpenRe.lastIndex = cursor;
+      const eachMatch = eachOpenRe.exec(template);
+      if (eachMatch) {
+        const field2 = eachMatch[1].trim();
+        const bodyStart = eachOpenRe.lastIndex;
+        const close = this.findBalancedClose(
+          template,
+          bodyStart,
+          /\{\{#each\s+[a-zA-Z0-9_.-]+\}\}/g,
+          /\{\{\/each\}\}/g
+        );
+        if (close) {
+          const body = template.slice(bodyStart, close.closeStart);
+          const items = this.getNestedValue(data, field2);
+          if (Array.isArray(items)) {
+            const itemCount = items.length;
+            for (let idx = 0; idx < itemCount; idx++) {
+              parts.push(this.renderItem(body, items[idx], idx, itemCount));
+            }
           }
-          cursor = nextOpen.index + nextOpen[0].length;
+          cursor = close.closeEnd;
+          continue;
+        }
+        parts.push(eachMatch[0]);
+        cursor = bodyStart;
+        continue;
+      }
+      ifOpenRe.lastIndex = cursor;
+      const ifMatch = ifOpenRe.exec(template);
+      if (ifMatch) {
+        const expr = ifMatch[1];
+        const bodyStart = ifOpenRe.lastIndex;
+        const close = this.findBalancedClose(
+          template,
+          bodyStart,
+          /\{\{#if\s+[^}]+?\}\}/g,
+          /\{\{\/if\}\}/g
+        );
+        if (close) {
+          const body = template.slice(bodyStart, close.closeStart);
+          const [trueBranch, falseBranch = ""] = this.splitTopLevelElse(body);
+          const passed = evaluateIfCondition(expr, (p5) => this.getNestedValue(data, p5));
+          parts.push(this.renderItem(passed ? trueBranch : falseBranch, data, index, count3));
+          cursor = close.closeEnd;
+          continue;
+        }
+        parts.push(ifMatch[0]);
+        cursor = bodyStart;
+        continue;
+      }
+      sectionOpenRe.lastIndex = cursor;
+      const sectionMatch = sectionOpenRe.exec(template);
+      if (sectionMatch) {
+        const field2 = sectionMatch[1];
+        const bodyStart = sectionOpenRe.lastIndex;
+        const escapedField = field2.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const close = this.findBalancedClose(
+          template,
+          bodyStart,
+          new RegExp(`\\{\\{[#\\^]${escapedField}\\}\\}`, "g"),
+          new RegExp(`\\{\\{\\/${escapedField}\\}\\}`, "g")
+        );
+        if (close) {
+          const body = template.slice(bodyStart, close.closeStart);
+          const value = this.getNestedValue(data, field2);
+          if (value && (Array.isArray(value) ? value.length > 0 : true)) {
+            parts.push(this.renderItem(body, data, index, count3));
+          }
+          cursor = close.closeEnd;
+          continue;
+        }
+        parts.push(sectionMatch[0]);
+        cursor = bodyStart;
+        continue;
+      }
+      inverseOpenRe.lastIndex = cursor;
+      const inverseMatch = inverseOpenRe.exec(template);
+      if (inverseMatch) {
+        const field2 = inverseMatch[1];
+        const bodyStart = inverseOpenRe.lastIndex;
+        const escapedField = field2.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const close = this.findBalancedClose(
+          template,
+          bodyStart,
+          new RegExp(`\\{\\{[#\\^]${escapedField}\\}\\}`, "g"),
+          new RegExp(`\\{\\{\\/${escapedField}\\}\\}`, "g")
+        );
+        if (close) {
+          const body = template.slice(bodyStart, close.closeStart);
+          const value = this.getNestedValue(data, field2);
+          if (!value || Array.isArray(value) && value.length === 0) {
+            parts.push(this.renderItem(body, data, index, count3));
+          }
+          cursor = close.closeEnd;
+          continue;
+        }
+        parts.push(inverseMatch[0]);
+        cursor = bodyStart;
+        continue;
+      }
+      mustacheExprRe.lastIndex = cursor;
+      const exprMatch = mustacheExprRe.exec(template);
+      if (exprMatch) {
+        const [rawPath, ...pipes] = exprMatch[1].split("|");
+        const trimmedPath = rawPath.trim();
+        if (trimmedPath === "@index") {
+          parts.push(String(index));
+        } else if (trimmedPath === "@count") {
+          parts.push(String(count3));
         } else {
-          depth -= 1;
-          if (depth === 0) {
-            closeStart = nextClose.index;
-            closeEnd = nextClose.index + nextClose[0].length;
-          } else {
-            cursor = nextClose.index + nextClose[0].length;
+          const value = trimmedPath === "this" ? data : this.getNestedValue(data, trimmedPath);
+          if (pipes.length > 0) {
+            parts.push(this.escapeHtml(applyTemplatePipes(value, pipes.join("|"))));
+          } else if (value !== null && value !== void 0) {
+            parts.push(this.escapeHtml(this.formatTemplateValue(value)));
           }
         }
+        cursor = mustacheExprRe.lastIndex;
+        continue;
       }
-      if (closeStart === -1) break;
-      const body = output.slice(bodyStart, closeStart);
-      const replaced = handler(arg, body);
-      output = output.slice(0, openMatch.index) + replaced + output.slice(closeEnd);
+      parts.push(template[cursor]);
+      cursor += 1;
     }
-    return output;
+    return parts.join("");
+  }
+  findBalancedClose(template, bodyStart, openRegex, closeRegex) {
+    let depth = 1;
+    let cursor = bodyStart;
+    while (depth > 0) {
+      openRegex.lastIndex = cursor;
+      closeRegex.lastIndex = cursor;
+      const nextOpen = openRegex.exec(template);
+      const nextClose = closeRegex.exec(template);
+      if (!nextClose) return null;
+      if (nextOpen && nextOpen.index < nextClose.index) {
+        depth += 1;
+        cursor = nextOpen.index + nextOpen[0].length;
+      } else {
+        depth -= 1;
+        if (depth === 0) {
+          return {
+            closeStart: nextClose.index,
+            closeEnd: nextClose.index + nextClose[0].length
+          };
+        }
+        cursor = nextClose.index + nextClose[0].length;
+      }
+    }
+    return null;
   }
   splitTopLevelElse(content) {
     let depth = 0;
@@ -113015,7 +113178,10 @@ var LinkOrchestration = class extends i4 {
     if (config.subject) triples.push(`srdf:subject ${this._iriOrString(config.subject)}`);
     if (config.subjectQuery) triples.push(`srdf:subjectQuery ${this._ttlString(config.subjectQuery)}`);
     if (config.subjectClass) triples.push(`srdf:subjectClass ${this._iriOrString(config.subjectClass)}`);
-    if (typeof config.depth === "number") triples.push(`srdf:depth ${config.depth}`);
+    if (config.depth !== void 0) {
+      const depth = assertValidCbdDepth(config.depth);
+      triples.push(`srdf:depth ${depth}`);
+    }
     if (config.cache) triples.push(`srdf:cache ${this._ttlString(config.cache)}`);
     if (typeof config.cacheTtl === "number") triples.push(`srdf:cacheTtl ${config.cacheTtl}`);
     if (typeof config.shared === "boolean") triples.push(`srdf:shared ${config.shared}`);
@@ -114006,7 +114172,7 @@ var SparqlClient = class {
    * Executes a DESCRIBE query and returns quads
    */
   async executeDescribe(uri) {
-    const query = `DESCRIBE <${uri}>`;
+    const query = `DESCRIBE ${formatSparqlIri(uri)}`;
     return this.executeConstruct(query);
   }
   /**
@@ -114014,7 +114180,7 @@ var SparqlClient = class {
    */
   async executeDescribeMultiple(uris) {
     if (uris.length === 0) return [];
-    const urisString = uris.map((uri) => `<${uri}>`).join(" ");
+    const urisString = uris.map((uri) => formatSparqlIri(uri)).join(" ");
     const query = `DESCRIBE ${urisString}`;
     return this.executeConstruct(query);
   }
@@ -114026,7 +114192,8 @@ var SparqlClient = class {
    */
   async resolveSubjects(options) {
     if (options.subject) {
-      return [options.subject];
+      formatSparqlIri(options.subject);
+      return [options.subject.trim()];
     }
     if (options.subjectQuery) {
       return this.resolveFromQuery(options.subjectQuery);
@@ -114054,11 +114221,13 @@ var SparqlClient = class {
    * Resolves subjects from a class
    */
   async resolveFromClass(classUri, limit) {
+    const formattedClass = formatSparqlIri(classUri);
+    const limitClause = formatSparqlLimit(limit);
     const query = `
       SELECT DISTINCT ?s WHERE {
-        ?s a <${classUri}> .
+        ?s a ${formattedClass} .
       }
-      ${limit ? `LIMIT ${limit}` : ""}
+      ${limitClause}
     `;
     const results = await this.executeQuery(query);
     return results.results.bindings.filter((b4) => b4.s?.type === "uri").map((b4) => b4.s.value);
@@ -114067,11 +114236,12 @@ var SparqlClient = class {
    * Discovers all typed subjects
    */
   async discoverAllSubjects(limit) {
+    const limitClause = formatSparqlLimit(limit);
     const query = `
       SELECT DISTINCT ?s WHERE {
         ?s a ?type .
       }
-      ${limit ? `LIMIT ${limit}` : ""}
+      ${limitClause}
     `;
     const results = await this.executeQuery(query);
     return results.results.bindings.filter((b4) => b4.s?.type === "uri").map((b4) => b4.s.value);
@@ -114120,6 +114290,7 @@ var SparqlClient = class {
    */
   async extractCbd(options) {
     const { subject: subject2, depth = 2, includeInverse = false } = options;
+    assertValidCbdDepth(depth);
     const query = this.buildCbdQuery(subject2, depth, includeInverse);
     return this.executeConstruct(query);
   }
@@ -114127,17 +114298,18 @@ var SparqlClient = class {
    * Builds a CBD CONSTRUCT query
    */
   buildCbdQuery(subject2, depth, includeInverse) {
+    const formattedSubject = formatSparqlIri(subject2);
+    const safeDepth = assertValidCbdDepth(depth);
     const lines = [];
+    const indent = "  ";
     lines.push(`CONSTRUCT {`);
-    lines.push(`  <${subject2}> ?p ?o .`);
-    for (let i10 = 1; i10 <= depth; i10++) {
-      const indent = "  ".repeat(i10 + 1);
+    lines.push(`  ${formattedSubject} ?p ?o .`);
+    for (let i10 = 1; i10 <= safeDepth; i10++) {
       lines.push(`${indent}?o${i10 - 1} ?p${i10} ?o${i10} .`);
     }
     lines.push(`} WHERE {`);
-    lines.push(`  <${subject2}> ?p ?o .`);
-    for (let i10 = 1; i10 <= depth; i10++) {
-      const indent = "  ".repeat(i10 + 1);
+    lines.push(`  ${formattedSubject} ?p ?o .`);
+    for (let i10 = 1; i10 <= safeDepth; i10++) {
       const prevVar = i10 === 1 ? "o" : `o${i10 - 1}`;
       lines.push(`${indent}OPTIONAL {`);
       lines.push(`${indent}  ?${prevVar} ?p${i10} ?o${i10} .`);
@@ -114145,7 +114317,7 @@ var SparqlClient = class {
       lines.push(`${indent}}`);
     }
     if (includeInverse) {
-      lines.push(`  OPTIONAL { ?inverseSubject ?inversePredicate <${subject2}> }`);
+      lines.push(`  OPTIONAL { ?inverseSubject ?inversePredicate ${formattedSubject} }`);
     }
     lines.push(`}`);
     return lines.join("\n");

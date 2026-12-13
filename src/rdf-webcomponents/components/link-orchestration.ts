@@ -1,6 +1,7 @@
 import { LitElement, html, css } from 'lit';
 import { customElement } from 'lit/decorators.js';
 import { LiveRegionController } from '../core/a11y/live-region-controller';
+import { assertValidCbdDepth } from '../types';
 
 type LinkContentType = 'text' | 'image';
 
@@ -814,7 +815,10 @@ export class LinkOrchestration extends LitElement {
     if (config.subject) triples.push(`srdf:subject ${this._iriOrString(config.subject)}`);
     if (config.subjectQuery) triples.push(`srdf:subjectQuery ${this._ttlString(config.subjectQuery)}`);
     if (config.subjectClass) triples.push(`srdf:subjectClass ${this._iriOrString(config.subjectClass)}`);
-    if (typeof config.depth === 'number') triples.push(`srdf:depth ${config.depth}`);
+    if (config.depth !== undefined) {
+      const depth = assertValidCbdDepth(config.depth);
+      triples.push(`srdf:depth ${depth}`);
+    }
     if (config.cache) triples.push(`srdf:cache ${this._ttlString(config.cache)}`);
     if (typeof config.cacheTtl === 'number') triples.push(`srdf:cacheTtl ${config.cacheTtl}`);
     if (typeof config.shared === 'boolean') triples.push(`srdf:shared ${config.shared}`);
