@@ -112669,6 +112669,234 @@ A2uiDisplay = __decorateClass([
   t3("a2ui-display")
 ], A2uiDisplay);
 
+// src/rdf-webcomponents/core/turtle-serializer.ts
+init_src();
+var RDF_TYPE7 = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
+var XSD_NS = "http://www.w3.org/2001/XMLSchema#";
+var SHACL_NS = "http://www.w3.org/ns/shacl#";
+var EXAMPLE_NS = "http://example.org/";
+var SOURCE_RDF_NS2 = "https://cedricdcc.github.io/RDF-webcomponents/ns/source-rdf.ttl#";
+var RDF_LENS_NS2 = "https://cedricdcc.github.io/RDF-webcomponents/ns/rdf-lens.ttl#";
+var LENS_DISPLAY_NS2 = "https://cedricdcc.github.io/RDF-webcomponents/ns/lens-display.ttl#";
+var A2UI_DISPLAY_NS2 = "https://cedricdcc.github.io/RDF-webcomponents/ns/a2ui-display.ttl#";
+var FORBIDDEN_IRI_CHARS2 = /[\u0000-\u0020<>"{}|^`\\]/;
+var DEFAULT_IRI_SCHEME = /^(https?|urn|blob):/i;
+function isValidTurtleIri(value) {
+  return value.length > 0 && !FORBIDDEN_IRI_CHARS2.test(value);
+}
+function assertValidTurtleIri(value) {
+  if (!isValidTurtleIri(value)) {
+    throw new Error(
+      `Invalid Turtle IRI: contains forbidden IRIREF characters or is empty (${JSON.stringify(value)})`
+    );
+  }
+  return value;
+}
+function safeNamedNode(iri) {
+  return N3DataFactory_default.namedNode(assertValidTurtleIri(iri));
+}
+function iriOrLiteral(value, options) {
+  const schemes = options?.schemes ?? DEFAULT_IRI_SCHEME;
+  if (schemes.test(value) && isValidTurtleIri(value)) {
+    return N3DataFactory_default.namedNode(value);
+  }
+  return N3DataFactory_default.literal(value);
+}
+function booleanLiteral(value) {
+  return N3DataFactory_default.literal(
+    value ? "true" : "false",
+    N3DataFactory_default.namedNode(`${XSD_NS}boolean`)
+  );
+}
+function numberLiteral(value) {
+  if (!Number.isFinite(value)) {
+    throw new Error(`Invalid numeric literal for Turtle serialization: ${String(value)}`);
+  }
+  const datatype = Number.isInteger(value) ? `${XSD_NS}integer` : `${XSD_NS}double`;
+  return N3DataFactory_default.literal(String(value), N3DataFactory_default.namedNode(datatype));
+}
+function serializeTurtle(prefixes2, write) {
+  const writer = new N3Writer({ prefixes: prefixes2 });
+  write(writer, N3DataFactory_default);
+  let serialized = "";
+  let writeError = null;
+  writer.end((error, result) => {
+    if (error) {
+      writeError = error;
+      return;
+    }
+    serialized = result;
+  });
+  if (writeError) {
+    throw writeError;
+  }
+  return serialized.trim();
+}
+function serializeSourceRdfConfig(config) {
+  const entries2 = [];
+  if (config.url) entries2.push(["url", iriOrLiteral(config.url)]);
+  if (config.format) entries2.push(["format", N3DataFactory_default.literal(config.format)]);
+  if (config.strategy) entries2.push(["strategy", N3DataFactory_default.literal(config.strategy)]);
+  if (config.subject) entries2.push(["subject", iriOrLiteral(config.subject)]);
+  if (config.subjectQuery) entries2.push(["subjectQuery", N3DataFactory_default.literal(config.subjectQuery)]);
+  if (config.subjectClass) entries2.push(["subjectClass", iriOrLiteral(config.subjectClass)]);
+  if (typeof config.depth === "number" && Number.isFinite(config.depth)) {
+    entries2.push(["depth", numberLiteral(config.depth)]);
+  }
+  if (config.cache) entries2.push(["cache", N3DataFactory_default.literal(config.cache)]);
+  if (typeof config.cacheTtl === "number" && Number.isFinite(config.cacheTtl)) {
+    entries2.push(["cacheTtl", numberLiteral(config.cacheTtl)]);
+  }
+  if (typeof config.shared === "boolean") entries2.push(["shared", booleanLiteral(config.shared)]);
+  if (config.headers) entries2.push(["headers", N3DataFactory_default.literal(JSON.stringify(config.headers))]);
+  if (config.discoveryMode) entries2.push(["discoveryMode", N3DataFactory_default.literal(config.discoveryMode)]);
+  if (config.corsProxy) entries2.push(["corsProxy", N3DataFactory_default.literal(config.corsProxy)]);
+  if (typeof config.timeout === "number" && Number.isFinite(config.timeout)) {
+    entries2.push(["timeout", numberLiteral(config.timeout)]);
+  }
+  if (entries2.length === 0) {
+    return "";
+  }
+  return serializeTurtle({ srdf: SOURCE_RDF_NS2 }, (writer, df) => {
+    const subject2 = df.blankNode();
+    writer.addQuad(subject2, df.namedNode(RDF_TYPE7), df.namedNode(`${SOURCE_RDF_NS2}SourceRdfConfig`));
+    for (const [key, object2] of entries2) {
+      writer.addQuad(subject2, df.namedNode(`${SOURCE_RDF_NS2}${key}`), object2);
+    }
+  });
+}
+function serializeRdfLensConfig(config) {
+  const entries2 = [];
+  if (config.shapeFile) entries2.push(["shapeFile", iriOrLiteral(config.shapeFile)]);
+  if (config.shapeClass) entries2.push(["shapeClass", iriOrLiteral(config.shapeClass)]);
+  if (config.shapes) entries2.push(["shapes", N3DataFactory_default.literal(config.shapes)]);
+  if (typeof config.strict === "boolean") entries2.push(["strict", booleanLiteral(config.strict)]);
+  if (typeof config.multiple === "boolean") entries2.push(["multiple", booleanLiteral(config.multiple)]);
+  if (config.subject) entries2.push(["subject", iriOrLiteral(config.subject)]);
+  if (entries2.length === 0) {
+    return "";
+  }
+  return serializeTurtle({ lrdf: RDF_LENS_NS2 }, (writer, df) => {
+    const subject2 = df.blankNode();
+    writer.addQuad(subject2, df.namedNode(RDF_TYPE7), df.namedNode(`${RDF_LENS_NS2}RdfLensConfig`));
+    for (const [key, object2] of entries2) {
+      writer.addQuad(subject2, df.namedNode(`${RDF_LENS_NS2}${key}`), object2);
+    }
+  });
+}
+function serializeLensDisplayConfig(config) {
+  const entries2 = [];
+  if (config.theme) entries2.push(["theme", N3DataFactory_default.literal(config.theme)]);
+  if (config.class) entries2.push(["class", N3DataFactory_default.literal(config.class)]);
+  if (entries2.length === 0) {
+    return "";
+  }
+  return serializeTurtle({ drdf: LENS_DISPLAY_NS2 }, (writer, df) => {
+    const subject2 = df.blankNode();
+    writer.addQuad(subject2, df.namedNode(RDF_TYPE7), df.namedNode(`${LENS_DISPLAY_NS2}LensDisplayConfig`));
+    for (const [key, object2] of entries2) {
+      writer.addQuad(subject2, df.namedNode(`${LENS_DISPLAY_NS2}${key}`), object2);
+    }
+  });
+}
+function serializeA2uiDisplayConfig(config) {
+  const entries2 = [];
+  if (config.mode) entries2.push(["mode", N3DataFactory_default.literal(config.mode)]);
+  if (config.theme) entries2.push(["theme", N3DataFactory_default.literal(config.theme)]);
+  if (typeof config.followLinks === "boolean") {
+    entries2.push(["followLinks", booleanLiteral(config.followLinks)]);
+  }
+  if (config.class) entries2.push(["class", N3DataFactory_default.literal(config.class)]);
+  if (typeof config.maxItems === "number" && Number.isFinite(config.maxItems)) {
+    entries2.push(["maxItems", numberLiteral(config.maxItems)]);
+  }
+  if (entries2.length === 0) {
+    return "";
+  }
+  return serializeTurtle({ ardf: A2UI_DISPLAY_NS2 }, (writer, df) => {
+    const subject2 = df.blankNode();
+    writer.addQuad(subject2, df.namedNode(RDF_TYPE7), df.namedNode(`${A2UI_DISPLAY_NS2}A2uiDisplayConfig`));
+    for (const [key, object2] of entries2) {
+      writer.addQuad(subject2, df.namedNode(`${A2UI_DISPLAY_NS2}${key}`), object2);
+    }
+  });
+}
+var SHACL_PREFIXES = {
+  sh: SHACL_NS,
+  ex: EXAMPLE_NS,
+  xsd: XSD_NS
+};
+function expandShaclTerm(value) {
+  const trimmed = value.trim();
+  const prefixMatch = /^([A-Za-z][A-Za-z0-9_-]*):(.*)$/.exec(trimmed);
+  if (prefixMatch) {
+    const [, prefix2, local] = prefixMatch;
+    const ns = SHACL_PREFIXES[prefix2];
+    if (ns) {
+      const expanded = `${ns}${local}`;
+      if (isValidTurtleIri(expanded)) {
+        return N3DataFactory_default.namedNode(expanded);
+      }
+    }
+  }
+  return iriOrLiteral(trimmed);
+}
+function serializeShaclNodeShape(input) {
+  const rawLocalName = input.primaryClass.split(/[#/]/).pop() || "Shape";
+  const safeLocalName = rawLocalName.replace(/[^A-Za-z0-9_-]/g, "") || "Shape";
+  const shapeNode = safeNamedNode(`${EXAMPLE_NS}${safeLocalName}Shape`);
+  const classes = input.targetClasses.length > 0 ? input.targetClasses : [input.primaryClass];
+  return serializeTurtle(SHACL_PREFIXES, (writer, df) => {
+    writer.addQuad(shapeNode, df.namedNode(RDF_TYPE7), df.namedNode(`${SHACL_NS}NodeShape`));
+    for (const clazz of classes) {
+      writer.addQuad(shapeNode, df.namedNode(`${SHACL_NS}targetClass`), expandShaclTerm(clazz));
+    }
+    if (input.properties.length === 0) {
+      writer.addQuad(shapeNode, df.namedNode(`${SHACL_NS}property`), writer.blank([]));
+      return;
+    }
+    for (const prop of input.properties) {
+      const observedType = prop.observedType ?? "";
+      let datatypeNode;
+      if (observedType.startsWith(XSD_NS) && isValidTurtleIri(observedType)) {
+        datatypeNode = df.namedNode(observedType);
+      } else if (observedType === "IRI") {
+        datatypeNode = df.namedNode(`${XSD_NS}anyURI`);
+      } else {
+        datatypeNode = df.namedNode(`${XSD_NS}string`);
+      }
+      const minCount = prop.minCount ?? 1;
+      const maxCount = prop.maxCount ?? 1;
+      writer.addQuad(
+        shapeNode,
+        df.namedNode(`${SHACL_NS}property`),
+        writer.blank([
+          {
+            predicate: df.namedNode(`${SHACL_NS}name`),
+            object: df.literal(prop.name)
+          },
+          {
+            predicate: df.namedNode(`${SHACL_NS}path`),
+            object: expandShaclTerm(prop.path)
+          },
+          {
+            predicate: df.namedNode(`${SHACL_NS}datatype`),
+            object: datatypeNode
+          },
+          {
+            predicate: df.namedNode(`${SHACL_NS}minCount`),
+            object: numberLiteral(minCount)
+          },
+          {
+            predicate: df.namedNode(`${SHACL_NS}maxCount`),
+            object: numberLiteral(maxCount)
+          }
+        ])
+      );
+    }
+  });
+}
+
 // src/rdf-webcomponents/components/link-orchestration.ts
 var ORCHESTRATED_ATTR = "data-orchestrated";
 var ORCHESTRATOR_OWNER_ATTR = "data-orchestrator-owner";
@@ -113206,42 +113434,10 @@ var LinkOrchestration = class extends i4 {
     }
   }
   _buildAdapterConfigRdf(config) {
-    const triples = [];
-    if (config.url) triples.push(`srdf:url ${this._iriOrString(config.url)}`);
-    if (config.format) triples.push(`srdf:format ${this._ttlString(config.format)}`);
-    if (config.strategy) triples.push(`srdf:strategy ${this._ttlString(config.strategy)}`);
-    if (config.subject) triples.push(`srdf:subject ${this._iriOrString(config.subject)}`);
-    if (config.subjectQuery) triples.push(`srdf:subjectQuery ${this._ttlString(config.subjectQuery)}`);
-    if (config.subjectClass) triples.push(`srdf:subjectClass ${this._iriOrString(config.subjectClass)}`);
     if (config.depth !== void 0) {
-      const depth = assertValidCbdDepth(config.depth);
-      triples.push(`srdf:depth ${depth}`);
+      assertValidCbdDepth(config.depth);
     }
-    if (config.cache) triples.push(`srdf:cache ${this._ttlString(config.cache)}`);
-    if (typeof config.cacheTtl === "number") triples.push(`srdf:cacheTtl ${config.cacheTtl}`);
-    if (typeof config.shared === "boolean") triples.push(`srdf:shared ${config.shared}`);
-    if (config.headers) triples.push(`srdf:headers ${this._ttlString(JSON.stringify(config.headers))}`);
-    if (config.discoveryMode) triples.push(`srdf:discoveryMode ${this._ttlString(config.discoveryMode)}`);
-    if (config.corsProxy) triples.push(`srdf:corsProxy ${this._ttlString(config.corsProxy)}`);
-    if (typeof config.timeout === "number") triples.push(`srdf:timeout ${config.timeout}`);
-    if (triples.length === 0) {
-      return "";
-    }
-    return [
-      "@prefix srdf: <https://cedricdcc.github.io/RDF-webcomponents/ns/source-rdf.ttl#> .",
-      "",
-      `[] a srdf:SourceRdfConfig ;
-  ${triples.join(" ;\n  ")} .`
-    ].join("\n");
-  }
-  _ttlString(value) {
-    return `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n")}"`;
-  }
-  _iriOrString(value) {
-    if (/^https?:\/\//i.test(value)) {
-      return `<${value}>`;
-    }
-    return this._ttlString(value);
+    return serializeSourceRdfConfig(config);
   }
   _applyLensConfig(lens, config) {
     if (!config) {
@@ -113253,22 +113449,7 @@ var LinkOrchestration = class extends i4 {
     }
   }
   _buildLensConfigRdf(config) {
-    const triples = [];
-    if (config.shapeFile) triples.push(`lrdf:shapeFile ${this._iriOrString(config.shapeFile)}`);
-    if (config.shapeClass) triples.push(`lrdf:shapeClass ${this._iriOrString(config.shapeClass)}`);
-    if (config.shapes) triples.push(`lrdf:shapes ${this._ttlString(config.shapes)}`);
-    if (typeof config.strict === "boolean") triples.push(`lrdf:strict ${config.strict}`);
-    if (typeof config.multiple === "boolean") triples.push(`lrdf:multiple ${config.multiple}`);
-    if (config.subject) triples.push(`lrdf:subject ${this._iriOrString(config.subject)}`);
-    if (triples.length === 0) {
-      return "";
-    }
-    return [
-      "@prefix lrdf: <https://cedricdcc.github.io/RDF-webcomponents/ns/rdf-lens.ttl#> .",
-      "",
-      `[] a lrdf:RdfLensConfig ;
-  ${triples.join(" ;\n  ")} .`
-    ].join("\n");
+    return serializeRdfLensConfig(config);
   }
   _applyDisplayConfig(display2, config) {
     if (!config) {
@@ -113302,37 +113483,22 @@ var LinkOrchestration = class extends i4 {
         display2.removeAttribute("follow-links");
       }
     }
-    const triples = [];
-    if (config.mode) triples.push(`ardf:mode ${this._ttlString(config.mode)}`);
-    if (config.theme) triples.push(`ardf:theme ${this._ttlString(config.theme)}`);
-    if (typeof config.followLinks === "boolean") triples.push(`ardf:followLinks ${config.followLinks}`);
-    if (config.class) triples.push(`ardf:class ${this._ttlString(config.class)}`);
-    if (triples.length > 0) {
-      display2.setAttribute(
-        "config",
-        [
-          "@prefix ardf: <https://cedricdcc.github.io/RDF-webcomponents/ns/a2ui-display.ttl#> .",
-          "",
-          `[] a ardf:A2uiDisplayConfig ;
-  ${triples.join(" ;\n  ")} .`
-        ].join("\n")
-      );
+    const rdfConfig = serializeA2uiDisplayConfig({
+      mode: config.mode,
+      theme: config.theme,
+      followLinks: config.followLinks,
+      class: config.class
+    });
+    if (rdfConfig) {
+      display2.setAttribute("config", rdfConfig);
     }
     return void 0;
   }
   _buildDisplayConfigRdf(config) {
-    const triples = [];
-    if (config.theme) triples.push(`drdf:theme ${this._ttlString(config.theme)}`);
-    if (config.class) triples.push(`drdf:class ${this._ttlString(config.class)}`);
-    if (triples.length === 0) {
-      return "";
-    }
-    return [
-      "@prefix drdf: <https://cedricdcc.github.io/RDF-webcomponents/ns/lens-display.ttl#> .",
-      "",
-      `[] a drdf:LensDisplayConfig ;
-  ${triples.join(" ;\n  ")} .`
-    ].join("\n");
+    return serializeLensDisplayConfig({
+      theme: config.theme,
+      class: config.class
+    });
   }
   _awaitPipeline(display2) {
     return new Promise((resolve, reject) => {
@@ -114441,12 +114607,22 @@ export {
   WorkerMessenger,
   analyzeQuads,
   analyzeStructuredData,
+  assertValidTurtleIri,
   createRdfA2uiProcessor,
   detectFormat,
   ensureLiveRegionsMounted,
   getAcceptHeader,
   getRdfA2uiSchemaCatalog,
+  iriOrLiteral,
+  isValidTurtleIri,
   parseRdf,
+  safeNamedNode,
+  serializeA2uiDisplayConfig,
+  serializeLensDisplayConfig,
+  serializeRdfLensConfig,
+  serializeShaclNodeShape,
+  serializeSourceRdfConfig,
+  serializeTurtle,
   summarizeAnalysisForLlm,
   synthesizeA2uiFromAnalysis,
   validateA2uiMessagesAgainstCatalog

@@ -106,6 +106,18 @@ export { WorkerMessenger, WorkerMessageHandler } from './core/protocol';
 export { parseRdf, detectFormat, getAcceptHeader } from './core/worker/parsers';
 export { SparqlClient } from './core/worker/sparql';
 export { LiveRegionController, ensureLiveRegionsMounted } from './core/a11y/live-region-controller';
+export {
+  isValidTurtleIri,
+  assertValidTurtleIri,
+  safeNamedNode,
+  iriOrLiteral,
+  serializeTurtle,
+  serializeSourceRdfConfig,
+  serializeRdfLensConfig,
+  serializeLensDisplayConfig,
+  serializeA2uiDisplayConfig,
+  serializeShaclNodeShape,
+} from './core/turtle-serializer';
 
 // ============================================================================
 // Auto-Registration

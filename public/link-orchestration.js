@@ -806,6 +806,813 @@ var LiveRegionController = class {
   }
 };
 
+// node_modules/n3/src/IRIs.js
+var RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+var XSD = "http://www.w3.org/2001/XMLSchema#";
+var SWAP = "http://www.w3.org/2000/10/swap/";
+var IRIs_default = {
+  xsd: {
+    decimal: `${XSD}decimal`,
+    boolean: `${XSD}boolean`,
+    double: `${XSD}double`,
+    integer: `${XSD}integer`,
+    string: `${XSD}string`
+  },
+  rdf: {
+    type: `${RDF}type`,
+    nil: `${RDF}nil`,
+    first: `${RDF}first`,
+    rest: `${RDF}rest`,
+    langString: `${RDF}langString`,
+    dirLangString: `${RDF}dirLangString`,
+    reifies: `${RDF}reifies`
+  },
+  owl: {
+    sameAs: "http://www.w3.org/2002/07/owl#sameAs"
+  },
+  r: {
+    forSome: `${SWAP}reify#forSome`,
+    forAll: `${SWAP}reify#forAll`
+  },
+  log: {
+    implies: `${SWAP}log#implies`,
+    isImpliedBy: `${SWAP}log#isImpliedBy`
+  }
+};
+
+// node_modules/n3/src/N3DataFactory.js
+var { rdf, xsd } = IRIs_default;
+var DEFAULTGRAPH;
+var _blankNodeCounter = 0;
+var DataFactory = {
+  namedNode,
+  blankNode,
+  variable,
+  literal,
+  defaultGraph,
+  quad,
+  triple: quad,
+  fromTerm,
+  fromQuad
+};
+var N3DataFactory_default = DataFactory;
+var Term = class _Term {
+  constructor(id) {
+    this.id = id;
+  }
+  // ### The value of this term
+  get value() {
+    return this.id;
+  }
+  // ### Returns whether this object represents the same term as the other
+  equals(other) {
+    if (other instanceof _Term)
+      return this.id === other.id;
+    return !!other && this.termType === other.termType && this.value === other.value;
+  }
+  // ### Implement hashCode for Immutable.js, since we implement `equals`
+  // https://immutable-js.com/docs/v4.0.0/ValueObject/#hashCode()
+  hashCode() {
+    return 0;
+  }
+  // ### Returns a plain object representation of this term
+  toJSON() {
+    return {
+      termType: this.termType,
+      value: this.value
+    };
+  }
+};
+var NamedNode = class extends Term {
+  // ### The term type of this term
+  get termType() {
+    return "NamedNode";
+  }
+};
+var Literal = class _Literal extends Term {
+  // ### The term type of this term
+  get termType() {
+    return "Literal";
+  }
+  // ### The text value of this literal
+  get value() {
+    return this.id.substring(1, this.id.lastIndexOf('"'));
+  }
+  // ### The language of this literal
+  get language() {
+    const id = this.id;
+    let atPos = id.lastIndexOf('"') + 1;
+    const dirPos = id.lastIndexOf("--");
+    return atPos < id.length && id[atPos++] === "@" ? (dirPos > atPos ? id.substr(0, dirPos) : id).substr(atPos).toLowerCase() : "";
+  }
+  // ### The direction of this literal
+  get direction() {
+    const id = this.id;
+    const endPos = id.lastIndexOf('"');
+    const dirPos = id.lastIndexOf("--");
+    return dirPos > endPos && dirPos + 2 < id.length ? id.substr(dirPos + 2).toLowerCase() : "";
+  }
+  // ### The datatype IRI of this literal
+  get datatype() {
+    return new NamedNode(this.datatypeString);
+  }
+  // ### The datatype string of this literal
+  get datatypeString() {
+    const id = this.id, dtPos = id.lastIndexOf('"') + 1;
+    const char = dtPos < id.length ? id[dtPos] : "";
+    return char === "^" ? id.substr(dtPos + 2) : (
+      // If "@" follows, return rdf:langString or rdf:dirLangString; xsd:string otherwise
+      char !== "@" ? xsd.string : id.indexOf("--", dtPos) > 0 ? rdf.dirLangString : rdf.langString
+    );
+  }
+  // ### Returns whether this object represents the same term as the other
+  equals(other) {
+    if (other instanceof _Literal)
+      return this.id === other.id;
+    return !!other && !!other.datatype && this.termType === other.termType && this.value === other.value && this.language === other.language && (this.direction === other.direction || this.direction === "" && !other.direction) && this.datatype.value === other.datatype.value;
+  }
+  toJSON() {
+    return {
+      termType: this.termType,
+      value: this.value,
+      language: this.language,
+      direction: this.direction,
+      datatype: { termType: "NamedNode", value: this.datatypeString }
+    };
+  }
+};
+var BlankNode = class extends Term {
+  constructor(name) {
+    super(`_:${name}`);
+  }
+  // ### The term type of this term
+  get termType() {
+    return "BlankNode";
+  }
+  // ### The name of this blank node
+  get value() {
+    return this.id.substr(2);
+  }
+};
+var Variable = class extends Term {
+  constructor(name) {
+    super(`?${name}`);
+  }
+  // ### The term type of this term
+  get termType() {
+    return "Variable";
+  }
+  // ### The name of this variable
+  get value() {
+    return this.id.substr(1);
+  }
+};
+var DefaultGraph = class extends Term {
+  constructor() {
+    super("");
+    return DEFAULTGRAPH || this;
+  }
+  // ### The term type of this term
+  get termType() {
+    return "DefaultGraph";
+  }
+  // ### Returns whether this object represents the same term as the other
+  equals(other) {
+    return this === other || !!other && this.termType === other.termType;
+  }
+};
+DEFAULTGRAPH = new DefaultGraph();
+var Quad = class extends Term {
+  constructor(subject, predicate, object, graph) {
+    super("");
+    this._subject = subject;
+    this._predicate = predicate;
+    this._object = object;
+    this._graph = graph || DEFAULTGRAPH;
+  }
+  // ### The term type of this term
+  get termType() {
+    return "Quad";
+  }
+  get subject() {
+    return this._subject;
+  }
+  get predicate() {
+    return this._predicate;
+  }
+  get object() {
+    return this._object;
+  }
+  get graph() {
+    return this._graph;
+  }
+  // ### Returns a plain object representation of this quad
+  toJSON() {
+    return {
+      termType: this.termType,
+      subject: this._subject.toJSON(),
+      predicate: this._predicate.toJSON(),
+      object: this._object.toJSON(),
+      graph: this._graph.toJSON()
+    };
+  }
+  // ### Returns whether this object represents the same quad as the other
+  equals(other) {
+    return !!other && this._subject.equals(other.subject) && this._predicate.equals(other.predicate) && this._object.equals(other.object) && this._graph.equals(other.graph);
+  }
+};
+function namedNode(iri) {
+  return new NamedNode(iri);
+}
+function blankNode(name) {
+  return new BlankNode(name || `n3-${_blankNodeCounter++}`);
+}
+function literal(value, languageOrDataType) {
+  if (typeof languageOrDataType === "string")
+    return new Literal(`"${value}"@${languageOrDataType.toLowerCase()}`);
+  if (languageOrDataType !== void 0 && !("termType" in languageOrDataType)) {
+    return new Literal(`"${value}"@${languageOrDataType.language.toLowerCase()}${languageOrDataType.direction ? `--${languageOrDataType.direction.toLowerCase()}` : ""}`);
+  }
+  let datatype = languageOrDataType ? languageOrDataType.value : "";
+  if (datatype === "") {
+    if (typeof value === "boolean")
+      datatype = xsd.boolean;
+    else if (typeof value === "number") {
+      if (Number.isFinite(value))
+        datatype = Number.isInteger(value) ? xsd.integer : xsd.double;
+      else {
+        datatype = xsd.double;
+        if (!Number.isNaN(value))
+          value = value > 0 ? "INF" : "-INF";
+      }
+    }
+  }
+  return datatype === "" || datatype === xsd.string ? new Literal(`"${value}"`) : new Literal(`"${value}"^^${datatype}`);
+}
+function variable(name) {
+  return new Variable(name);
+}
+function defaultGraph() {
+  return DEFAULTGRAPH;
+}
+function quad(subject, predicate, object, graph) {
+  return new Quad(subject, predicate, object, graph);
+}
+function fromTerm(term) {
+  if (term instanceof Term)
+    return term;
+  switch (term.termType) {
+    case "NamedNode":
+      return namedNode(term.value);
+    case "BlankNode":
+      return blankNode(term.value);
+    case "Variable":
+      return variable(term.value);
+    case "DefaultGraph":
+      return DEFAULTGRAPH;
+    case "Literal":
+      return literal(term.value, term.language || term.datatype);
+    case "Quad":
+      return fromQuad(term);
+    default:
+      throw new Error(`Unexpected termType: ${term.termType}`);
+  }
+}
+function fromQuad(inQuad) {
+  if (inQuad instanceof Quad)
+    return inQuad;
+  if (inQuad.termType !== "Quad")
+    throw new Error(`Unexpected termType: ${inQuad.termType}`);
+  return quad(fromTerm(inQuad.subject), fromTerm(inQuad.predicate), fromTerm(inQuad.object), fromTerm(inQuad.graph));
+}
+
+// node_modules/n3/src/N3Util.js
+function isDefaultGraph(term) {
+  return !!term && term.termType === "DefaultGraph";
+}
+
+// node_modules/n3/src/Util.js
+function escapeRegex(regex) {
+  return regex.replace(/[\]\/\(\)\*\+\?\.\\\$]/g, "\\$&");
+}
+
+// node_modules/n3/src/BaseIRI.js
+var BASE_UNSUPPORTED = /^:?[^:?#]*(?:[?#]|$)|^file:|^[^:]*:\/*[^?#]+?\/(?:\.\.?(?:\/|$)|\/)/i;
+var SUFFIX_SUPPORTED = /^(?:(?:[^/?#]{3,}|\.?[^/?#.]\.?)(?:\/[^/?#]{3,}|\.?[^/?#.]\.?)*\/?)?(?:[?#]|$)/;
+var CURRENT = "./";
+var PARENT = "../";
+var QUERY = "?";
+var FRAGMENT = "#";
+var BaseIRI = class _BaseIRI {
+  constructor(base) {
+    this.base = base;
+    this._baseLength = 0;
+    this._baseMatcher = null;
+    this._pathReplacements = new Array(base.length + 1);
+  }
+  static supports(base) {
+    return !BASE_UNSUPPORTED.test(base);
+  }
+  _getBaseMatcher() {
+    if (this._baseMatcher)
+      return this._baseMatcher;
+    if (!_BaseIRI.supports(this.base))
+      return this._baseMatcher = /.^/;
+    const scheme = /^[^:]*:\/*/.exec(this.base)[0];
+    const regexHead = ["^", escapeRegex(scheme)];
+    const regexTail = [];
+    const segments = [], segmenter = /[^/?#]*([/?#])/y;
+    let segment, query = 0, fragment = 0, last = segmenter.lastIndex = scheme.length;
+    while (!query && !fragment && (segment = segmenter.exec(this.base))) {
+      if (segment[1] === FRAGMENT)
+        fragment = segmenter.lastIndex - 1;
+      else {
+        regexHead.push(escapeRegex(segment[0]), "(?:");
+        regexTail.push(")?");
+        if (segment[1] !== QUERY)
+          segments.push(last = segmenter.lastIndex);
+        else {
+          query = last = segmenter.lastIndex;
+          fragment = this.base.indexOf(FRAGMENT, query);
+          this._pathReplacements[query] = QUERY;
+        }
+      }
+    }
+    for (let i5 = 0; i5 < segments.length; i5++)
+      this._pathReplacements[segments[i5]] = PARENT.repeat(segments.length - i5 - 1);
+    this._pathReplacements[segments[segments.length - 1]] = CURRENT;
+    this._baseLength = fragment > 0 ? fragment : this.base.length;
+    regexHead.push(
+      escapeRegex(this.base.substring(last, this._baseLength)),
+      query ? "(?:#|$)" : "(?:[?#]|$)"
+    );
+    return this._baseMatcher = new RegExp([...regexHead, ...regexTail].join(""));
+  }
+  toRelative(iri) {
+    const match = this._getBaseMatcher().exec(iri);
+    if (!match)
+      return iri;
+    const length = match[0].length;
+    if (length === this._baseLength && length === iri.length)
+      return "";
+    const parentPath = this._pathReplacements[length];
+    if (parentPath) {
+      const suffix = iri.substring(length);
+      if (parentPath !== QUERY && !SUFFIX_SUPPORTED.test(suffix))
+        return iri;
+      if (parentPath === CURRENT && /^[^?#]/.test(suffix))
+        return suffix;
+      return parentPath + suffix;
+    }
+    return iri.substring(length - 1);
+  }
+};
+
+// node_modules/n3/src/N3Writer.js
+var DEFAULTGRAPH2 = N3DataFactory_default.defaultGraph();
+var { rdf: rdf2, xsd: xsd2 } = IRIs_default;
+var escape = /["\\\t\n\r\b\f\u0000-\u0019\ud800-\udbff]/;
+var escapeAll = /["\\\t\n\r\b\f\u0000-\u0019]|[\ud800-\udbff][\udc00-\udfff]/g;
+var escapedCharacters = {
+  "\\": "\\\\",
+  '"': '\\"',
+  "	": "\\t",
+  "\n": "\\n",
+  "\r": "\\r",
+  "\b": "\\b",
+  "\f": "\\f"
+};
+var SerializedTerm = class extends Term {
+  // Pretty-printed nodes are not equal to any other node
+  // (e.g., [] does not equal [])
+  equals(other) {
+    return other === this;
+  }
+};
+var N3Writer = class {
+  constructor(outputStream, options) {
+    this._prefixRegex = /$0^/;
+    if (outputStream && typeof outputStream.write !== "function")
+      options = outputStream, outputStream = null;
+    options = options || {};
+    this._lists = options.lists;
+    if (!outputStream) {
+      let output = "";
+      this._outputStream = {
+        write(chunk, encoding, done) {
+          output += chunk;
+          done && done();
+        },
+        end: (done) => {
+          done && done(null, output);
+        }
+      };
+      this._endStream = true;
+    } else {
+      this._outputStream = outputStream;
+      this._endStream = options.end === void 0 ? true : !!options.end;
+    }
+    this._subject = null;
+    if (!/triple|quad/i.test(options.format)) {
+      this._lineMode = false;
+      this._graph = DEFAULTGRAPH2;
+      this._prefixIRIs = /* @__PURE__ */ Object.create(null);
+      options.prefixes && this.addPrefixes(options.prefixes);
+      if (options.baseIRI) {
+        this._baseIri = new BaseIRI(options.baseIRI);
+      }
+    } else {
+      this._lineMode = true;
+      this._writeQuad = this._writeQuadLine;
+    }
+  }
+  // ## Private methods
+  // ### Whether the current graph is the default graph
+  get _inDefaultGraph() {
+    return DEFAULTGRAPH2.equals(this._graph);
+  }
+  // ### `_write` writes the argument to the output stream
+  _write(string, callback) {
+    this._outputStream.write(string, "utf8", callback);
+  }
+  // ### `_writeQuad` writes the quad to the output stream
+  _writeQuad(subject, predicate, object, graph, done) {
+    try {
+      if (!graph.equals(this._graph)) {
+        this._write((this._subject === null ? "" : this._inDefaultGraph ? ".\n" : "\n}\n") + (DEFAULTGRAPH2.equals(graph) ? "" : `${this._encodeIriOrBlank(graph)} {
+`));
+        this._graph = graph;
+        this._subject = null;
+      }
+      if (subject.equals(this._subject)) {
+        if (predicate.equals(this._predicate))
+          this._write(`, ${this._encodeObject(object)}`, done);
+        else
+          this._write(`;
+    ${this._encodePredicate(this._predicate = predicate)} ${this._encodeObject(object)}`, done);
+      } else
+        this._write(`${(this._subject === null ? "" : ".\n") + this._encodeSubject(this._subject = subject)} ${this._encodePredicate(this._predicate = predicate)} ${this._encodeObject(object)}`, done);
+    } catch (error) {
+      done && done(error);
+    }
+  }
+  // ### `_writeQuadLine` writes the quad to the output stream as a single line
+  _writeQuadLine(subject, predicate, object, graph, done) {
+    delete this._prefixMatch;
+    this._write(this.quadToString(subject, predicate, object, graph), done);
+  }
+  // ### `quadToString` serializes a quad as a string
+  quadToString(subject, predicate, object, graph) {
+    return `${this._encodeSubject(subject)} ${this._encodeIriOrBlank(predicate)} ${this._encodeObject(object)}${graph && graph.value ? ` ${this._encodeIriOrBlank(graph)} .
+` : " .\n"}`;
+  }
+  // ### `quadsToString` serializes an array of quads as a string
+  quadsToString(quads) {
+    let quadsString = "";
+    for (const quad2 of quads)
+      quadsString += this.quadToString(quad2.subject, quad2.predicate, quad2.object, quad2.graph);
+    return quadsString;
+  }
+  // ### `_encodeSubject` represents a subject
+  _encodeSubject(entity) {
+    return entity.termType === "Quad" ? this._encodeQuad(entity) : this._encodeIriOrBlank(entity);
+  }
+  // ### `_encodeIriOrBlank` represents an IRI or blank node
+  _encodeIriOrBlank(entity) {
+    if (entity.termType !== "NamedNode") {
+      if (this._lists && entity.value in this._lists)
+        entity = this.list(this._lists[entity.value]);
+      return "id" in entity ? entity.id : `_:${entity.value}`;
+    }
+    let iri = entity.value;
+    if (this._baseIri) {
+      iri = this._baseIri.toRelative(iri);
+    }
+    if (escape.test(iri))
+      iri = iri.replace(escapeAll, characterReplacer);
+    const prefixMatch = this._prefixRegex.exec(iri);
+    return !prefixMatch ? `<${iri}>` : !prefixMatch[1] ? iri : this._prefixIRIs[prefixMatch[1]] + prefixMatch[2];
+  }
+  // ### `_encodeLiteral` represents a literal
+  _encodeLiteral(literal2) {
+    let value = literal2.value;
+    if (escape.test(value))
+      value = value.replace(escapeAll, characterReplacer);
+    const direction = literal2.direction ? `--${literal2.direction}` : "";
+    if (literal2.language)
+      return `"${value}"@${literal2.language}${direction}`;
+    if (this._lineMode) {
+      if (literal2.datatype.value === xsd2.string)
+        return `"${value}"`;
+    } else {
+      switch (literal2.datatype.value) {
+        case xsd2.string:
+          return `"${value}"`;
+        case xsd2.boolean:
+          if (value === "true" || value === "false")
+            return value;
+          break;
+        case xsd2.integer:
+          if (/^[+-]?\d+$/.test(value))
+            return value;
+          break;
+        case xsd2.decimal:
+          if (/^[+-]?\d*\.\d+$/.test(value))
+            return value;
+          break;
+        case xsd2.double:
+          if (/^[+-]?(?:\d+\.\d*|\.?\d+)[eE][+-]?\d+$/.test(value))
+            return value;
+          break;
+      }
+    }
+    return `"${value}"^^${this._encodeIriOrBlank(literal2.datatype)}`;
+  }
+  // ### `_encodePredicate` represents a predicate
+  _encodePredicate(predicate) {
+    return predicate.value === rdf2.type ? "a" : this._encodeIriOrBlank(predicate);
+  }
+  // ### `_encodeObject` represents an object
+  _encodeObject(object) {
+    switch (object.termType) {
+      case "Quad":
+        return this._encodeQuad(object);
+      case "Literal":
+        return this._encodeLiteral(object);
+      default:
+        return this._encodeIriOrBlank(object);
+    }
+  }
+  // ### `_encodeQuad` encodes an RDF-star quad
+  _encodeQuad({ subject, predicate, object, graph }) {
+    return `<<(${this._encodeSubject(subject)} ${this._encodePredicate(predicate)} ${this._encodeObject(object)}${isDefaultGraph(graph) ? "" : ` ${this._encodeIriOrBlank(graph)}`})>>`;
+  }
+  // ### `_blockedWrite` replaces `_write` after the writer has been closed
+  _blockedWrite() {
+    throw new Error("Cannot write because the writer has been closed.");
+  }
+  // ### `addQuad` adds the quad to the output stream
+  addQuad(subject, predicate, object, graph, done) {
+    if (object === void 0)
+      this._writeQuad(subject.subject, subject.predicate, subject.object, subject.graph, predicate);
+    else if (typeof graph === "function")
+      this._writeQuad(subject, predicate, object, DEFAULTGRAPH2, graph);
+    else
+      this._writeQuad(subject, predicate, object, graph || DEFAULTGRAPH2, done);
+  }
+  // ### `addQuads` adds the quads to the output stream
+  addQuads(quads) {
+    for (let i5 = 0; i5 < quads.length; i5++)
+      this.addQuad(quads[i5]);
+  }
+  // ### `addPrefix` adds the prefix to the output stream
+  addPrefix(prefix, iri, done) {
+    const prefixes = {};
+    prefixes[prefix] = iri;
+    this.addPrefixes(prefixes, done);
+  }
+  // ### `addPrefixes` adds the prefixes to the output stream
+  addPrefixes(prefixes, done) {
+    if (!this._prefixIRIs)
+      return done && done();
+    let hasPrefixes = false;
+    for (let prefix in prefixes) {
+      let iri = prefixes[prefix];
+      if (typeof iri !== "string")
+        iri = iri.value;
+      hasPrefixes = true;
+      if (this._subject !== null) {
+        this._write(this._inDefaultGraph ? ".\n" : "\n}\n");
+        this._subject = null, this._graph = "";
+      }
+      this._prefixIRIs[iri] = prefix += ":";
+      this._write(`@prefix ${prefix} <${iri}>.
+`);
+    }
+    if (hasPrefixes) {
+      let IRIlist = "", prefixList = "";
+      for (const prefixIRI in this._prefixIRIs) {
+        IRIlist += IRIlist ? `|${prefixIRI}` : prefixIRI;
+        prefixList += (prefixList ? "|" : "") + this._prefixIRIs[prefixIRI];
+      }
+      IRIlist = escapeRegex(IRIlist, /[\]\/\(\)\*\+\?\.\\\$]/g, "\\$&");
+      this._prefixRegex = new RegExp(`^(?:${prefixList})[^/]*$|^(${IRIlist})([_a-zA-Z0-9][\\-_a-zA-Z0-9]*)$`);
+    }
+    this._write(hasPrefixes ? "\n" : "", done);
+  }
+  // ### `blank` creates a blank node with the given content
+  blank(predicate, object) {
+    let children = predicate, child, length;
+    if (predicate === void 0)
+      children = [];
+    else if (predicate.termType)
+      children = [{ predicate, object }];
+    else if (!("length" in predicate))
+      children = [predicate];
+    switch (length = children.length) {
+      // Generate an empty blank node
+      case 0:
+        return new SerializedTerm("[]");
+      // Generate a non-nested one-triple blank node
+      case 1:
+        child = children[0];
+        if (!(child.object instanceof SerializedTerm))
+          return new SerializedTerm(`[ ${this._encodePredicate(child.predicate)} ${this._encodeObject(child.object)} ]`);
+      // Generate a multi-triple or nested blank node
+      default:
+        let contents = "[";
+        for (let i5 = 0; i5 < length; i5++) {
+          child = children[i5];
+          if (child.predicate.equals(predicate))
+            contents += `, ${this._encodeObject(child.object)}`;
+          else {
+            contents += `${(i5 ? ";\n  " : "\n  ") + this._encodePredicate(child.predicate)} ${this._encodeObject(child.object)}`;
+            predicate = child.predicate;
+          }
+        }
+        return new SerializedTerm(`${contents}
+]`);
+    }
+  }
+  // ### `list` creates a list node with the given content
+  list(elements) {
+    const length = elements && elements.length || 0, contents = new Array(length);
+    for (let i5 = 0; i5 < length; i5++)
+      contents[i5] = this._encodeObject(elements[i5]);
+    return new SerializedTerm(`(${contents.join(" ")})`);
+  }
+  // ### `end` signals the end of the output stream
+  end(done) {
+    if (this._subject !== null) {
+      this._write(this._inDefaultGraph ? ".\n" : "\n}\n");
+      this._subject = null;
+    }
+    this._write = this._blockedWrite;
+    let singleDone = done && ((error, result) => {
+      singleDone = null, done(error, result);
+    });
+    if (this._endStream) {
+      try {
+        return this._outputStream.end(singleDone);
+      } catch (error) {
+      }
+    }
+    singleDone && singleDone();
+  }
+};
+function characterReplacer(character) {
+  let result = escapedCharacters[character];
+  if (result === void 0) {
+    if (character.length === 1) {
+      result = character.charCodeAt(0).toString(16);
+      result = "\\u0000".substr(0, 6 - result.length) + result;
+    } else {
+      result = ((character.charCodeAt(0) - 55296) * 1024 + character.charCodeAt(1) + 9216).toString(16);
+      result = "\\U00000000".substr(0, 10 - result.length) + result;
+    }
+  }
+  return result;
+}
+
+// src/rdf-webcomponents/core/turtle-serializer.ts
+var RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
+var XSD_NS = "http://www.w3.org/2001/XMLSchema#";
+var SOURCE_RDF_NS = "https://cedricdcc.github.io/RDF-webcomponents/ns/source-rdf.ttl#";
+var RDF_LENS_NS = "https://cedricdcc.github.io/RDF-webcomponents/ns/rdf-lens.ttl#";
+var LENS_DISPLAY_NS = "https://cedricdcc.github.io/RDF-webcomponents/ns/lens-display.ttl#";
+var A2UI_DISPLAY_NS = "https://cedricdcc.github.io/RDF-webcomponents/ns/a2ui-display.ttl#";
+var FORBIDDEN_IRI_CHARS = /[\u0000-\u0020<>"{}|^`\\]/;
+var DEFAULT_IRI_SCHEME = /^(https?|urn|blob):/i;
+function isValidTurtleIri(value) {
+  return value.length > 0 && !FORBIDDEN_IRI_CHARS.test(value);
+}
+function iriOrLiteral(value, options) {
+  const schemes = options?.schemes ?? DEFAULT_IRI_SCHEME;
+  if (schemes.test(value) && isValidTurtleIri(value)) {
+    return N3DataFactory_default.namedNode(value);
+  }
+  return N3DataFactory_default.literal(value);
+}
+function booleanLiteral(value) {
+  return N3DataFactory_default.literal(
+    value ? "true" : "false",
+    N3DataFactory_default.namedNode(`${XSD_NS}boolean`)
+  );
+}
+function numberLiteral(value) {
+  if (!Number.isFinite(value)) {
+    throw new Error(`Invalid numeric literal for Turtle serialization: ${String(value)}`);
+  }
+  const datatype = Number.isInteger(value) ? `${XSD_NS}integer` : `${XSD_NS}double`;
+  return N3DataFactory_default.literal(String(value), N3DataFactory_default.namedNode(datatype));
+}
+function serializeTurtle(prefixes, write) {
+  const writer = new N3Writer({ prefixes });
+  write(writer, N3DataFactory_default);
+  let serialized = "";
+  let writeError = null;
+  writer.end((error, result) => {
+    if (error) {
+      writeError = error;
+      return;
+    }
+    serialized = result;
+  });
+  if (writeError) {
+    throw writeError;
+  }
+  return serialized.trim();
+}
+function serializeSourceRdfConfig(config) {
+  const entries = [];
+  if (config.url) entries.push(["url", iriOrLiteral(config.url)]);
+  if (config.format) entries.push(["format", N3DataFactory_default.literal(config.format)]);
+  if (config.strategy) entries.push(["strategy", N3DataFactory_default.literal(config.strategy)]);
+  if (config.subject) entries.push(["subject", iriOrLiteral(config.subject)]);
+  if (config.subjectQuery) entries.push(["subjectQuery", N3DataFactory_default.literal(config.subjectQuery)]);
+  if (config.subjectClass) entries.push(["subjectClass", iriOrLiteral(config.subjectClass)]);
+  if (typeof config.depth === "number" && Number.isFinite(config.depth)) {
+    entries.push(["depth", numberLiteral(config.depth)]);
+  }
+  if (config.cache) entries.push(["cache", N3DataFactory_default.literal(config.cache)]);
+  if (typeof config.cacheTtl === "number" && Number.isFinite(config.cacheTtl)) {
+    entries.push(["cacheTtl", numberLiteral(config.cacheTtl)]);
+  }
+  if (typeof config.shared === "boolean") entries.push(["shared", booleanLiteral(config.shared)]);
+  if (config.headers) entries.push(["headers", N3DataFactory_default.literal(JSON.stringify(config.headers))]);
+  if (config.discoveryMode) entries.push(["discoveryMode", N3DataFactory_default.literal(config.discoveryMode)]);
+  if (config.corsProxy) entries.push(["corsProxy", N3DataFactory_default.literal(config.corsProxy)]);
+  if (typeof config.timeout === "number" && Number.isFinite(config.timeout)) {
+    entries.push(["timeout", numberLiteral(config.timeout)]);
+  }
+  if (entries.length === 0) {
+    return "";
+  }
+  return serializeTurtle({ srdf: SOURCE_RDF_NS }, (writer, df) => {
+    const subject = df.blankNode();
+    writer.addQuad(subject, df.namedNode(RDF_TYPE), df.namedNode(`${SOURCE_RDF_NS}SourceRdfConfig`));
+    for (const [key, object] of entries) {
+      writer.addQuad(subject, df.namedNode(`${SOURCE_RDF_NS}${key}`), object);
+    }
+  });
+}
+function serializeRdfLensConfig(config) {
+  const entries = [];
+  if (config.shapeFile) entries.push(["shapeFile", iriOrLiteral(config.shapeFile)]);
+  if (config.shapeClass) entries.push(["shapeClass", iriOrLiteral(config.shapeClass)]);
+  if (config.shapes) entries.push(["shapes", N3DataFactory_default.literal(config.shapes)]);
+  if (typeof config.strict === "boolean") entries.push(["strict", booleanLiteral(config.strict)]);
+  if (typeof config.multiple === "boolean") entries.push(["multiple", booleanLiteral(config.multiple)]);
+  if (config.subject) entries.push(["subject", iriOrLiteral(config.subject)]);
+  if (entries.length === 0) {
+    return "";
+  }
+  return serializeTurtle({ lrdf: RDF_LENS_NS }, (writer, df) => {
+    const subject = df.blankNode();
+    writer.addQuad(subject, df.namedNode(RDF_TYPE), df.namedNode(`${RDF_LENS_NS}RdfLensConfig`));
+    for (const [key, object] of entries) {
+      writer.addQuad(subject, df.namedNode(`${RDF_LENS_NS}${key}`), object);
+    }
+  });
+}
+function serializeLensDisplayConfig(config) {
+  const entries = [];
+  if (config.theme) entries.push(["theme", N3DataFactory_default.literal(config.theme)]);
+  if (config.class) entries.push(["class", N3DataFactory_default.literal(config.class)]);
+  if (entries.length === 0) {
+    return "";
+  }
+  return serializeTurtle({ drdf: LENS_DISPLAY_NS }, (writer, df) => {
+    const subject = df.blankNode();
+    writer.addQuad(subject, df.namedNode(RDF_TYPE), df.namedNode(`${LENS_DISPLAY_NS}LensDisplayConfig`));
+    for (const [key, object] of entries) {
+      writer.addQuad(subject, df.namedNode(`${LENS_DISPLAY_NS}${key}`), object);
+    }
+  });
+}
+function serializeA2uiDisplayConfig(config) {
+  const entries = [];
+  if (config.mode) entries.push(["mode", N3DataFactory_default.literal(config.mode)]);
+  if (config.theme) entries.push(["theme", N3DataFactory_default.literal(config.theme)]);
+  if (typeof config.followLinks === "boolean") {
+    entries.push(["followLinks", booleanLiteral(config.followLinks)]);
+  }
+  if (config.class) entries.push(["class", N3DataFactory_default.literal(config.class)]);
+  if (typeof config.maxItems === "number" && Number.isFinite(config.maxItems)) {
+    entries.push(["maxItems", numberLiteral(config.maxItems)]);
+  }
+  if (entries.length === 0) {
+    return "";
+  }
+  return serializeTurtle({ ardf: A2UI_DISPLAY_NS }, (writer, df) => {
+    const subject = df.blankNode();
+    writer.addQuad(subject, df.namedNode(RDF_TYPE), df.namedNode(`${A2UI_DISPLAY_NS}A2uiDisplayConfig`));
+    for (const [key, object] of entries) {
+      writer.addQuad(subject, df.namedNode(`${A2UI_DISPLAY_NS}${key}`), object);
+    }
+  });
+}
+
 // src/rdf-webcomponents/types/index.ts
 var MIN_CBD_DEPTH = 1;
 var MAX_CBD_DEPTH = 10;
@@ -1358,42 +2165,10 @@ var LinkOrchestration = class extends i4 {
     }
   }
   _buildAdapterConfigRdf(config) {
-    const triples = [];
-    if (config.url) triples.push(`srdf:url ${this._iriOrString(config.url)}`);
-    if (config.format) triples.push(`srdf:format ${this._ttlString(config.format)}`);
-    if (config.strategy) triples.push(`srdf:strategy ${this._ttlString(config.strategy)}`);
-    if (config.subject) triples.push(`srdf:subject ${this._iriOrString(config.subject)}`);
-    if (config.subjectQuery) triples.push(`srdf:subjectQuery ${this._ttlString(config.subjectQuery)}`);
-    if (config.subjectClass) triples.push(`srdf:subjectClass ${this._iriOrString(config.subjectClass)}`);
     if (config.depth !== void 0) {
-      const depth = assertValidCbdDepth(config.depth);
-      triples.push(`srdf:depth ${depth}`);
+      assertValidCbdDepth(config.depth);
     }
-    if (config.cache) triples.push(`srdf:cache ${this._ttlString(config.cache)}`);
-    if (typeof config.cacheTtl === "number") triples.push(`srdf:cacheTtl ${config.cacheTtl}`);
-    if (typeof config.shared === "boolean") triples.push(`srdf:shared ${config.shared}`);
-    if (config.headers) triples.push(`srdf:headers ${this._ttlString(JSON.stringify(config.headers))}`);
-    if (config.discoveryMode) triples.push(`srdf:discoveryMode ${this._ttlString(config.discoveryMode)}`);
-    if (config.corsProxy) triples.push(`srdf:corsProxy ${this._ttlString(config.corsProxy)}`);
-    if (typeof config.timeout === "number") triples.push(`srdf:timeout ${config.timeout}`);
-    if (triples.length === 0) {
-      return "";
-    }
-    return [
-      "@prefix srdf: <https://cedricdcc.github.io/RDF-webcomponents/ns/source-rdf.ttl#> .",
-      "",
-      `[] a srdf:SourceRdfConfig ;
-  ${triples.join(" ;\n  ")} .`
-    ].join("\n");
-  }
-  _ttlString(value) {
-    return `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n")}"`;
-  }
-  _iriOrString(value) {
-    if (/^https?:\/\//i.test(value)) {
-      return `<${value}>`;
-    }
-    return this._ttlString(value);
+    return serializeSourceRdfConfig(config);
   }
   _applyLensConfig(lens, config) {
     if (!config) {
@@ -1405,22 +2180,7 @@ var LinkOrchestration = class extends i4 {
     }
   }
   _buildLensConfigRdf(config) {
-    const triples = [];
-    if (config.shapeFile) triples.push(`lrdf:shapeFile ${this._iriOrString(config.shapeFile)}`);
-    if (config.shapeClass) triples.push(`lrdf:shapeClass ${this._iriOrString(config.shapeClass)}`);
-    if (config.shapes) triples.push(`lrdf:shapes ${this._ttlString(config.shapes)}`);
-    if (typeof config.strict === "boolean") triples.push(`lrdf:strict ${config.strict}`);
-    if (typeof config.multiple === "boolean") triples.push(`lrdf:multiple ${config.multiple}`);
-    if (config.subject) triples.push(`lrdf:subject ${this._iriOrString(config.subject)}`);
-    if (triples.length === 0) {
-      return "";
-    }
-    return [
-      "@prefix lrdf: <https://cedricdcc.github.io/RDF-webcomponents/ns/rdf-lens.ttl#> .",
-      "",
-      `[] a lrdf:RdfLensConfig ;
-  ${triples.join(" ;\n  ")} .`
-    ].join("\n");
+    return serializeRdfLensConfig(config);
   }
   _applyDisplayConfig(display, config) {
     if (!config) {
@@ -1454,37 +2214,22 @@ var LinkOrchestration = class extends i4 {
         display.removeAttribute("follow-links");
       }
     }
-    const triples = [];
-    if (config.mode) triples.push(`ardf:mode ${this._ttlString(config.mode)}`);
-    if (config.theme) triples.push(`ardf:theme ${this._ttlString(config.theme)}`);
-    if (typeof config.followLinks === "boolean") triples.push(`ardf:followLinks ${config.followLinks}`);
-    if (config.class) triples.push(`ardf:class ${this._ttlString(config.class)}`);
-    if (triples.length > 0) {
-      display.setAttribute(
-        "config",
-        [
-          "@prefix ardf: <https://cedricdcc.github.io/RDF-webcomponents/ns/a2ui-display.ttl#> .",
-          "",
-          `[] a ardf:A2uiDisplayConfig ;
-  ${triples.join(" ;\n  ")} .`
-        ].join("\n")
-      );
+    const rdfConfig = serializeA2uiDisplayConfig({
+      mode: config.mode,
+      theme: config.theme,
+      followLinks: config.followLinks,
+      class: config.class
+    });
+    if (rdfConfig) {
+      display.setAttribute("config", rdfConfig);
     }
     return void 0;
   }
   _buildDisplayConfigRdf(config) {
-    const triples = [];
-    if (config.theme) triples.push(`drdf:theme ${this._ttlString(config.theme)}`);
-    if (config.class) triples.push(`drdf:class ${this._ttlString(config.class)}`);
-    if (triples.length === 0) {
-      return "";
-    }
-    return [
-      "@prefix drdf: <https://cedricdcc.github.io/RDF-webcomponents/ns/lens-display.ttl#> .",
-      "",
-      `[] a drdf:LensDisplayConfig ;
-  ${triples.join(" ;\n  ")} .`
-    ].join("\n");
+    return serializeLensDisplayConfig({
+      theme: config.theme,
+      class: config.class
+    });
   }
   _awaitPipeline(display) {
     return new Promise((resolve, reject) => {
