@@ -384,9 +384,9 @@ export class TemplateEngine {
   private sanitizeHtml(html: string): string {
     return DOMPurify.sanitize(html, {
       CUSTOM_ELEMENT_HANDLING: {
-        tagNameCheck: /^ui-/,
-        attributeNameCheck: /^[a-z0-9-]+$/i,
-        allowCustomizedBuiltInElements: true,
+        tagNameCheck: /^ui-[a-z0-9-]+$/,
+        attributeNameCheck: /^(?!on|(?:formaction|srcdoc|dynsrc|lowsrc|ping|is)$)[a-z0-9-]+$/i,
+        allowCustomizedBuiltInElements: false,
       },
     });
   }
