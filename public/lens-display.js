@@ -42334,10 +42334,18 @@ var TemplateEngine = class {
           itemContent = itemContent.replace(/\{\{@count\}\}/g, String(itemCount));
           if (typeof item !== "object" || item === null) {
             itemContent = itemContent.replace(
-              /\{\{this\s*\|\s*([^}]+)\}\}/g,
-              (_2, pipeChain) => this.escapeHtml(applyTemplatePipes(item, pipeChain))
+              /\{\{\{\s*this(?:\s*\|\s*([^}]+))?\s*\}\}\}|(?<!\{)\{\{\s*this(?:\s*\|\s*([^}]+))?\s*\}\}(?!\})/g,
+              (match, triplePipe, doublePipe) => {
+                if (match.startsWith("{{{")) {
+                  const rendered2 = triplePipe ? applyTemplatePipes(item, triplePipe) : String(item ?? "");
+                  return this.sanitizeHtml(rendered2);
+                }
+                if (doublePipe) {
+                  return this.escapeHtml(applyTemplatePipes(item, doublePipe));
+                }
+                return this.escapeHtml(this.formatTemplateValue(item));
+              }
             );
-            itemContent = itemContent.replace(/\{\{this\}\}/g, String(item));
           }
           if (typeof item === "object" && item !== null) {
             itemContent = this.renderItem(itemContent, item, idx, itemCount);
@@ -42385,13 +42393,7 @@ var TemplateEngine = class {
       const trimmedPath = rawPath.trim();
       const value = trimmedPath === "this" ? data : this.getNestedValue(data, trimmedPath);
       const rendered2 = pipes.length > 0 ? applyTemplatePipes(value, pipes.join("|")) : String(value ?? "");
-      return browser_default.sanitize(rendered2, {
-        CUSTOM_ELEMENT_HANDLING: {
-          tagNameCheck: /^ui-[a-z0-9-]+$/,
-          attributeNameCheck: /^(?!on|(?:formaction|srcdoc|dynsrc|lowsrc|ping|is)$)[a-z0-9-]+$/i,
-          allowCustomizedBuiltInElements: false
-        }
-      });
+      return this.sanitizeHtml(rendered2);
     });
     result = result.replace(/\{\{([^#/][^}]*)\}\}/g, (_2, expr) => {
       const [rawPath, ...pipes] = expr.split("|");
@@ -42523,6 +42525,18 @@ var TemplateEngine = class {
       }
     }
     return String(value);
+  }
+  /**
+   * Sanitizes HTML while preserving <ui-*> custom elements
+   */
+  sanitizeHtml(html2) {
+    return browser_default.sanitize(html2, {
+      CUSTOM_ELEMENT_HANDLING: {
+        tagNameCheck: /^ui-[a-z0-9-]+$/,
+        attributeNameCheck: /^(?!on|(?:formaction|srcdoc|dynsrc|lowsrc|ping|is)$)[a-z0-9-]+$/i,
+        allowCustomizedBuiltInElements: false
+      }
+    });
   }
   /**
    * Escapes HTML special characters

@@ -27199,6 +27199,59 @@ var LiveRegionController = class {
   }
 };
 
+// src/rdf-webcomponents/core/quad-index.ts
+var SHACL_INVERSE_PATH = "http://www.w3.org/ns/shacl#inversePath";
+var RDFL_CONTEXT = "https://w3id.org/rdf-lens/ontology#Context";
+function termKey(term) {
+  return `${term.termType}:${term.value}`;
+}
+function buildSubjectQuadIndex(quads) {
+  const index = /* @__PURE__ */ new Map();
+  for (const quad3 of quads) {
+    const key = termKey(quad3.subject);
+    let bucket = index.get(key);
+    if (!bucket) {
+      bucket = [];
+      index.set(key, bucket);
+    }
+    bucket.push(quad3);
+  }
+  return index;
+}
+function canUseForwardSubgraph(shapeQuads) {
+  for (const quad3 of shapeQuads) {
+    if (quad3.predicate.value === SHACL_INVERSE_PATH || quad3.object.value === SHACL_INVERSE_PATH || quad3.subject.value === SHACL_INVERSE_PATH || quad3.predicate.value === RDFL_CONTEXT || quad3.object.value === RDFL_CONTEXT || quad3.subject.value === RDFL_CONTEXT) {
+      return false;
+    }
+  }
+  return true;
+}
+function collectReachableQuads(root, index) {
+  const visited = /* @__PURE__ */ new Set([termKey(root)]);
+  const queue = [root];
+  const reachable = [];
+  let head = 0;
+  while (head < queue.length) {
+    const current = queue[head++];
+    const outgoing = index.get(termKey(current));
+    if (!outgoing) {
+      continue;
+    }
+    for (const quad3 of outgoing) {
+      reachable.push(quad3);
+      const obj = quad3.object;
+      if (obj.termType === "NamedNode" || obj.termType === "BlankNode") {
+        const objKey = termKey(obj);
+        if (!visited.has(objKey)) {
+          visited.add(objKey);
+          queue.push(obj);
+        }
+      }
+    }
+  }
+  return reachable;
+}
+
 // src/rdf-webcomponents/components/rdf-lens.ts
 var RdfLens = class extends i4 {
   constructor() {
@@ -27560,12 +27613,16 @@ var RdfLens = class extends i4 {
     }
     const results = [];
     const subjectsToProcess = this._resolvedConfig.multiple ? subjects2 : subjects2.slice(0, 1);
+    const useForwardSubgraph = canUseForwardSubgraph(shapeQuads);
+    const subjectIndex = useForwardSubgraph ? buildSubjectQuadIndex(dataQuads) : null;
     console.log(`[rdf-lens] executing lens for ${subjectsToProcess.length} subject(s) (multiple=${this._resolvedConfig.multiple})`);
     for (const subjectUri of subjectsToProcess) {
       try {
+        const subjectNode = namedNode2(subjectUri);
+        const subjectQuads = subjectIndex ? collectReachableQuads(subjectNode, subjectIndex) : dataQuads;
         const result = lens.execute({
-          id: namedNode2(subjectUri),
-          quads: dataQuads
+          id: subjectNode,
+          quads: subjectQuads
         });
         console.log(`[rdf-lens] extracted subject ${subjectUri}:`, result);
         results.push(result);
