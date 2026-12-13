@@ -102,12 +102,52 @@ describe('TemplateEngine', () => {
   it('preserves ui-* custom elements inside triple-brace sanitized HTML', () => {
     const template = '{{{richWidget}}}';
     const data = {
-      richWidget: '<ui-tabs default-value="a"><ui-tabs-panel value="a">Safe</ui-tabs-panel></ui-tabs>',
+      richWidget: '<ui-tabs default-value="a"><ui-tabs-panel value="a" class="panel" data-panel="a">Safe</ui-tabs-panel></ui-tabs>',
     };
     const rendered = engine.render(template, data);
     expect(rendered).toContain('<ui-tabs');
+    expect(rendered).toContain('default-value="a"');
     expect(rendered).toContain('<ui-tabs-panel');
+    expect(rendered).toContain('value="a"');
+    expect(rendered).toContain('class="panel"');
+    expect(rendered).toContain('data-panel="a"');
     expect(rendered).toContain('Safe');
+  });
+
+  it('strips inline event handlers from ui-* custom elements in triple-brace HTML', () => {
+    const rendered = engine.render('<div>{{{description}}}</div>', {
+      description: '<ui-box tabindex="0" onfocus="void(0)" data-canary="dp-bypass">hi</ui-box>',
+    });
+    expect(rendered).toBe('<div><ui-box tabindex="0" data-canary="dp-bypass">hi</ui-box></div>');
+    expect(/\bonfocus\s*=/i.test(rendered)).toBe(false);
+
+    const mixedHandlers = engine.render('{{{widget}}}', {
+      widget:
+        '<ui-tabs default-value="a" ONFOCUS="alert(1)" OnClick="alert(2)" onerror="alert(3)" onanimationstart="alert(4)">' +
+        '<ui-tabs-panel value="a" class="tab-panel" data-id="1" onclick="alert(5)">Safe</ui-tabs-panel>' +
+        '</ui-tabs>',
+    });
+    expect(/\bon(?:focus|click|error|animationstart)\s*=/i.test(mixedHandlers)).toBe(false);
+    expect(mixedHandlers).toContain('default-value="a"');
+    expect(mixedHandlers).toContain('value="a"');
+    expect(mixedHandlers).toContain('class="tab-panel"');
+    expect(mixedHandlers).toContain('data-id="1"');
+    expect(mixedHandlers).toContain('Safe');
+  });
+
+  it('disallows customized built-in elements and unsafe attributes in triple-brace HTML', () => {
+    const rendered = engine.render('{{{content}}}', {
+      content:
+        '<div is="ui-box" onfocus="alert(1)">Built-in</div>' +
+        '<ui-box srcdoc="<script>alert(1)</script>" formaction="javascript:alert(1)" href="javascript:alert(1)">Safe</ui-box>',
+    });
+    expect(rendered).not.toContain('is="ui-box"');
+    expect(/\bonfocus\s*=/i.test(rendered)).toBe(false);
+    expect(/\bsrcdoc\s*=/i.test(rendered)).toBe(false);
+    expect(/\bformaction\s*=/i.test(rendered)).toBe(false);
+    expect(/javascript:/i.test(rendered)).toBe(false);
+    expect(rendered).toContain('Built-in');
+    expect(rendered).toContain('<ui-box>Safe</ui-box>');
   });
 
   describe('loadTemplate', () => {
