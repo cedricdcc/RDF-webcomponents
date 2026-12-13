@@ -566,6 +566,21 @@ var t3 = (t4) => (e5, o5) => {
   }) : customElements.define(t4, e5);
 };
 
+// src/rdf-webcomponents/types/index.ts
+var MIN_CBD_DEPTH = 1;
+var MAX_CBD_DEPTH = 10;
+function isValidCbdDepth(depth) {
+  return typeof depth === "number" && Number.isFinite(depth) && Number.isInteger(depth) && depth >= MIN_CBD_DEPTH && depth <= MAX_CBD_DEPTH;
+}
+function assertValidCbdDepth(depth) {
+  if (!isValidCbdDepth(depth)) {
+    throw new RangeError(
+      `Invalid CBD depth '${String(depth)}'. Must be a finite integer between ${MIN_CBD_DEPTH} and ${MAX_CBD_DEPTH}.`
+    );
+  }
+  return depth;
+}
+
 // src/rdf-webcomponents/components/link-orchestration.ts
 var ORCHESTRATED_ATTR = "data-orchestrated";
 var ORCHESTRATOR_OWNER_ATTR = "data-orchestrator-owner";
@@ -1039,7 +1054,10 @@ var LinkOrchestration = class extends i4 {
     if (config.subject) triples.push(`srdf:subject ${this._iriOrString(config.subject)}`);
     if (config.subjectQuery) triples.push(`srdf:subjectQuery ${this._ttlString(config.subjectQuery)}`);
     if (config.subjectClass) triples.push(`srdf:subjectClass ${this._iriOrString(config.subjectClass)}`);
-    if (typeof config.depth === "number") triples.push(`srdf:depth ${config.depth}`);
+    if (config.depth !== void 0) {
+      const depth = assertValidCbdDepth(config.depth);
+      triples.push(`srdf:depth ${depth}`);
+    }
     if (config.cache) triples.push(`srdf:cache ${this._ttlString(config.cache)}`);
     if (typeof config.cacheTtl === "number") triples.push(`srdf:cacheTtl ${config.cacheTtl}`);
     if (typeof config.shared === "boolean") triples.push(`srdf:shared ${config.shared}`);
