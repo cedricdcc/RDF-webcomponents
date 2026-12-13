@@ -27,6 +27,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
@@ -526,12 +527,12 @@ ${inner}
 
       <header className="border-b bg-white/85 dark:bg-slate-900/85 backdrop-blur-sm sticky top-0 z-40">
         <div className="container mx-auto px-4 py-3.5 flex flex-wrap items-center gap-3">
-          <Link href="/">
-            <Button variant="ghost" size="sm">
+          <Button variant="ghost" size="sm" asChild>
+            <Link href="/">
               <ArrowLeft className="h-4 w-4 mr-1.5" />
               Home
-            </Button>
-          </Link>
+            </Link>
+          </Button>
           <div className="h-10 w-10 rounded-lg bg-gradient-to-br from-sky-600 to-teal-600 flex items-center justify-center shrink-0">
             <Compass className="h-5 w-5 text-white" />
           </div>
@@ -549,16 +550,16 @@ ${inner}
             </p>
           </div>
           <div className="ml-auto flex items-center gap-2">
-            <Link href="/demo">
-              <Button variant="outline" size="sm">
+            <Button variant="outline" size="sm" asChild>
+              <Link href="/demo">
                 3-Step Wizard
-              </Button>
-            </Link>
-            <Link href="/playground">
-              <Button variant="outline" size="sm">
+              </Link>
+            </Button>
+            <Button variant="outline" size="sm" asChild>
+              <Link href="/playground">
                 Orchestration
-              </Button>
-            </Link>
+              </Link>
+            </Button>
           </div>
         </div>
       </header>
@@ -598,15 +599,17 @@ ${inner}
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="flex flex-wrap gap-2">
-              <Input
-                value={uriInput}
-                onChange={(e) => setUriInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') handleRunDiscovery();
-                }}
-                placeholder="Enter URI (e.g. /demo/wrx-signposting.html or https://...)"
-                className="flex-1 min-w-[260px] font-mono text-xs"
-              />
+              <FormField label="Resource URI" srOnlyLabel className="flex-1 min-w-[260px]">
+                <Input
+                  value={uriInput}
+                  onChange={(e) => setUriInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') handleRunDiscovery();
+                  }}
+                  placeholder="Enter URI (e.g. /demo/wrx-signposting.html or https://...)"
+                  className="font-mono text-xs"
+                />
+              </FormField>
               <Button onClick={handleRunDiscovery} disabled={!bundleLoaded || loading} className="gap-1.5">
                 {loading ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
                 Discover &amp; Render
@@ -621,17 +624,22 @@ ${inner}
             </div>
 
             {showCorsProxy && (
-              <div className="rounded-lg border bg-slate-50 dark:bg-slate-900 p-3 space-y-1.5">
-                <label className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                  Optional CORS Proxy Prefix or <code>{'{url}'}</code> Template (for cross-origin live web URIs)
-                </label>
+              <FormField
+                label={
+                  <>
+                    Optional CORS Proxy Prefix or <code>{'{url}'}</code> Template (for cross-origin live web URIs)
+                  </>
+                }
+                className="rounded-lg border bg-slate-50 dark:bg-slate-900 p-3 space-y-1.5"
+                labelClassName="block text-xs font-medium text-slate-600 dark:text-slate-300"
+              >
                 <Input
                   value={corsProxy}
                   onChange={(e) => setCorsProxy(e.target.value)}
                   placeholder="e.g. https://corsproxy.io/?url= or https://my-proxy.example.com/?url={url}"
                   className="font-mono text-xs"
                 />
-              </div>
+              </FormField>
             )}
 
             {/* Presets */}
@@ -731,22 +739,26 @@ ${inner}
 
             {pipelineMode === 'lens' && (
               <div className="grid sm:grid-cols-2 gap-2 rounded-lg border p-3 bg-slate-50 dark:bg-slate-900">
-                <div>
-                  <label className="text-[11px] font-semibold text-slate-500">SHACL Shape File</label>
+                <FormField
+                  label="SHACL Shape File"
+                  labelClassName="text-[11px] font-semibold text-slate-500"
+                >
                   <Input
                     value={shapeFile}
                     onChange={(e) => setShapeFile(e.target.value)}
                     className="h-8 font-mono text-xs mt-1"
                   />
-                </div>
-                <div>
-                  <label className="text-[11px] font-semibold text-slate-500">Target Class URI</label>
+                </FormField>
+                <FormField
+                  label="Target Class URI"
+                  labelClassName="text-[11px] font-semibold text-slate-500"
+                >
                   <Input
                     value={shapeClass}
                     onChange={(e) => setShapeClass(e.target.value)}
                     className="h-8 font-mono text-xs mt-1"
                   />
-                </div>
+                </FormField>
               </div>
             )}
 
@@ -849,26 +861,30 @@ ${inner}
 
                 <div className="grid sm:grid-cols-3 gap-2">
                   <div className="flex items-center gap-1.5">
-                    <Key className="h-4 w-4 text-slate-400 shrink-0" />
-                    <Input
-                      type="password"
-                      value={geminiKey}
-                      onChange={(e) => setGeminiKey(e.target.value)}
-                      placeholder="Gemini API key (optional — falls back locally)"
-                      className="h-8 text-xs"
-                    />
+                    <Key aria-hidden="true" className="h-4 w-4 text-slate-400 shrink-0" />
+                    <FormField label="Gemini API key" srOnlyLabel className="flex-1">
+                      <Input
+                        type="password"
+                        value={geminiKey}
+                        onChange={(e) => setGeminiKey(e.target.value)}
+                        placeholder="Gemini API key (optional — falls back locally)"
+                        className="h-8 text-xs"
+                      />
+                    </FormField>
                   </div>
-                  <select
-                    value={geminiModel}
-                    onChange={(e) => setGeminiModel(e.target.value)}
-                    className="h-8 rounded-md border bg-white dark:bg-slate-900 px-2 text-xs"
-                  >
-                    {DEFAULT_MODEL_CANDIDATES.map((m) => (
-                      <option key={m} value={m}>
-                        {m}
-                      </option>
-                    ))}
-                  </select>
+                  <FormField label="Gemini model" srOnlyLabel>
+                    <select
+                      value={geminiModel}
+                      onChange={(e) => setGeminiModel(e.target.value)}
+                      className="h-8 w-full rounded-md border bg-white dark:bg-slate-900 px-2 text-xs"
+                    >
+                      {DEFAULT_MODEL_CANDIDATES.map((m) => (
+                        <option key={m} value={m}>
+                          {m}
+                        </option>
+                      ))}
+                    </select>
+                  </FormField>
                   <Button
                     type="button"
                     size="sm"
@@ -881,12 +897,14 @@ ${inner}
                   </Button>
                 </div>
 
-                <Input
-                  value={aiPrompt}
-                  onChange={(e) => setAiPrompt(e.target.value)}
-                  placeholder="Describe how to organize the RDF entities..."
-                  className="text-xs bg-white dark:bg-slate-900"
-                />
+                <FormField label="AI layout refinement prompt" srOnlyLabel>
+                  <Input
+                    value={aiPrompt}
+                    onChange={(e) => setAiPrompt(e.target.value)}
+                    placeholder="Describe how to organize the RDF entities..."
+                    className="text-xs bg-white dark:bg-slate-900"
+                  />
+                </FormField>
 
                 {aiFeedback && (
                   <div className="text-xs text-violet-800 dark:text-violet-200 flex items-center gap-1.5">
@@ -1097,13 +1115,15 @@ ${inner}
               {/* Tab 3: Triples Explorer */}
               <TabsContent value="triples" className="space-y-3 pt-3">
                 <div className="flex items-center gap-2">
-                  <Search className="h-4 w-4 text-slate-400" />
-                  <Input
-                    value={tripleQuery}
-                    onChange={(e) => setTripleQuery(e.target.value)}
-                    placeholder="Filter triples by subject, predicate, or object..."
-                    className="h-8 text-xs"
-                  />
+                  <Search aria-hidden="true" className="h-4 w-4 text-slate-400" />
+                  <FormField label="Filter triples" srOnlyLabel className="flex-1">
+                    <Input
+                      value={tripleQuery}
+                      onChange={(e) => setTripleQuery(e.target.value)}
+                      placeholder="Filter triples by subject, predicate, or object..."
+                      className="h-8 text-xs"
+                    />
+                  </FormField>
                   <Badge variant="outline" className="shrink-0">
                     Showing {filteredQuads.length} / {quads.length}
                   </Badge>
