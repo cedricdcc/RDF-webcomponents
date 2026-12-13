@@ -12,13 +12,79 @@ import { applyTemplatePipes, evaluateIfCondition } from '../../rdf-webcomponents
 import { UI_SDK_THEME_CSS } from '../../rdf-webcomponents/components/ui-sdk-theme';
 import { sanitizeRenderedHtml } from '../../rdf-webcomponents/components/html-sanitizer';
 
-function escapeHtml(str: string): string {
+const ALLOWED_LOCAL_BUNDLE_REGEX =
+  /^\/(?:[a-zA-Z0-9_-]+\/)?(?:lens-display|rdf-webcomponents|a2ui-display|link-orchestration|rdf-lens|source-rdf)\.js(?:\?v=[a-zA-Z0-9._-]+)?$/;
+
+export function escapeHtml(str: string): string {
   return str
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#039;');
+}
+
+/**
+ * Sanitizes HTML fragments for template preview rendering.
+ * Delegates to the shared DOMPurify sanitizer so both template engines
+ * enforce identical security policies.
+ */
+export function sanitizeTemplateHtml(
+  html: string,
+  options?: { allowStyleTag?: boolean },
+): string {
+  return sanitizeRenderedHtml(html, options);
+}
+
+/**
+ * Validates bundleUrl against an allowlist of local webcomponent bundle paths
+ * and optionally resolves it against an http(s) origin for opaque-origin iframes.
+ */
+export function resolveAllowedBundleUrl(
+  bundleUrl?: string,
+  origin?: string,
+): string | null {
+  if (!bundleUrl || typeof bundleUrl !== 'string') return null;
+  const trimmed = bundleUrl.trim();
+  if (!trimmed || trimmed.includes('..') || trimmed.startsWith('//')) {
+    return null;
+  }
+
+  let localPath: string | null = null;
+  if (ALLOWED_LOCAL_BUNDLE_REGEX.test(trimmed)) {
+    localPath = trimmed;
+  } else if (origin && origin !== 'null') {
+    try {
+      const parsed = new URL(trimmed);
+      const parsedOrigin = new URL(origin);
+      if (
+        parsed.origin === parsedOrigin.origin &&
+        (parsed.protocol === 'http:' || parsed.protocol === 'https:')
+      ) {
+        const candidate = `${parsed.pathname}${parsed.search}`;
+        if (ALLOWED_LOCAL_BUNDLE_REGEX.test(candidate)) {
+          localPath = candidate;
+        }
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  if (!localPath) return null;
+
+  if (origin && origin !== 'null') {
+    try {
+      const parsedOrigin = new URL(origin);
+      if (parsedOrigin.protocol === 'http:' || parsedOrigin.protocol === 'https:') {
+        return new URL(localPath, parsedOrigin.origin).href;
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  return localPath;
 }
 
 function getNestedValue(obj: any, path: string): any {
@@ -137,7 +203,7 @@ function renderItem(
       cursor = nextIdx;
     }
 
-    // 1. Handle unescaped interpolation: {{{field}}} or {{{field | pipe}}}
+    // 1. Handle triple-mustache interpolation: {{{field}}} or {{{field | pipe}}} (sanitized)
     if (template.startsWith('{{{', cursor)) {
       tripleBraceRe.lastIndex = cursor;
       const tripleMatch = tripleBraceRe.exec(template);
@@ -145,11 +211,13 @@ function renderItem(
         const [rawField, ...pipes] = tripleMatch[1].split('|');
         const trimmed = rawField.trim();
         const val = trimmed === 'this' ? data : getNestedValue(data, trimmed);
-        if (pipes.length > 0) {
-          parts.push(applyTemplatePipes(val, pipes.join('|')));
-        } else if (val !== undefined && val !== null) {
-          parts.push(String(val));
-        }
+        const rendered =
+          pipes.length > 0
+            ? applyTemplatePipes(val, pipes.join('|'))
+            : val !== undefined && val !== null
+              ? String(val)
+              : '';
+        parts.push(sanitizeTemplateHtml(rendered, { allowStyleTag: false }));
         cursor = tripleBraceRe.lastIndex;
         continue;
       }
@@ -348,30 +416,52 @@ export function evaluateMustacheTemplate(templateHtml: string, jsonData: any): s
     rootContext = { items };
   }
 
-  const result = renderItem(templateHtml, rootContext, 0, items.length, {
+  const rendered = renderItem(templateHtml, rootContext, 0, items.length, {
     isRoot: true,
     rootItems: items,
   });
-  return sanitizeRenderedHtml(result);
+  return sanitizeRenderedHtml(rendered, { allowStyleTag: true });
 }
 
 /**
  * Generates an isolated HTML document string suitable for an iframe srcDoc.
- * Injects responsive viewport, base typography, UI SDK component theme CSS,
- * and optional module bundle script for interactive <ui-*> elements.
+ * Injects a strict Content Security Policy, responsive viewport, base typography,
+ * UI SDK component theme CSS, and optional allowlisted module bundle script for
+ * interactive <ui-*> elements.
  */
 export function generatePreviewDocument(
   renderedBodyHtml: string,
-  options?: { bundleUrl?: string },
+  options?: { bundleUrl?: string; origin?: string },
 ): string {
-  const scriptTag = options?.bundleUrl
-    ? `<script type="module" src="${options.bundleUrl}"></script>`
+  const resolvedBundleUrl = resolveAllowedBundleUrl(options?.bundleUrl, options?.origin);
+  const scriptTag = resolvedBundleUrl
+    ? `<script type="module" src="${escapeHtml(resolvedBundleUrl)}"></script>`
     : '';
+
+  const scriptSrc = resolvedBundleUrl
+    ? resolvedBundleUrl.startsWith('http://') || resolvedBundleUrl.startsWith('https://')
+      ? resolvedBundleUrl
+      : "'self'"
+    : "'none'";
+
+  const cspContent = [
+    "default-src 'none'",
+    `script-src ${scriptSrc}`,
+    "style-src 'unsafe-inline'",
+    'img-src https: http: data: blob:',
+    'font-src https: data:',
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+  ].join('; ');
+
+  const sanitizedBodyHtml = sanitizeTemplateHtml(renderedBodyHtml, { allowStyleTag: true });
 
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="${escapeHtml(cspContent)}" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   ${scriptTag}
   <style>
@@ -413,7 +503,7 @@ export function generatePreviewDocument(
   </style>
 </head>
 <body>
-  ${renderedBodyHtml}
+  ${sanitizedBodyHtml}
 </body>
 </html>`;
 }

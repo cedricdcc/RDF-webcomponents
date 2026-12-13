@@ -220,27 +220,67 @@ export function validateTemplateAgainstJson(
       }
     }
 
-    // 3. Basic HTML element balanced tags check (div, article, section, p, h1-h6, table, tr, td)
+    // 3. Basic HTML element balanced tags check and active HTML security checks
     const htmlTagRegex = /<(\/?)([a-zA-Z0-9-]+)\b([^>]*)>/g;
+    const inlineEventHandlerRegex = /(?:^|[\s/])(on[a-z]+)\s*=/gi;
+    const javascriptUriRegex = /=\s*(?:"\s*javascript\s*:|'\s*javascript\s*:|javascript\s*:)/i;
     const voidElements = new Set([
       'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input',
       'link', 'meta', 'param', 'source', 'track', 'wbr',
     ]);
     const htmlStack: { tag: string; line: number }[] = [];
+    let scriptTagReported = false;
 
     while ((match = htmlTagRegex.exec(templateHtml)) !== null) {
       const isClosing = match[1] === '/';
       const fullTag = match[0];
       const isSelfClosing = fullTag.endsWith('/>');
       const tagName = match[2].toLowerCase();
+      const rawAttrs = match[3] || '';
       const line = getLineNumber(match.index);
+
+      if (tagName === 'script') {
+        if (!isClosing) {
+          scriptTagReported = true;
+          errors.push({
+            type: 'html',
+            message: `Disallowed <script> tag detected on line ${line}. Scripts are not permitted in templates.`,
+            tag: 'script',
+            line,
+          });
+        }
+        continue;
+      }
+
+      if (!isClosing && rawAttrs) {
+        inlineEventHandlerRegex.lastIndex = 0;
+        let attrMatch: RegExpExecArray | null;
+        while ((attrMatch = inlineEventHandlerRegex.exec(rawAttrs)) !== null) {
+          const handlerName = attrMatch[1].toLowerCase();
+          errors.push({
+            type: 'html',
+            message: `Disallowed inline event handler "${handlerName}" on <${tagName}> (line ${line}).`,
+            tag: tagName,
+            line,
+          });
+        }
+
+        if (javascriptUriRegex.test(rawAttrs)) {
+          errors.push({
+            type: 'html',
+            message: `Disallowed "javascript:" URI detected on <${tagName}> (line ${line}).`,
+            tag: tagName,
+            line,
+          });
+        }
+      }
 
       if (voidElements.has(tagName) || isSelfClosing) {
         continue;
       }
 
-      // Ignore script, style, comments or mustache wrappers
-      if (tagName === 'style' || tagName === 'script') {
+      // Allow <style> blocks without tracking HTML nesting inside CSS rules
+      if (tagName === 'style') {
         continue;
       }
 
@@ -260,6 +300,15 @@ export function validateTemplateAgainstJson(
           });
         }
       }
+    }
+
+    // Catch malformed/unclosed <script tags that didn't match the full tag regex
+    if (!scriptTagReported && /<script\b/i.test(templateHtml)) {
+      errors.push({
+        type: 'html',
+        message: 'Disallowed <script> tag detected. Scripts are not permitted in templates.',
+        tag: 'script',
+      });
     }
 
     // Remaining unclosed HTML tags
@@ -290,17 +339,17 @@ export function validateTemplateAgainstJson(
       detectedBlocksCount: blockCount,
     };
   } catch (err: any) {
-    warnings.push({
-      type: 'unrecommended_pattern',
-      message: `Validation completed with notice: ${err?.message || 'schema parsed'}`,
+    errors.push({
+      type: 'syntax',
+      message: `Template validation failed: ${err?.message || 'unexpected validation error'}`,
     });
     return {
-      valid: true,
+      valid: false,
       errors,
       warnings,
       matchedProperties: Array.from(matchedProperties),
       missingProperties: Array.from(missingProperties),
-      detectedBlocksCount: 1,
+      detectedBlocksCount: 0,
     };
   }
 }

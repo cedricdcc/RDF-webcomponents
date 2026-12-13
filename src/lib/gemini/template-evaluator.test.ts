@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { synthesizeLocalTemplate } from './block-converter';
-import { evaluateMustacheTemplate, generatePreviewDocument } from './template-evaluator';
+import {
+  escapeHtml,
+  evaluateMustacheTemplate,
+  generatePreviewDocument,
+  resolveAllowedBundleUrl,
+} from './template-evaluator';
 
 describe('template-evaluator', () => {
   const sampleData = [
@@ -176,6 +181,80 @@ describe('template-evaluator', () => {
     expect(rendered).toContain('href="mailto:user@example.org"');
     expect(rendered).toContain('href="/relative/path"');
     expect(rendered).toContain('href="#section"');
+  });
+
+  it('sanitizes triple-mustache HTML and strips active tags, event handlers, and javascript: URIs', () => {
+    const template = `
+      <style>.card { color: #1e293b; }</style>
+      <div class="card">
+        {{{bio}}}
+        <ui-card variant="elevated" onclick="alert(1)">Safe Card</ui-card>
+        <script data-canary="1">alert('xss')</script>
+        <iframe src="https://evil.example"></iframe>
+        <object data="https://evil.example/a.swf"></object>
+      </div>
+    `;
+    const rendered = evaluateMustacheTemplate(template, {
+      bio: '<p>Hello</p><img src="x" onerror="alert(2)"><a href="javascript:alert(3)">click</a><script>alert(4)</script>',
+    });
+
+    // Preserves safe markup, <style>, and <ui-*> with safe attributes
+    expect(rendered).toContain('<style>.card { color: #1e293b; }</style>');
+    expect(rendered).toContain('<p>Hello</p>');
+    expect(rendered).toContain('<ui-card variant="elevated">Safe Card</ui-card>');
+
+    // Strips dangerous tags, event handlers (including on <ui-*>), and javascript: URIs
+    expect(rendered).not.toContain('<script');
+    expect(rendered).not.toContain('onerror');
+    expect(rendered).not.toContain('onclick');
+    expect(rendered).not.toContain('<iframe');
+    expect(rendered).not.toContain('<object');
+    expect(rendered).not.toContain('javascript:');
+  });
+
+  it('sanitizes renderedBodyHtml and emits a strict CSP header in generatePreviewDocument', () => {
+    const docWithoutBundle = generatePreviewDocument(
+      '<div>Safe</div><script>alert(1)</script><img src="x" onerror="alert(2)">',
+    );
+    expect(docWithoutBundle).toContain('http-equiv="Content-Security-Policy"');
+    expect(docWithoutBundle).toContain("script-src &#039;none&#039;");
+    expect(docWithoutBundle).not.toContain('<script');
+    expect(docWithoutBundle).not.toContain('onerror');
+
+    const docWithOriginBundle = generatePreviewDocument('<ui-badge>New</ui-badge>', {
+      bundleUrl: '/RDF-webcomponents/lens-display.js',
+      origin: 'https://example.github.io',
+    });
+    expect(docWithOriginBundle).toContain(
+      '<script type="module" src="https://example.github.io/RDF-webcomponents/lens-display.js"></script>',
+    );
+    expect(docWithOriginBundle).toContain(
+      'script-src https://example.github.io/RDF-webcomponents/lens-display.js',
+    );
+    expect(docWithOriginBundle).toContain('<ui-badge>New</ui-badge>');
+  });
+
+  it('validates bundleUrl against the local bundle allowlist', () => {
+    expect(resolveAllowedBundleUrl('/lens-display.js')).toBe('/lens-display.js');
+    expect(resolveAllowedBundleUrl('/RDF-webcomponents/rdf-webcomponents.js?v=1.0.0')).toBe(
+      '/RDF-webcomponents/rdf-webcomponents.js?v=1.0.0',
+    );
+    expect(resolveAllowedBundleUrl('/lens-display.js', 'http://localhost:3000')).toBe(
+      'http://localhost:3000/lens-display.js',
+    );
+
+    // Reject untrusted or malformed URLs
+    expect(resolveAllowedBundleUrl('https://evil.example/lens-display.js')).toBeNull();
+    expect(resolveAllowedBundleUrl('//evil.example/lens-display.js')).toBeNull();
+    expect(resolveAllowedBundleUrl('/../etc/passwd')).toBeNull();
+    expect(resolveAllowedBundleUrl('/arbitrary.js')).toBeNull();
+    expect(resolveAllowedBundleUrl('javascript:alert(1)')).toBeNull();
+  });
+
+  it('escapes HTML special characters via escapeHtml', () => {
+    expect(escapeHtml('<script>"\'&</script>')).toBe(
+      '&lt;script&gt;&quot;&#039;&amp;&lt;/script&gt;',
+    );
   });
 
   it('does not re-evaluate template expressions interpolated from data', () => {

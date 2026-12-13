@@ -105,6 +105,49 @@ describe('template-validator', () => {
     expect(report.valid).toBe(false);
     expect(report.errors[0].type).toBe('syntax');
   });
+
+  it('rejects <script> tags in templates', () => {
+    const report = validateTemplateAgainstJson(
+      '<div>{{name}}</div><script data-canary="1">alert(1)</script>',
+      { name: 'Alice' },
+    );
+    expect(report.valid).toBe(false);
+    expect(report.errors.some((e) => e.type === 'html' && e.tag === 'script')).toBe(true);
+  });
+
+  it('rejects inline event handlers on standard and void HTML elements', () => {
+    const report = validateTemplateAgainstJson(
+      '<div onclick="alert(1)"><img src="x" onerror="alert(2)">{{name}}</div>',
+      { name: 'Alice' },
+    );
+    expect(report.valid).toBe(false);
+    expect(report.errors.filter((e) => e.message.includes('inline event handler')).length).toBe(2);
+  });
+
+  it('rejects javascript: URIs in attributes', () => {
+    const report = validateTemplateAgainstJson(
+      '<a href="javascript:alert(1)">{{name}}</a>',
+      { name: 'Alice' },
+    );
+    expect(report.valid).toBe(false);
+    expect(report.errors.some((e) => e.message.includes('javascript:'))).toBe(true);
+  });
+
+  it('fails closed (valid: false) when an unexpected error occurs during validation', () => {
+    const throwingTemplate = {
+      trim: () => '<div>{{name}}</div>',
+      toString: () => {
+        throw new Error('simulated failure');
+      },
+      includes: () => {
+        throw new Error('simulated failure');
+      },
+    } as unknown as string;
+
+    const report = validateTemplateAgainstJson(throwingTemplate, { name: 'Alice' });
+    expect(report.valid).toBe(false);
+    expect(report.errors.length).toBeGreaterThan(0);
+  });
 });
 
 describe('gemini-client fallback logic', () => {

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Monitor,
   Tablet,
@@ -14,7 +14,12 @@ import {
   Minimize2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { evaluateMustacheTemplate, generatePreviewDocument } from '@/lib/gemini/template-evaluator';
+import {
+  escapeHtml,
+  evaluateMustacheTemplate,
+  generatePreviewDocument,
+  resolveAllowedBundleUrl,
+} from '@/lib/gemini/template-evaluator';
 
 interface TemplateLivePreviewProps {
   templateHtml: string;
@@ -37,6 +42,18 @@ export const TemplateLivePreview: React.FC<TemplateLivePreviewProps> = ({
   const [copied, setCopied] = useState<boolean>(false);
   const [refreshKey, setRefreshKey] = useState<number>(0);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [origin, setOrigin] = useState<string>('');
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.location?.origin && window.location.origin !== 'null') {
+      setOrigin(window.location.origin);
+    }
+  }, []);
+
+  const hasAllowedBundle = useMemo(
+    () => Boolean(resolveAllowedBundleUrl(bundleUrl, origin || undefined)),
+    [bundleUrl, origin],
+  );
 
   // Evaluate template with JSON data
   const evaluatedHtml = useMemo(() => {
@@ -44,8 +61,9 @@ export const TemplateLivePreview: React.FC<TemplateLivePreviewProps> = ({
     try {
       return evaluateMustacheTemplate(templateHtml, jsonData);
     } catch (err: any) {
+      const safeErrorMessage = escapeHtml(String(err?.message || 'Failed to evaluate template.'));
       return `<div style="padding:1rem;color:#b91c1c;font-family:monospace;background:#fef2f2;border:1px solid #fecaca;border-radius:0.5rem;">
-        <strong>Render Preview Error:</strong><br/>${err?.message || 'Failed to evaluate template.'}
+        <strong>Render Preview Error:</strong><br/>${safeErrorMessage}
       </div>`;
     }
   }, [templateHtml, jsonData, refreshKey]);
@@ -53,8 +71,11 @@ export const TemplateLivePreview: React.FC<TemplateLivePreviewProps> = ({
   // Generate full HTML document for iframe srcDoc
   const previewDoc = useMemo(() => {
     if (!evaluatedHtml) return '';
-    return generatePreviewDocument(evaluatedHtml, { bundleUrl });
-  }, [evaluatedHtml, bundleUrl]);
+    return generatePreviewDocument(evaluatedHtml, {
+      bundleUrl,
+      origin: origin || undefined,
+    });
+  }, [evaluatedHtml, bundleUrl, origin]);
 
   const itemsCount = useMemo(() => {
     if (Array.isArray(jsonData)) return jsonData.length;
@@ -211,12 +232,12 @@ export const TemplateLivePreview: React.FC<TemplateLivePreviewProps> = ({
             </span>
           </div>
 
-          {/* Sandboxed iframe */}
+          {/* Sandboxed iframe (opaque origin — never combines allow-same-origin with allow-scripts) */}
           <iframe
             key={`preview-frame-${refreshKey}`}
             srcDoc={previewDoc}
             title="Live Template Render Preview"
-            sandbox={bundleUrl ? 'allow-same-origin allow-scripts' : ''}
+            sandbox={hasAllowedBundle ? 'allow-scripts' : ''}
             className="flex-1 w-full border-0 bg-transparent min-h-[260px]"
           />
         </div>
