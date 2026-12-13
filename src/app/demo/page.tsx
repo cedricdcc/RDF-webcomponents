@@ -3,6 +3,8 @@
 import Link from "next/link";
 import Script from "next/script";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { FormField } from "@/components/ui/form-field";
+import { Label } from "@/components/ui/label";
 import {
   Layers,
   Table,
@@ -1687,11 +1689,13 @@ ${fieldsHtml}  </article>
                           <p className="text-[10px] text-slate-400">
                             Turtle representation parsed by <code>source-rdf</code> to initialize state.
                           </p>
-                          <textarea
-                            readOnly
-                            className="h-36 w-full rounded-lg border bg-slate-50 p-2 font-mono text-[10px] text-slate-500"
-                            value={sourceConfigRdf}
-                          />
+                          <FormField label="Generated source-rdf Turtle configuration" srOnlyLabel>
+                            <textarea
+                              readOnly
+                              className="h-36 w-full rounded-lg border bg-slate-50 p-2 font-mono text-[10px] text-slate-500"
+                              value={sourceConfigRdf}
+                            />
+                          </FormField>
                         </div>
                       )}
                     </div>
@@ -1784,16 +1788,21 @@ ${fieldsHtml}  </article>
                             {/* Triples List */}
                             <div className="space-y-2 flex-1 flex flex-col mt-2">
                               <span className="text-xs font-semibold text-slate-600">Triples Store</span>
-                              <div className="relative">
-                                <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
-                                <input
-                                  type="text"
-                                  placeholder="Search triples by subject, predicate or object..."
-                                  className="w-full rounded-lg border border-slate-200 pl-8 pr-3 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-slate-900"
-                                  value={triplesSearch}
-                                  onChange={(e) => { setTriplesSearch(e.target.value); setTriplesPage(1); }}
-                                />
-                              </div>
+                              <FormField label="Search triples" srOnlyLabel className="relative">
+                                {(fieldId) => (
+                                  <>
+                                    <Search aria-hidden="true" className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                                    <input
+                                      id={fieldId}
+                                      type="text"
+                                      placeholder="Search triples by subject, predicate or object..."
+                                      className="w-full rounded-lg border border-slate-200 pl-8 pr-3 py-2 text-xs focus:outline-none focus:ring-1 focus:ring-slate-900"
+                                      value={triplesSearch}
+                                      onChange={(e) => { setTriplesSearch(e.target.value); setTriplesPage(1); }}
+                                    />
+                                  </>
+                                )}
+                              </FormField>
 
                               {(() => {
                                 const filtered = quads.filter(q => {
@@ -1848,25 +1857,27 @@ ${fieldsHtml}  </article>
                                         <span className="text-slate-500">
                                           Showing {(triplesPage - 1) * pageSize + 1} - {Math.min(triplesPage * pageSize, filtered.length)} of {filtered.length} triples
                                         </span>
-                                        <div className="flex gap-1">
+                                        <div className="flex items-center gap-1">
                                           <button
                                             type="button"
-                                            className="rounded border p-1 disabled:opacity-40 hover:bg-slate-50 bg-white cursor-pointer"
+                                            aria-label="Previous page"
+                                            className="inline-flex size-7 items-center justify-center rounded border disabled:opacity-40 hover:bg-slate-50 bg-white cursor-pointer"
                                             onClick={() => setTriplesPage(prev => Math.max(prev - 1, 1))}
                                             disabled={triplesPage === 1}
                                           >
-                                            <ChevronLeft className="h-3.5 w-3.5" />
+                                            <ChevronLeft aria-hidden="true" className="h-3.5 w-3.5" />
                                           </button>
                                           <span className="font-semibold px-2 py-1 select-none font-mono">
                                             {triplesPage} / {totalPages}
                                           </span>
                                           <button
                                             type="button"
-                                            className="rounded border p-1 disabled:opacity-40 hover:bg-slate-50 bg-white cursor-pointer"
+                                            aria-label="Next page"
+                                            className="inline-flex size-7 items-center justify-center rounded border disabled:opacity-40 hover:bg-slate-50 bg-white cursor-pointer"
                                             onClick={() => setTriplesPage(prev => Math.min(prev + 1, totalPages))}
                                             disabled={triplesPage === totalPages}
                                           >
-                                            <ChevronRight className="h-3.5 w-3.5" />
+                                            <ChevronRight aria-hidden="true" className="h-3.5 w-3.5" />
                                           </button>
                                         </div>
                                       </div>
@@ -2818,7 +2829,9 @@ ${fieldsHtml}  </article>
 
                         <div className="space-y-1.5 text-xs flex-1 flex flex-col border-t pt-3">
                           <div className="flex items-center justify-between">
-                            <span className="font-semibold text-slate-700">HTML Code Template (Mustache tags + CSS)</span>
+                            <Label htmlFor="demo-html-code-template" className="text-xs font-semibold text-slate-700">
+                              HTML Code Template (Mustache tags + CSS)
+                            </Label>
                             <div className="flex items-center gap-1.5">
                               <button
                                 type="button"
@@ -2849,6 +2862,7 @@ ${fieldsHtml}  </article>
                             </div>
                           </div>
                           <textarea
+                            id="demo-html-code-template"
                             ref={templateTextareaRef}
                             className="w-full flex-1 min-h-[220px] rounded-lg border border-slate-200 p-3 font-mono text-[11px] focus:outline-none focus:ring-1 focus:ring-slate-900 leading-relaxed font-semibold leading-relaxed"
                             value={templateInput}

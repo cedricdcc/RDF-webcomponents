@@ -155,6 +155,7 @@ describe('gemini-client fallback logic', () => {
 
   beforeEach(() => {
     vi.restoreAllMocks();
+    GeminiClient.clearStoredApiKey();
   });
 
   afterEach(() => {
@@ -167,7 +168,7 @@ describe('gemini-client fallback logic', () => {
 
     // Mock fetch: models list returns empty (to use defaults), gemini-2.0-flash returns 404, gemini-1.5-flash returns 200
     global.fetch = vi.fn().mockImplementation((url: string) => {
-      if (url.includes('/models?')) {
+      if (url.endsWith('/models')) {
         return Promise.resolve({
           ok: false,
           status: 404,
@@ -250,6 +251,81 @@ describe('gemini-client fallback logic', () => {
     const validation = validateTemplateAgainstJson(result.text, sampleData);
     expect(validation.valid).toBe(true);
     expect(validation.matchedProperties).toContain('name');
+  });
+
+  it('sends the API key in the x-goog-api-key header instead of the URL query string', async () => {
+    const canaryKey = 'CANARY_API_KEY_12345';
+    const capturedRequests: Array<{ url: string; headers: Record<string, string> }> = [];
+
+    global.fetch = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      const headers = (init?.headers || {}) as Record<string, string>;
+      capturedRequests.push({ url, headers });
+
+      if (url.endsWith('/v1beta/models')) {
+        return Promise.resolve({
+          ok: false,
+          status: 404,
+          text: async () => 'Not found',
+        });
+      }
+      if (url.endsWith('/v1/models')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            models: [
+              {
+                name: 'models/gemini-2.0-flash',
+                displayName: 'Gemini 2.0 Flash',
+                supportedGenerationMethods: ['generateContent'],
+              },
+            ],
+          }),
+        });
+      }
+      if (url.includes('/v1beta/models/gemini-2.0-flash:generateContent')) {
+        return Promise.resolve({
+          ok: false,
+          status: 404,
+          text: async () => JSON.stringify({ error: { message: 'Not found on v1beta' } }),
+        });
+      }
+      if (url.includes('/v1/models/gemini-2.0-flash:generateContent')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            candidates: [
+              {
+                content: {
+                  parts: [{ text: '<div>hello</div>' }],
+                },
+              },
+            ],
+          }),
+        });
+      }
+      return Promise.reject(new Error(`Unexpected URL: ${url}`));
+    });
+
+    GeminiClient.clearStoredApiKey();
+    const discovered = await GeminiClient.discoverModels(canaryKey);
+    expect(discovered).toContain('gemini-2.0-flash');
+
+    const result = await GeminiClient.generateWithFallback('hello', {
+      apiKey: canaryKey,
+      model: 'gemini-2.0-flash',
+    });
+    expect(result.text).toBe('<div>hello</div>');
+
+    // Should have captured both v1beta and v1 calls for discoverModels and generateContent
+    expect(capturedRequests.length).toBe(4);
+    for (const req of capturedRequests) {
+      const parsedUrl = new URL(req.url);
+      expect(parsedUrl.searchParams.has('key')).toBe(false);
+      expect(req.url).not.toContain(canaryKey);
+      expect(req.headers['x-goog-api-key']).toBe(canaryKey);
+    }
   });
 
   it('handles local storage operations safely', () => {
