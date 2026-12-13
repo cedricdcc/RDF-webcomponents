@@ -3,6 +3,8 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { CopyButton } from '@/components/ui/copy-button';
+import { FormField } from '@/components/ui/form-field';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
@@ -11,7 +13,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { useLiveAnnouncer } from '@/components/a11y/live-announcer';
 import Script from 'next/script';
 import Link from 'next/link';
-import { ArrowLeft, Database, Copy, Check, ExternalLink } from 'lucide-react';
+import { ArrowLeft, Database, ExternalLink } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { DataSourceStrategy, WrxDiscoveryMetadata, WrxDiscoveryMode } from '@/rdf-webcomponents/types';
 
@@ -157,8 +159,17 @@ const examples = {
   srdf:headers "{\\"Authorization\\":\\"Bearer token123\\"}" .'></source-rdf>`,
 };
 
+const exampleLabels: Record<string, string> = {
+  wrx: 'wrx Discovery',
+  static: 'Static File',
+  sparql: 'SPARQL',
+  cbd: 'CBD',
+  query: 'Custom Query',
+  config: 'RDF Config',
+  headers: 'Headers',
+};
+
 export default function SourceRdfDocs() {
-  const [copied, setCopied] = useState<string | null>(null);
   const [bundleLoaded, setBundleLoaded] = useState(false);
   const [bundleError, setBundleError] = useState(false);
   const [demoUri, setDemoUri] = useState(withBasePath('/demo/wrx-signposting.html'));
@@ -172,20 +183,13 @@ export default function SourceRdfDocs() {
   const [demoDiscovery, setDemoDiscovery] = useState<WrxDiscoveryMetadata | null>(null);
   const [demoHasRun, setDemoHasRun] = useState(false);
   const sourceDemoRef = useRef<DemoSourceRdfElement | null>(null);
-  const { announcePolite, announceAssertive } = useLiveAnnouncer();
+  const { announceAssertive } = useLiveAnnouncer();
 
   const demoPresets = [
     { label: 'FAIR Signposting HTML', uri: withBasePath('/demo/wrx-signposting.html'), strategy: 'wrx' as const },
     { label: 'Research Dataset Turtle', uri: withBasePath('/demo/research-dataset.ttl'), strategy: 'wrx' as const },
     { label: 'People Turtle', uri: withBasePath('/demo/people.ttl'), strategy: 'file' as const },
   ];
-
-  const copyToClipboard = (text: string, id: string) => {
-    navigator.clipboard.writeText(text);
-    setCopied(id);
-    announcePolite(`Copied ${id} example to clipboard.`);
-    setTimeout(() => setCopied(null), 2000);
-  };
 
   useEffect(() => {
     if (!bundleLoaded || !sourceDemoRef.current) {
@@ -285,12 +289,12 @@ export default function SourceRdfDocs() {
       <header className="border-b bg-white/80 dark:bg-slate-900/80 backdrop-blur-sm sticky top-0 z-50">
         <div className="container mx-auto px-4 py-4">
           <div className="flex items-center gap-4">
-            <Link href="/">
-              <Button variant="ghost" size="sm">
+            <Button variant="ghost" size="sm" asChild>
+              <Link href="/">
                 <ArrowLeft className="h-4 w-4 mr-2" />
                 Back
-              </Button>
-            </Link>
+              </Link>
+            </Button>
             <div className="flex items-center gap-3">
               <div className="h-10 w-10 rounded-lg bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center">
                 <Database className="h-6 w-6 text-white" />
@@ -519,10 +523,10 @@ export default function SourceRdfDocs() {
                 </div>
 
                 <div className="grid gap-3 sm:grid-cols-3">
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
-                      Strategy
-                    </label>
+                  <FormField
+                    label="Strategy"
+                    labelClassName="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400"
+                  >
                     <select
                       value={demoStrategy}
                       onChange={(event) => setDemoStrategy(event.target.value as 'wrx' | 'file')}
@@ -531,11 +535,11 @@ export default function SourceRdfDocs() {
                       <option value="wrx">wrx (Cascading Discovery)</option>
                       <option value="file">file (Static + wrx fallback)</option>
                     </select>
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
-                      wrx Discovery Mode
-                    </label>
+                  </FormField>
+                  <FormField
+                    label="wrx Discovery Mode"
+                    labelClassName="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400"
+                  >
                     <select
                       value={demoDiscoveryMode}
                       onChange={(event) => setDemoDiscoveryMode(event.target.value as WrxDiscoveryMode)}
@@ -544,18 +548,17 @@ export default function SourceRdfDocs() {
                       <option value="all">all (aggregate all stages)</option>
                       <option value="first">first (stop at first hit)</option>
                     </select>
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400">
-                      CORS Proxy (optional)
-                    </label>
+                  </FormField>
+                  <FormField
+                    label="CORS Proxy (optional)"
+                    labelClassName="mb-1 block text-xs font-medium text-slate-600 dark:text-slate-400"
+                  >
                     <Input
                       value={demoCorsProxy}
                       onChange={(event) => setDemoCorsProxy(event.target.value)}
                       placeholder="https://corsproxy.io/?"
-                      aria-label="CORS Proxy URL"
                     />
-                  </div>
+                  </FormField>
                 </div>
 
                 {bundleError ? (
@@ -707,15 +710,12 @@ export default function SourceRdfDocs() {
                   {Object.entries(examples).map(([key, code]) => (
                     <TabsContent key={key} value={key}>
                       <div className="relative">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="absolute top-2 right-2"
-                          onClick={() => copyToClipboard(code, key)}
-                        >
-                          {copied === key ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                        </Button>
-                        <pre className="text-sm bg-slate-900 text-slate-100 p-4 rounded-lg overflow-x-auto">
+                        <CopyButton
+                          text={code}
+                          label={`Copy ${exampleLabels[key] ?? key} example`}
+                          className="absolute top-3 right-3 z-10"
+                        />
+                        <pre className="text-sm bg-slate-900 text-slate-100 p-4 pr-14 rounded-lg overflow-x-auto">
                           {code}
                         </pre>
                       </div>
@@ -770,17 +770,17 @@ adapter.addEventListener('triplestore-error', (e) => {
 
             {/* Navigation */}
             <div className="flex justify-between">
-              <Link href="/">
-                <Button variant="outline">
+              <Button variant="outline" asChild>
+                <Link href="/">
                   <ArrowLeft className="h-4 w-4 mr-2" />
                   Back to Overview
-                </Button>
-              </Link>
-              <Link href="/lens">
-                <Button>
+                </Link>
+              </Button>
+              <Button asChild>
+                <Link href="/lens">
                   Next: rdf-lens
-                </Button>
-              </Link>
+                </Link>
+              </Button>
             </div>
           </div>
         </div>

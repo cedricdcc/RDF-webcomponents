@@ -2,12 +2,11 @@
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { CopyButton } from '@/components/ui/copy-button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import Link from 'next/link';
-import { ArrowLeft, Eye, Copy, Check } from 'lucide-react';
-import { useState } from 'react';
-import { useLiveAnnouncer } from '@/components/a11y/live-announcer';
+import { ArrowLeft, Eye } from 'lucide-react';
 
 const attributes = [
   { name: 'template', type: 'string', description: 'URL to template file' },
@@ -258,28 +257,27 @@ const defaultTemplates = {
 </article>`,
 };
 
+const exampleLabels: Record<string, string> = {
+  basic: 'Basic',
+  loop: 'Loops',
+  nested: 'Nested',
+  table: 'Table',
+  grid: 'Grid',
+  complete: 'Complete',
+};
+
 export default function LensDisplayDocs() {
-  const [copied, setCopied] = useState<string | null>(null);
-  const { announcePolite } = useLiveAnnouncer();
-
-  const copyToClipboard = (text: string, id: string) => {
-    navigator.clipboard.writeText(text);
-    setCopied(id);
-    announcePolite(`Copied ${id} example to clipboard.`);
-    setTimeout(() => setCopied(null), 2000);
-  };
-
   return (
     <div className="min-h-screen bg-gradient-to-br from-purple-50 to-slate-100 dark:from-slate-950 dark:to-slate-900">
       <header className="border-b bg-white/80 dark:bg-slate-900/80 backdrop-blur-sm sticky top-0 z-50">
         <div className="container mx-auto px-4 py-4">
           <div className="flex items-center gap-4">
-            <Link href="/">
-              <Button variant="ghost" size="sm">
+            <Button variant="ghost" size="sm" asChild>
+              <Link href="/">
                 <ArrowLeft className="h-4 w-4 mr-2" />
                 Back
-              </Button>
-            </Link>
+              </Link>
+            </Button>
             <div className="flex items-center gap-3">
               <div className="h-10 w-10 rounded-lg bg-gradient-to-br from-purple-500 to-purple-600 flex items-center justify-center">
                 <Eye className="h-6 w-6 text-white" />
@@ -487,16 +485,13 @@ export default function LensDisplayDocs() {
                   {Object.entries(examples).map(([key, code]) => (
                     <TabsContent key={key} value={key}>
                       <div className="relative">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="absolute top-2 right-2"
-                          onClick={() => copyToClipboard(code, key)}
-                        >
-                          {copied === key ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                        </Button>
+                        <CopyButton
+                          text={code}
+                          label={`Copy ${exampleLabels[key] ?? key} example`}
+                          className="absolute top-3 right-3 z-10"
+                        />
                         <ScrollArea className="h-[300px]">
-                          <pre className="text-sm bg-slate-900 text-slate-100 p-4 rounded-lg">
+                          <pre className="text-sm bg-slate-900 text-slate-100 p-4 pr-14 rounded-lg">
                             {code}
                           </pre>
                         </ScrollArea>
@@ -564,17 +559,17 @@ display.addEventListener('render-error', (e) => {
 
             {/* Navigation */}
             <div className="flex justify-between">
-              <Link href="/lens">
-                <Button variant="outline">
+              <Button variant="outline" asChild>
+                <Link href="/lens">
                   <ArrowLeft className="h-4 w-4 mr-2" />
                   Previous: rdf-lens
-                </Button>
-              </Link>
-              <Link href="/">
-                <Button>
+                </Link>
+              </Button>
+              <Button asChild>
+                <Link href="/">
                   Back to Overview
-                </Button>
-              </Link>
+                </Link>
+              </Button>
             </div>
           </div>
         </div>

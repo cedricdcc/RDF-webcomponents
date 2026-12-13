@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { FormField } from '@/components/ui/form-field';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ScrollArea } from '@/components/ui/scroll-area';
@@ -383,23 +384,39 @@ Generate the complete Mustache HTML template with <style> according to the rules
         {/* API Key Configuration Accordion / Bar */}
         <div className="p-3 bg-slate-50 rounded-xl border border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex-1 min-w-[320px] flex items-center gap-2">
-            <span className="font-semibold text-slate-700 shrink-0">Gemini Key:</span>
-            <div className="relative flex-1">
-              <Input
-                type={showKey ? 'text' : 'password'}
-                placeholder="AIzaSy..."
-                value={apiKey}
-                onChange={e => setApiKey(e.target.value)}
-                className="h-8 pr-8 text-xs font-mono"
-              />
-              <button
-                type="button"
-                onClick={() => setShowKey(!showKey)}
-                className="absolute right-2 top-2 text-slate-400 hover:text-slate-600"
-              >
-                {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
-            </div>
+            <FormField
+              label="Gemini Key:"
+              className="flex-1 flex items-center gap-2"
+              labelClassName="text-xs font-semibold text-slate-700 shrink-0"
+            >
+              {(fieldId) => (
+                <div className="relative flex-1">
+                  <Input
+                    id={fieldId}
+                    type={showKey ? 'text' : 'password'}
+                    placeholder="AIzaSy..."
+                    value={apiKey}
+                    onChange={e => setApiKey(e.target.value)}
+                    className="h-8 pr-9 text-xs font-mono"
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={showKey ? 'Hide Gemini API key' : 'Show Gemini API key'}
+                    aria-pressed={showKey}
+                    onClick={() => setShowKey(!showKey)}
+                    className="absolute right-1 top-1/2 -translate-y-1/2 size-6 text-slate-500 hover:text-slate-700 cursor-pointer"
+                  >
+                    {showKey ? (
+                      <EyeOff aria-hidden="true" className="h-4 w-4" />
+                    ) : (
+                      <Eye aria-hidden="true" className="h-4 w-4" />
+                    )}
+                  </Button>
+                </div>
+              )}
+            </FormField>
             <Button
               size="sm"
               variant={isKeySaved ? 'outline' : 'default'}
@@ -430,8 +447,11 @@ Generate the complete Mustache HTML template with <style> according to the rules
             </a>
           </div>
 
-          <div className="flex items-center gap-2">
-            <span className="font-medium text-slate-500 text-[11px]">Model:</span>
+          <FormField
+            label="Model:"
+            className="flex items-center gap-2"
+            labelClassName="font-medium text-slate-500 text-[11px]"
+          >
             <select
               value={selectedModel}
               onChange={e => setSelectedModel(e.target.value)}
@@ -443,7 +463,7 @@ Generate the complete Mustache HTML template with <style> according to the rules
                 </option>
               ))}
             </select>
-          </div>
+          </FormField>
         </div>
 
         {/* Generation Status View (visible during and after generation) */}
@@ -605,17 +625,18 @@ Generate the complete Mustache HTML template with <style> according to the rules
               })}
             </div>
 
-            <div className="space-y-1.5 pt-2 border-t">
-              <label className="text-xs font-semibold text-slate-700 block">
-                Additional Instructions (Optional):
-              </label>
+            <FormField
+              label="Additional Instructions (Optional):"
+              className="space-y-1.5 pt-2 border-t"
+              labelClassName="text-xs font-semibold text-slate-700 block"
+            >
               <Input
                 placeholder="e.g. Include mailto link for email, make name prominent, subtle rounded borders..."
                 value={customStylePrompt}
                 onChange={e => setCustomStylePrompt(e.target.value)}
                 className="text-xs"
               />
-            </div>
+            </FormField>
 
             <div className="flex items-center justify-between pt-2 border-t">
               <Button size="sm" variant="outline" onClick={() => setActiveTab('json')} className="cursor-pointer">
@@ -708,21 +729,25 @@ Generate the complete Mustache HTML template with <style> according to the rules
 
                 {/* Chat Input */}
                 <div className="flex items-center gap-2 pt-1 border-t">
-                  <Input
-                    placeholder="Give feedback or ask for changes (e.g., 'Make headers larger', 'Add avatar placeholder')..."
-                    value={chatInput}
-                    onChange={e => setChatInput(e.target.value)}
-                    onKeyDown={e => e.key === 'Enter' && handleSendChatMessage()}
-                    disabled={isGenerating}
-                    className="text-xs"
-                  />
+                  <FormField label="Chat message" srOnlyLabel className="flex-1">
+                    <Input
+                      placeholder="Give feedback or ask for changes (e.g., 'Make headers larger', 'Add avatar placeholder')..."
+                      value={chatInput}
+                      onChange={e => setChatInput(e.target.value)}
+                      onKeyDown={e => e.key === 'Enter' && handleSendChatMessage()}
+                      disabled={isGenerating}
+                      className="text-xs"
+                    />
+                  </FormField>
                   <Button
+                    type="button"
                     size="sm"
+                    aria-label="Send message"
                     onClick={handleSendChatMessage}
                     disabled={isGenerating || !chatInput.trim()}
                     className="bg-indigo-600 hover:bg-indigo-700 text-white shrink-0 cursor-pointer"
                   >
-                    <Send className="h-3.5 w-3.5" />
+                    <Send aria-hidden="true" className="h-3.5 w-3.5" />
                   </Button>
                 </div>
               </div>
