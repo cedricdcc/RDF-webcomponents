@@ -46,6 +46,66 @@ import DOMPurify from 'isomorphic-dompurify';
 void registerUiSdkComponents();
 
 /**
+ * Allowed URL schemes for loading templates.
+ * Relative URLs resolve against an http(s) base and are permitted.
+ */
+const ALLOWED_TEMPLATE_PROTOCOLS = new Set(['http:', 'https:', 'blob:']);
+
+/**
+ * Shared DOMPurify configuration for sanitizing rendered template HTML.
+ * Preserves Shadow-DOM-scoped <style> blocks and <ui-*> custom elements while
+ * stripping active content (<script>, <iframe>, <object>, <embed>, on* handlers,
+ * and unsafe URI schemes).
+ */
+const TEMPLATE_SANITIZE_CONFIG = {
+  ADD_TAGS: ['style'],
+  ADD_ATTR: ['target'],
+  FORBID_TAGS: ['script', 'iframe', 'object', 'embed'],
+  FORCE_BODY: true,
+  CUSTOM_ELEMENT_HANDLING: {
+    tagNameCheck: /^ui-[a-z0-9-]+$/,
+    attributeNameCheck: /^(?!on|(?:formaction|srcdoc|dynsrc|lowsrc|ping|is)$)[a-z0-9-]+$/i,
+    allowCustomizedBuiltInElements: false,
+  },
+};
+
+/**
+ * Sanitizes rendered template HTML using the shared DOMPurify configuration.
+ */
+export function sanitizeTemplateHtml(renderedHtml: string): string {
+  return DOMPurify.sanitize(renderedHtml, TEMPLATE_SANITIZE_CONFIG);
+}
+
+/**
+ * Validates that a template URL uses an allowed scheme (http:, https:, blob:, or relative URL).
+ */
+function validateTemplateUrl(rawUrl: string): void {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    throw new Error('Invalid template URL: URL must not be empty');
+  }
+
+  const base =
+    typeof globalThis.location?.href === 'string' &&
+    /^https?:/i.test(globalThis.location.href)
+      ? globalThis.location.href
+      : 'http://localhost/';
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed, base);
+  } catch {
+    throw new Error(`Invalid template URL: "${rawUrl}"`);
+  }
+
+  if (!ALLOWED_TEMPLATE_PROTOCOLS.has(parsed.protocol)) {
+    throw new Error(
+      `Disallowed template URL scheme "${parsed.protocol}". Only http:, https:, blob:, and relative URLs are allowed.`,
+    );
+  }
+}
+
+/**
  * Helper to split dot-notated paths into segments.
  */
 function splitPath(path: string): string[] {
@@ -72,6 +132,8 @@ export class TemplateEngine {
    * Loads a template from a URL
    */
   async loadTemplate(url: string): Promise<string> {
+    validateTemplateUrl(url);
+
     // Check cache
     const cached = this.templateCache.get(url);
     if (cached) {
@@ -94,8 +156,9 @@ export class TemplateEngine {
    */
   render(template: string, data: unknown | unknown[]): string {
     const items = Array.isArray(data) ? data : [data];
-    
-    return items.map(item => this.renderItem(template, item)).join('');
+
+    const rendered = items.map(item => this.renderItem(template, item)).join('');
+    return sanitizeTemplateHtml(rendered);
   }
 
   /**
