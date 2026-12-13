@@ -20,6 +20,11 @@ import { SparqlClient, sparqlResultsToQuads } from './sparql';
 import { extractShapes, toLens, type Shapes, type Shape, type ShapeField } from 'rdf-lens';
 import { DataFactory } from 'n3';
 import { CacheManager, generateRdfCacheKey, generateShapeCacheKey } from '../cache';
+import {
+  buildSubjectQuadIndex,
+  canUseForwardSubgraph,
+  collectReachableQuads,
+} from '../quad-index';
 
 const { namedNode } = DataFactory;
 
@@ -255,6 +260,7 @@ handler.handle(MessageType.EXECUTE_LENS_REQUEST, async (payload: any, message) =
   });
   
   let shapes: Shapes | undefined;
+  let shapeQuadsParsed: Quad[] | undefined;
   
   // Get shapes from cache or parse
   if (shapeCacheKey && shapeCache.has(shapeCacheKey)) {
@@ -262,7 +268,7 @@ handler.handle(MessageType.EXECUTE_LENS_REQUEST, async (payload: any, message) =
   } else if (serializedShapeQuads) {
     reportProgress(message.id, 'parsing', 20, 'Parsing shape definitions...');
     
-    const shapeQuadsParsed: Quad[] = serializedShapeQuads.map((sq: SerializedQuad) => {
+    const parsed: Quad[] = serializedShapeQuads.map((sq: SerializedQuad) => {
       return DataFactory.quad(
         deserializeTerm(sq.subject),
         deserializeTerm(sq.predicate),
@@ -271,7 +277,8 @@ handler.handle(MessageType.EXECUTE_LENS_REQUEST, async (payload: any, message) =
       );
     });
     
-    shapes = extractShapes(shapeQuadsParsed);
+    shapeQuadsParsed = parsed;
+    shapes = extractShapes(parsed);
   } else {
     throw new Error('No shapes provided. Either provide shapeQuads or shapeCacheKey.');
   }
@@ -321,14 +328,20 @@ handler.handle(MessageType.EXECUTE_LENS_REQUEST, async (payload: any, message) =
   const results: any[] = [];
   
   const subjectsToProcess = multiple ? subjects : subjects.slice(0, 1);
+  const useForwardSubgraph = shapeQuadsParsed ? canUseForwardSubgraph(shapeQuadsParsed) : false;
+  const subjectIndex = useForwardSubgraph ? buildSubjectQuadIndex(dataQuads) : null;
   
   for (let i = 0; i < subjectsToProcess.length; i++) {
     const subjectUri = subjectsToProcess[i];
     
     try {
+      const subjectNode = namedNode(subjectUri);
+      const subjectQuads = subjectIndex
+        ? collectReachableQuads(subjectNode, subjectIndex)
+        : dataQuads;
       const result = lens.execute({ 
-        id: namedNode(subjectUri), 
-        quads: dataQuads 
+        id: subjectNode, 
+        quads: subjectQuads 
       });
       results.push(result);
     } catch (error) {

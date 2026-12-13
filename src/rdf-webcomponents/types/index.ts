@@ -685,3 +685,39 @@ export const MAX_CACHE_SIZE = 1000;
  * Worker message timeout in milliseconds
  */
 export const WORKER_TIMEOUT = 60000;
+
+/**
+ * Minimum allowed Concise Bounded Description (CBD) traversal depth
+ */
+export const MIN_CBD_DEPTH = 1;
+
+/**
+ * Maximum allowed Concise Bounded Description (CBD) traversal depth
+ */
+export const MAX_CBD_DEPTH = 10;
+
+/**
+ * Checks whether a value is a valid CBD traversal depth (finite integer in [MIN_CBD_DEPTH, MAX_CBD_DEPTH])
+ */
+export function isValidCbdDepth(depth: unknown): depth is number {
+  return (
+    typeof depth === 'number' &&
+    Number.isFinite(depth) &&
+    Number.isInteger(depth) &&
+    depth >= MIN_CBD_DEPTH &&
+    depth <= MAX_CBD_DEPTH
+  );
+}
+
+/**
+ * Validates that a CBD traversal depth is a finite integer in [MIN_CBD_DEPTH, MAX_CBD_DEPTH]
+ */
+export function assertValidCbdDepth(depth: unknown): number {
+  if (!isValidCbdDepth(depth)) {
+    throw new RangeError(
+      `Invalid CBD depth '${String(depth)}'. Must be a finite integer between ${MIN_CBD_DEPTH} and ${MAX_CBD_DEPTH}.`,
+    );
+  }
+  return depth;
+}
+
