@@ -4,6 +4,7 @@ import type { Config } from 'isomorphic-dompurify';
 const SANITIZE_CONFIG: Config = {
   ADD_TAGS: ['style'],
   ADD_ATTR: ['target'],
+  FORBID_TAGS: ['script', 'iframe', 'object', 'embed'],
   FORCE_BODY: true,
   CUSTOM_ELEMENT_HANDLING: {
     tagNameCheck: /^ui-[a-z0-9-]+$/,

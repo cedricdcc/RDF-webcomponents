@@ -177,4 +177,46 @@ describe('template-evaluator', () => {
     expect(rendered).toContain('href="/relative/path"');
     expect(rendered).toContain('href="#section"');
   });
+
+  it('does not re-evaluate template expressions interpolated from data', () => {
+    const template = `
+      {{#each items}}
+        <article>
+          <h3>{{title}}</h3>
+          {{#if show}}<p>{{note}}</p>{{/if}}
+          <ul>{{#each tags}}<li>{{this}}</li>{{/each}}</ul>
+          <div>{{{rich}}}</div>
+        </article>
+      {{/each}}
+    `;
+    const data = [
+      {
+        title: '{{secret}}',
+        show: true,
+        note: '{{{rawHtml}}}',
+        tags: ['{{secret}}', '<em>tag</em>'],
+        rich: '<p>{{secret}}</p>',
+        secret: 'CANARY_PREVIEW_LEAK',
+        rawHtml: '<span data-canary="preview-raw">RAW</span>',
+      },
+    ];
+
+    const rendered = evaluateMustacheTemplate(template, data);
+    expect(rendered).toContain('<h3>{{secret}}</h3>');
+    expect(rendered).toContain('<p>{{{rawHtml}}}</p>');
+    expect(rendered).toContain('<li>{{secret}}</li><li>&lt;em&gt;tag&lt;/em&gt;</li>');
+    expect(rendered).toContain('<div><p>{{secret}}</p></div>');
+    expect(rendered).not.toContain('CANARY_PREVIEW_LEAK');
+    expect(rendered).not.toContain('data-canary="preview-raw"');
+  });
+
+  it('preserves static CSS and JSON braces in templates', () => {
+    const template = `
+      <style>@media (min-width: 600px) { .card { color: blue; }}</style>
+      <p>{{name}}</p>
+    `;
+    const rendered = evaluateMustacheTemplate(template, { name: '{{literal}}' });
+    expect(rendered).toContain('@media (min-width: 600px) { .card { color: blue; }}');
+    expect(rendered).toContain('<p>{{literal}}</p>');
+  });
 });
