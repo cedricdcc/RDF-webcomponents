@@ -35,6 +35,11 @@ import {
   parseRdfLensConfigRdf,
   validateRdfLensConfig,
 } from './rdf-lens-config';
+import {
+  buildSubjectQuadIndex,
+  canUseForwardSubgraph,
+  collectReachableQuads,
+} from '../core/quad-index';
 
 // ============================================================================
 // Component Definition
@@ -110,6 +115,7 @@ export class RdfLens extends LitElement implements RdfLensProps {
   private _error: string | null = null;
   private _shapesLoaded = false;
   private _resolvedConfig: RdfLensConfig = {};
+  private _hasCompletedInitialUpdate = false;
 
   // ===========================================================================
   // Public API
@@ -156,6 +162,11 @@ export class RdfLens extends LitElement implements RdfLensProps {
 
   protected override updated(changedProperties: PropertyValues): void {
     super.updated(changedProperties);
+
+    if (!this._hasCompletedInitialUpdate) {
+      this._hasCompletedInitialUpdate = true;
+      return;
+    }
 
     if (changedProperties.has('config')) {
       void this._refreshConfiguration();
@@ -485,13 +496,19 @@ export class RdfLens extends LitElement implements RdfLensProps {
     // Execute lens
     const results: unknown[] = [];
     const subjectsToProcess = this._resolvedConfig.multiple ? subjects : subjects.slice(0, 1);
+    const useForwardSubgraph = canUseForwardSubgraph(shapeQuads);
+    const subjectIndex = useForwardSubgraph ? buildSubjectQuadIndex(dataQuads) : null;
     console.log(`[rdf-lens] executing lens for ${subjectsToProcess.length} subject(s) (multiple=${this._resolvedConfig.multiple})`);
 
     for (const subjectUri of subjectsToProcess) {
       try {
+        const subjectNode = namedNode(subjectUri);
+        const subjectQuads = subjectIndex
+          ? collectReachableQuads(subjectNode, subjectIndex)
+          : dataQuads;
         const result = lens.execute({
-          id: namedNode(subjectUri),
-          quads: dataQuads,
+          id: subjectNode,
+          quads: subjectQuads,
         });
         console.log(`[rdf-lens] extracted subject ${subjectUri}:`, result);
         results.push(result);

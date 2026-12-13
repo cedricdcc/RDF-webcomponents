@@ -76850,6 +76850,7 @@ var A2uiDisplay = class extends i4 {
     this._resolvedConfig = {};
     this._surfaceCounter = 0;
     this._customMessagesActive = false;
+    this._hasCompletedInitialUpdate = false;
     this._onSourceLoading = () => {
       this._loading = true;
       this._error = null;
@@ -76929,6 +76930,10 @@ var A2uiDisplay = class extends i4 {
   }
   updated(changed2) {
     super.updated(changed2);
+    if (!this._hasCompletedInitialUpdate) {
+      this._hasCompletedInitialUpdate = true;
+      return;
+    }
     if (changed2.has("config")) {
       void this._refreshConfig().then(() => {
         if (this._analysis && !this._customMessagesActive) {

@@ -10,6 +10,11 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import ReactMarkdown from 'react-markdown';
 import Script from 'next/script';
 import Link from 'next/link';
+import {
+  buildSubjectQuadIndex,
+  canUseForwardSubgraph,
+  collectReachableQuads,
+} from '@/rdf-webcomponents/core/quad-index';
 import { 
   Code, 
   Database, 
@@ -340,10 +345,15 @@ export default function RDFWebComponentsDemo() {
             .filter(q => q.predicate.value === 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type' && 
                         q.object.value === 'http://example.org/Person')
             .map(q => q.subject);
+          const useForwardSubgraph = canUseForwardSubgraph(shapeQuads);
+          const subjectIndex = useForwardSubgraph ? buildSubjectQuadIndex(dataQuads) : null;
           
           for (const subject of subjects) {
             try {
-              const result = lens.execute({ id: subject, quads: dataQuads });
+              const subjectQuads = subjectIndex
+                ? collectReachableQuads(subject, subjectIndex)
+                : dataQuads;
+              const result = lens.execute({ id: subject, quads: subjectQuads });
               results.push(result);
             } catch (e) {
               console.warn('Extraction error:', e);
