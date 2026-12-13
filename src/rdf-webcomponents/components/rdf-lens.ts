@@ -117,6 +117,7 @@ export class RdfLens extends LitElement implements RdfLensProps {
   private _shapesLoaded = false;
   private _resolvedConfig: RdfLensConfig = {};
   private _liveRegion = new LiveRegionController(this);
+  private _hasCompletedInitialUpdate = false;
 
   // ===========================================================================
   // Public API
@@ -163,6 +164,11 @@ export class RdfLens extends LitElement implements RdfLensProps {
 
   protected override updated(changedProperties: PropertyValues): void {
     super.updated(changedProperties);
+
+    if (!this._hasCompletedInitialUpdate) {
+      this._hasCompletedInitialUpdate = true;
+      return;
+    }
 
     if (changedProperties.has('config')) {
       void this._refreshConfiguration();

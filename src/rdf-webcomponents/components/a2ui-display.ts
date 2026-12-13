@@ -173,6 +173,7 @@ export class A2uiDisplay extends LitElement implements A2uiDisplayProps {
   private _surfaceCounter = 0;
   private _customMessagesActive = false;
   private _liveRegion = new LiveRegionController(this);
+  private _hasCompletedInitialUpdate = false;
 
   get loading(): boolean {
     return this._loading;
@@ -227,6 +228,10 @@ export class A2uiDisplay extends LitElement implements A2uiDisplayProps {
 
   protected override updated(changed: PropertyValues): void {
     super.updated(changed);
+    if (!this._hasCompletedInitialUpdate) {
+      this._hasCompletedInitialUpdate = true;
+      return;
+    }
     if (changed.has('config')) {
       void this._refreshConfig().then(() => {
         if (this._analysis && !this._customMessagesActive) {

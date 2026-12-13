@@ -27268,6 +27268,7 @@ var RdfLens = class extends i4 {
     this._shapesLoaded = false;
     this._resolvedConfig = {};
     this._liveRegion = new LiveRegionController(this);
+    this._hasCompletedInitialUpdate = false;
     this._onTriplestoreReady = (event) => {
       const source = event.composedPath?.()[0] ?? event.target;
       console.log(
@@ -27326,6 +27327,10 @@ var RdfLens = class extends i4 {
   }
   updated(changedProperties) {
     super.updated(changedProperties);
+    if (!this._hasCompletedInitialUpdate) {
+      this._hasCompletedInitialUpdate = true;
+      return;
+    }
     if (changedProperties.has("config")) {
       void this._refreshConfiguration();
     }
