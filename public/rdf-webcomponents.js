@@ -56977,468 +56977,6 @@ function evaluateIfCondition(expression, getVal) {
   }
 }
 
-// src/rdf-webcomponents/components/ui-sdk-runtime.ts
-var uiSdkRegistrationStarted = false;
-function registerUiSdkComponents() {
-  if (uiSdkRegistrationStarted || typeof window === "undefined" || typeof HTMLElement === "undefined" || typeof customElements === "undefined") {
-    return Promise.resolve();
-  }
-  uiSdkRegistrationStarted = true;
-  return Promise.all([
-    // Structure & Disclosure
-    Promise.resolve().then(() => (init_tabs3(), tabs_exports)),
-    Promise.resolve().then(() => (init_accordion3(), accordion_exports)),
-    Promise.resolve().then(() => (init_collapsible3(), collapsible_exports)),
-    Promise.resolve().then(() => (init_separator3(), separator_exports)),
-    Promise.resolve().then(() => (init_scroll_area3(), scroll_area_exports)),
-    // Overlays & Inspection
-    Promise.resolve().then(() => (init_popover3(), popover_exports)),
-    Promise.resolve().then(() => (init_dialog3(), dialog_exports)),
-    Promise.resolve().then(() => (init_hover_card3(), hover_card_exports)),
-    Promise.resolve().then(() => (init_tooltip3(), tooltip_exports)),
-    // Data & Media Widgets
-    Promise.resolve().then(() => (init_avatar3(), avatar_exports)),
-    Promise.resolve().then(() => (init_meter3(), meter_exports)),
-    Promise.resolve().then(() => (init_progress3(), progress_exports)),
-    Promise.resolve().then(() => (init_rating3(), rating_exports)),
-    Promise.resolve().then(() => (init_timeline3(), timeline_exports)),
-    Promise.resolve().then(() => (init_carousel3(), carousel_exports)),
-    // Collection Navigation & Filtering
-    Promise.resolve().then(() => (init_pagination3(), pagination_exports)),
-    Promise.resolve().then(() => (init_segmented_control3(), segmented_control_exports)),
-    Promise.resolve().then(() => (init_tree3(), tree_exports))
-  ]).then(() => void 0).catch((err) => {
-    console.warn("[lens-display] Failed to register some @ui-sdk/web components:", err);
-  });
-}
-
-// src/rdf-webcomponents/components/ui-sdk-theme.ts
-var UI_SDK_THEME_CSS = `
-  /* Shared @ui-sdk/web RDF template styling */
-  [hidden] {
-    display: none !important;
-  }
-
-  ui-separator {
-    display: block;
-    height: 1px;
-    background: #e2e8f0;
-    margin: 0.65rem 0;
-  }
-  ui-separator[orientation="vertical"] {
-    width: 1px;
-    height: auto;
-    min-height: 1rem;
-    margin: 0 0.5rem;
-  }
-
-  ui-tabs {
-    display: block;
-  }
-  ui-tabs-list {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-    border-bottom: 1px solid #e2e8f0;
-    padding-bottom: 0.4rem;
-    margin-bottom: 0.65rem;
-  }
-  ui-tabs-tab button {
-    border: 1px solid #e2e8f0;
-    background: #f8fafc;
-    color: #334155;
-    border-radius: 0.45rem;
-    padding: 0.3rem 0.65rem;
-    font-size: 0.78rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.15s ease;
-  }
-  ui-tabs-tab[data-selected] button {
-    background: #0f172a;
-    color: #ffffff;
-    border-color: #0f172a;
-  }
-  ui-tabs-panel {
-    display: block;
-    font-size: 0.85rem;
-  }
-
-  ui-accordion {
-    display: flex;
-    flex-direction: column;
-    gap: 0.4rem;
-  }
-  ui-accordion-item {
-    display: block;
-    border: 1px solid #e2e8f0;
-    border-radius: 0.55rem;
-    background: #ffffff;
-    overflow: hidden;
-  }
-  ui-accordion-header {
-    display: block;
-    margin: 0;
-  }
-  ui-accordion-header h3,
-  ui-accordion-header h4 {
-    margin: 0;
-  }
-  ui-accordion-trigger button {
-    width: 100%;
-    text-align: left;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 0.5rem 0.75rem;
-    background: #f8fafc;
-    border: none;
-    font-size: 0.82rem;
-    font-weight: 600;
-    color: #0f172a;
-    cursor: pointer;
-  }
-  ui-accordion-trigger button::after {
-    content: "\u25BE";
-    font-size: 0.75rem;
-    color: #64748b;
-  }
-  ui-accordion-item[data-open] ui-accordion-trigger button::after {
-    content: "\u25B4";
-  }
-  ui-accordion-panel {
-    display: block;
-    padding: 0.6rem 0.75rem;
-    border-top: 1px solid #f1f5f9;
-    font-size: 0.82rem;
-    color: #334155;
-  }
-
-  ui-collapsible {
-    display: block;
-    border: 1px solid #e2e8f0;
-    border-radius: 0.5rem;
-    background: #ffffff;
-  }
-  ui-collapsible-trigger button {
-    width: 100%;
-    text-align: left;
-    padding: 0.45rem 0.7rem;
-    background: #f8fafc;
-    border: none;
-    border-radius: 0.5rem;
-    font-size: 0.8rem;
-    font-weight: 600;
-    color: #0f172a;
-    cursor: pointer;
-  }
-  ui-collapsible-panel {
-    display: block;
-    padding: 0.55rem 0.7rem;
-    border-top: 1px solid #f1f5f9;
-    font-size: 0.82rem;
-  }
-
-  ui-scroll-area {
-    display: block;
-    max-height: 220px;
-    overflow: auto;
-  }
-
-  ui-popover,
-  ui-hover-card,
-  ui-tooltip,
-  ui-dialog {
-    display: inline-block;
-  }
-  ui-popover-trigger button,
-  ui-dialog-trigger button,
-  ui-tooltip-trigger button,
-  ui-hover-card-trigger button {
-    border: 1px solid #cbd5e1;
-    background: #f8fafc;
-    color: #0369a1;
-    border-radius: 0.4rem;
-    padding: 0.25rem 0.55rem;
-    font-size: 0.78rem;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  ui-popover-content,
-  ui-hover-card-content,
-  ui-tooltip-content {
-    display: block;
-    background: #ffffff;
-    color: #0f172a;
-    border: 1px solid #cbd5e1;
-    border-radius: 0.55rem;
-    padding: 0.65rem 0.8rem;
-    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
-    max-width: 320px;
-    font-size: 0.8rem;
-    z-index: 60;
-  }
-  ui-tooltip-content {
-    background: #0f172a;
-    color: #f8fafc;
-    border-color: #0f172a;
-    padding: 0.35rem 0.6rem;
-    font-size: 0.74rem;
-  }
-  ui-popover-title,
-  ui-dialog-title {
-    display: block;
-    font-weight: 700;
-    margin-bottom: 0.25rem;
-  }
-  ui-popover-description,
-  ui-dialog-description {
-    display: block;
-    color: #475569;
-    font-size: 0.8rem;
-    word-break: break-word;
-  }
-  ui-dialog-backdrop {
-    position: fixed;
-    inset: 0;
-    background: rgba(15, 23, 42, 0.48);
-    z-index: 9998;
-  }
-  ui-dialog-content {
-    position: fixed;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    width: min(520px, 90vw);
-    max-height: 80vh;
-    overflow: auto;
-    background: #ffffff;
-    color: #0f172a;
-    border-radius: 0.75rem;
-    padding: 1.15rem;
-    border: 1px solid #e2e8f0;
-    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.25);
-    z-index: 9999;
-  }
-  ui-dialog-close button,
-  ui-popover-close button {
-    margin-top: 0.65rem;
-    border: 1px solid #cbd5e1;
-    background: #f8fafc;
-    border-radius: 0.4rem;
-    padding: 0.25rem 0.6rem;
-    font-size: 0.76rem;
-    cursor: pointer;
-  }
-
-  ui-avatar {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 40px;
-    height: 40px;
-    border-radius: 9999px;
-    overflow: hidden;
-    background: linear-gradient(135deg, #0284c7, #6366f1);
-    color: #ffffff;
-    font-weight: 700;
-    font-size: 0.85rem;
-    flex-shrink: 0;
-  }
-  ui-avatar img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-  ui-avatar-fallback {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
-    height: 100%;
-  }
-
-  ui-meter,
-  ui-progress {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    width: 100%;
-  }
-  ui-meter-label,
-  ui-progress-label {
-    font-size: 0.76rem;
-    font-weight: 600;
-    color: #475569;
-    display: flex;
-    justify-content: space-between;
-  }
-  ui-meter-track,
-  ui-progress-track {
-    display: block;
-    width: 100%;
-    height: 8px;
-    border-radius: 9999px;
-    background: #e2e8f0;
-    overflow: hidden;
-  }
-  ui-meter-indicator,
-  ui-progress-indicator {
-    display: block;
-    height: 100%;
-    border-radius: 9999px;
-    background: linear-gradient(90deg, #0284c7, #14b8a6);
-    width: var(--ui-meter-percent, var(--ui-progress-percent, 60%));
-  }
-
-  ui-rating {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.2rem;
-  }
-  ui-rating-item {
-    cursor: pointer;
-    font-size: 1rem;
-    color: #cbd5e1;
-  }
-  ui-rating-item[data-filled],
-  ui-rating-item[aria-checked="true"] {
-    color: #f59e0b;
-  }
-
-  ui-timeline {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    padding-left: 0.35rem;
-  }
-  ui-timeline-item {
-    display: grid;
-    grid-template-columns: 14px 1fr;
-    gap: 0.55rem;
-    align-items: start;
-  }
-  ui-timeline-marker {
-    width: 10px;
-    height: 10px;
-    margin-top: 0.25rem;
-    border-radius: 9999px;
-    background: #0284c7;
-    border: 2px solid #bae6fd;
-  }
-  ui-timeline-time {
-    display: block;
-    font-family: ui-monospace, monospace;
-    font-size: 0.72rem;
-    color: #0369a1;
-    font-weight: 600;
-  }
-  ui-timeline-title {
-    display: block;
-    font-size: 0.85rem;
-    font-weight: 600;
-    color: #0f172a;
-  }
-  ui-timeline-description {
-    display: block;
-    font-size: 0.78rem;
-    color: #475569;
-  }
-
-  ui-carousel {
-    display: block;
-    border: 1px solid #e2e8f0;
-    border-radius: 0.75rem;
-    padding: 0.75rem;
-    background: #ffffff;
-  }
-  ui-carousel-viewport {
-    display: block;
-    overflow: hidden;
-  }
-  ui-carousel-content {
-    display: flex;
-    gap: 0.75rem;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-  }
-  ui-carousel-item {
-    flex: 0 0 min(280px, 85%);
-    scroll-snap-align: start;
-    border: 1px solid #e2e8f0;
-    border-radius: 0.6rem;
-    padding: 0.75rem;
-    background: #f8fafc;
-  }
-  ui-carousel-previous button,
-  ui-carousel-next button {
-    border: 1px solid #cbd5e1;
-    background: #ffffff;
-    border-radius: 0.4rem;
-    padding: 0.25rem 0.6rem;
-    font-size: 0.75rem;
-    cursor: pointer;
-    margin-top: 0.5rem;
-    margin-right: 0.35rem;
-  }
-
-  ui-segmented-control {
-    display: inline-flex;
-    background: #f1f5f9;
-    padding: 0.2rem;
-    border-radius: 0.5rem;
-    gap: 0.2rem;
-  }
-  ui-segmented-control-item button {
-    border: none;
-    background: transparent;
-    padding: 0.25rem 0.6rem;
-    border-radius: 0.35rem;
-    font-size: 0.76rem;
-    font-weight: 600;
-    color: #475569;
-    cursor: pointer;
-  }
-  ui-segmented-control-item[data-selected] button {
-    background: #ffffff;
-    color: #0f172a;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
-  }
-
-  ui-pagination-list {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25rem;
-    list-style: none;
-    padding: 0;
-  }
-  ui-pagination-link button,
-  ui-pagination-previous button,
-  ui-pagination-next button {
-    border: 1px solid #cbd5e1;
-    background: #ffffff;
-    border-radius: 0.35rem;
-    padding: 0.25rem 0.5rem;
-    font-size: 0.76rem;
-    cursor: pointer;
-  }
-
-  ui-tree {
-    display: block;
-    font-size: 0.82rem;
-  }
-  ui-tree-item {
-    display: block;
-    padding: 0.2rem 0;
-  }
-  ui-tree-group {
-    display: block;
-    padding-left: 1rem;
-    border-left: 1px dashed #cbd5e1;
-    margin-left: 0.4rem;
-  }
-`;
-
 // node_modules/dompurify/dist/purify.es.mjs
 function _OverloadYield(e11, d4) {
   this.v = e11, this.k = d4;
@@ -59625,6 +59163,759 @@ var isValidAttribute = purify_default.isValidAttribute.bind(purify_default);
 var version = purify_default.version;
 var removed = purify_default.removed;
 
+// src/rdf-webcomponents/core/template-engine.ts
+var TemplateError = class extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "TemplateError";
+  }
+};
+function resolvePath(data, path) {
+  let current = data;
+  for (const part of path.split(".").map((p5) => p5.trim()).filter(Boolean)) {
+    if (current === null || current === void 0) return void 0;
+    const indexed = part.match(/^([a-zA-Z0-9_$-]+)\[(\d+)\]$/);
+    if (indexed) {
+      const arrayValue = current[indexed[1]];
+      current = Array.isArray(arrayValue) ? arrayValue[Number(indexed[2])] : void 0;
+    } else {
+      current = current[part];
+    }
+  }
+  return current;
+}
+var TAG_RE = /\{\{\{([\s\S]*?)\}\}\}|\{\{([\s\S]*?)\}\}/g;
+function isBlockKeyword(value) {
+  return value === "each" || value === "if" || value === "unless";
+}
+function tokenize(template) {
+  const tokens = [];
+  let lastIndex = 0;
+  let match2;
+  TAG_RE.lastIndex = 0;
+  while ((match2 = TAG_RE.exec(template)) !== null) {
+    if (match2.index > lastIndex) {
+      tokens.push({ kind: "text", value: template.slice(lastIndex, match2.index) });
+    }
+    const raw = match2[1] !== void 0;
+    const inner = (raw ? match2[1] : match2[2]).trim();
+    if (raw) {
+      tokens.push({ kind: "interp", expr: inner, raw: true });
+    } else if (inner === "else") {
+      tokens.push({ kind: "else" });
+    } else if (inner.startsWith("#")) {
+      const keyword = inner.slice(1).trim().split(/\s+/)[0];
+      if (!isBlockKeyword(keyword)) {
+        throw new TemplateError(
+          `Unknown template block "{{#${inner}}}". The intuitive syntax supports only {{#each}}, {{#if}} and {{#unless}}.`
+        );
+      }
+      tokens.push({
+        kind: "open",
+        keyword,
+        rest: inner.slice(1 + keyword.length).trim(),
+        rawTag: inner
+      });
+    } else if (inner.startsWith("/")) {
+      tokens.push({ kind: "close", tag: inner.slice(1).trim() });
+    } else if (!inner) {
+      throw new TemplateError('Empty template tag "{{}}" found.');
+    } else {
+      tokens.push({ kind: "interp", expr: inner, raw: false });
+    }
+    lastIndex = match2.index + match2[0].length;
+  }
+  if (lastIndex < template.length) {
+    tokens.push({ kind: "text", value: template.slice(lastIndex) });
+  }
+  return tokens;
+}
+function parseEachArgs(rest, rawTag) {
+  const asMatch = rest.match(/^(\S+)\s+as\s+([a-zA-Z_$][\w$-]*)$/);
+  const plainMatch = rest.match(/^(\S+)$/);
+  if (asMatch) return [asMatch[1], asMatch[2]];
+  if (plainMatch) return [plainMatch[1], void 0];
+  throw new TemplateError(
+    `Invalid each tag "{{#${rawTag}}}". Use {{#each items as item}} or {{#each items}}.`
+  );
+}
+function parse(tokens) {
+  const root = [];
+  const stack = [];
+  const append = (node) => {
+    const top = stack[stack.length - 1];
+    if (top) {
+      (top.elseBody ?? top.body).push(node);
+    } else {
+      root.push(node);
+    }
+  };
+  for (const token of tokens) {
+    if (token.kind === "text") {
+      if (token.value) append({ kind: "text", value: token.value });
+      continue;
+    }
+    if (token.kind === "interp") {
+      append({ kind: "interp", expr: token.expr, raw: token.raw });
+      continue;
+    }
+    if (token.kind === "else") {
+      const top = stack[stack.length - 1];
+      if (!top) {
+        throw new TemplateError("{{else}} outside of an {{#if}} block.");
+      }
+      if (top.keyword !== "if" || !top.ifNode) {
+        throw new TemplateError("{{else}} is only supported inside {{#if}} blocks.");
+      }
+      top.elseBody = top.ifNode.otherwise;
+      continue;
+    }
+    if (token.kind === "open") {
+      let body;
+      if (token.keyword === "each") {
+        const [path, alias] = parseEachArgs(token.rest, token.rawTag);
+        body = [];
+        append({ kind: "each", path, alias: alias ?? null, body });
+      } else if (token.keyword === "if") {
+        if (!token.rest) {
+          throw new TemplateError(`Missing condition in "{{#${token.rawTag}}}".`);
+        }
+        body = [];
+        const ifNode = {
+          kind: "if",
+          condition: token.rest,
+          then: body,
+          otherwise: []
+        };
+        append(ifNode);
+        stack.push({ keyword: "if", rawTag: token.rawTag, body, ifNode });
+        continue;
+      } else {
+        if (!token.rest) {
+          throw new TemplateError(`Missing condition in "{{#${token.rawTag}}}".`);
+        }
+        body = [];
+        append({ kind: "unless", condition: token.rest, body });
+      }
+      stack.push({ keyword: token.keyword, rawTag: token.rawTag, body });
+      continue;
+    }
+    const open = stack.pop();
+    if (!open) {
+      throw new TemplateError(`Unexpected closing tag "{{/${token.tag}}}" \u2014 no matching block.`);
+    }
+    if (open.keyword !== token.tag) {
+      throw new TemplateError(
+        `Mismatched closing tag "{{/${token.tag}}}" \u2014 expected "{{/${open.keyword}}}".`
+      );
+    }
+  }
+  if (stack.length > 0) {
+    const unclosed = stack.map((entry) => `{{#${entry.rawTag}}}`).join(", ");
+    throw new TemplateError(`Unclosed template block(s): ${unclosed}.`);
+  }
+  return root;
+}
+var HTML_ESCAPES = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;"
+};
+function escapeHtml(str) {
+  return str.replace(/[&<>"']/g, (char) => HTML_ESCAPES[char]);
+}
+function sanitizeRaw(html2) {
+  return browser_default.sanitize(html2, {
+    CUSTOM_ELEMENT_HANDLING: {
+      tagNameCheck: /^ui-/,
+      attributeNameCheck: /^[a-z0-9-]+$/i,
+      allowCustomizedBuiltInElements: true
+    }
+  });
+}
+function formatValue(value) {
+  if (value === null || value === void 0) return "";
+  if (Array.isArray(value)) {
+    return value.map(formatValue).filter((v4) => v4.length > 0).join(", ");
+  }
+  if (typeof value === "object") {
+    const obj = value;
+    if (obj.value !== void 0 && obj.value !== null) return String(obj.value);
+    if (obj.id !== void 0 && obj.id !== null) return String(obj.id);
+    return JSON.stringify(value);
+  }
+  return String(value);
+}
+var Renderer = class {
+  constructor(options = {}) {
+    this.options = options;
+  }
+  render(nodes, scope) {
+    let out = "";
+    for (const node of nodes) {
+      out += this.renderNode(node, scope);
+    }
+    return out;
+  }
+  renderNode(node, scope) {
+    switch (node.kind) {
+      case "text":
+        return node.value;
+      case "interp":
+        return this.renderInterp(node, scope);
+      case "each":
+        return this.renderEach(node, scope);
+      case "if":
+        return this.renderIf(node, scope);
+      case "unless":
+        return this.renderUnless(node, scope);
+    }
+  }
+  renderInterp(node, scope) {
+    const { expr, raw } = node;
+    if (!expr) return "";
+    const pipeSep = expr.indexOf("|");
+    const exprPart = (pipeSep >= 0 ? expr.slice(0, pipeSep) : expr).trim();
+    const pipeChain = pipeSep >= 0 ? expr.slice(pipeSep + 1) : "";
+    let value = this.lookup(exprPart, scope);
+    if (pipeChain.trim()) {
+      value = applyTemplatePipes(value, pipeChain);
+    }
+    const text2 = formatValue(value);
+    if (raw) return sanitizeRaw(text2);
+    if (this.options.escape === false) return text2;
+    return escapeHtml(text2);
+  }
+  lookup(expr, scope) {
+    if (!expr) return void 0;
+    if (scope.locals.has(expr)) return scope.locals.get(expr);
+    if (expr.startsWith("@")) return void 0;
+    const segments2 = expr.split(".").map((s10) => s10.trim()).filter(Boolean);
+    const head = segments2[0];
+    if (scope.locals.has(head)) {
+      return segments2.length === 1 ? scope.locals.get(head) : resolvePath(scope.locals.get(head), segments2.slice(1).join("."));
+    }
+    return resolvePath(scope.data, expr);
+  }
+  renderEach(node, scope) {
+    const items = this.lookup(node.path, scope);
+    if (!Array.isArray(items) || items.length === 0) return "";
+    const count3 = items.length;
+    let out = "";
+    for (let index = 0; index < count3; index++) {
+      const locals = new Map(scope.locals);
+      locals.set("@index", String(index));
+      locals.set("@count", String(count3));
+      locals.set("@first", index === 0);
+      locals.set("@last", index === count3 - 1);
+      const item = items[index];
+      if (node.alias) {
+        locals.set(node.alias, item);
+      } else {
+        locals.set("this", item);
+      }
+      if (item !== null && typeof item === "object" && !Array.isArray(item)) {
+        const [firstKey] = Object.keys(item);
+        if (firstKey !== void 0) locals.set("@key", firstKey);
+      }
+      out += this.render(node.body, { data: item, locals });
+    }
+    return out;
+  }
+  renderIf(node, scope) {
+    const passed = this.evalCondition(node.condition, scope);
+    return this.render(passed ? node.then : node.otherwise, scope);
+  }
+  renderUnless(node, scope) {
+    return this.evalCondition(node.condition, scope) ? "" : this.render(node.body, scope);
+  }
+  evalCondition(condition, scope) {
+    if (!condition) return false;
+    return evaluateIfCondition(condition, (path) => this.lookup(path.trim(), scope));
+  }
+};
+function renderTemplate(template, data, options = {}) {
+  const nodes = parse(tokenize(template));
+  return new Renderer(options).render(nodes, { data, locals: /* @__PURE__ */ new Map() });
+}
+function renderAll(template, data, options = {}) {
+  const items = Array.isArray(data) ? data : [data];
+  return items.map((item) => renderTemplate(template, item, options)).join("");
+}
+function usesLegacySyntax(template) {
+  return /\{\{\^/.test(template) || /\$\{(?:data\.)?[a-zA-Z0-9_.[\]]+\}/.test(template);
+}
+function renderAuto(template, data, options = {}, legacyRender) {
+  if (usesLegacySyntax(template) && legacyRender) {
+    return legacyRender(template, data);
+  }
+  return renderAll(template, data, options);
+}
+
+// src/rdf-webcomponents/components/ui-sdk-runtime.ts
+var uiSdkRegistrationStarted = false;
+function registerUiSdkComponents() {
+  if (uiSdkRegistrationStarted || typeof window === "undefined" || typeof HTMLElement === "undefined" || typeof customElements === "undefined") {
+    return Promise.resolve();
+  }
+  uiSdkRegistrationStarted = true;
+  return Promise.all([
+    // Structure & Disclosure
+    Promise.resolve().then(() => (init_tabs3(), tabs_exports)),
+    Promise.resolve().then(() => (init_accordion3(), accordion_exports)),
+    Promise.resolve().then(() => (init_collapsible3(), collapsible_exports)),
+    Promise.resolve().then(() => (init_separator3(), separator_exports)),
+    Promise.resolve().then(() => (init_scroll_area3(), scroll_area_exports)),
+    // Overlays & Inspection
+    Promise.resolve().then(() => (init_popover3(), popover_exports)),
+    Promise.resolve().then(() => (init_dialog3(), dialog_exports)),
+    Promise.resolve().then(() => (init_hover_card3(), hover_card_exports)),
+    Promise.resolve().then(() => (init_tooltip3(), tooltip_exports)),
+    // Data & Media Widgets
+    Promise.resolve().then(() => (init_avatar3(), avatar_exports)),
+    Promise.resolve().then(() => (init_meter3(), meter_exports)),
+    Promise.resolve().then(() => (init_progress3(), progress_exports)),
+    Promise.resolve().then(() => (init_rating3(), rating_exports)),
+    Promise.resolve().then(() => (init_timeline3(), timeline_exports)),
+    Promise.resolve().then(() => (init_carousel3(), carousel_exports)),
+    // Collection Navigation & Filtering
+    Promise.resolve().then(() => (init_pagination3(), pagination_exports)),
+    Promise.resolve().then(() => (init_segmented_control3(), segmented_control_exports)),
+    Promise.resolve().then(() => (init_tree3(), tree_exports))
+  ]).then(() => void 0).catch((err) => {
+    console.warn("[lens-display] Failed to register some @ui-sdk/web components:", err);
+  });
+}
+
+// src/rdf-webcomponents/components/ui-sdk-theme.ts
+var UI_SDK_THEME_CSS = `
+  /* Shared @ui-sdk/web RDF template styling */
+  [hidden] {
+    display: none !important;
+  }
+
+  ui-separator {
+    display: block;
+    height: 1px;
+    background: #e2e8f0;
+    margin: 0.65rem 0;
+  }
+  ui-separator[orientation="vertical"] {
+    width: 1px;
+    height: auto;
+    min-height: 1rem;
+    margin: 0 0.5rem;
+  }
+
+  ui-tabs {
+    display: block;
+  }
+  ui-tabs-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    border-bottom: 1px solid #e2e8f0;
+    padding-bottom: 0.4rem;
+    margin-bottom: 0.65rem;
+  }
+  ui-tabs-tab button {
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    color: #334155;
+    border-radius: 0.45rem;
+    padding: 0.3rem 0.65rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  ui-tabs-tab[data-selected] button {
+    background: #0f172a;
+    color: #ffffff;
+    border-color: #0f172a;
+  }
+  ui-tabs-panel {
+    display: block;
+    font-size: 0.85rem;
+  }
+
+  ui-accordion {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+  ui-accordion-item {
+    display: block;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.55rem;
+    background: #ffffff;
+    overflow: hidden;
+  }
+  ui-accordion-header {
+    display: block;
+    margin: 0;
+  }
+  ui-accordion-header h3,
+  ui-accordion-header h4 {
+    margin: 0;
+  }
+  ui-accordion-trigger button {
+    width: 100%;
+    text-align: left;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.5rem 0.75rem;
+    background: #f8fafc;
+    border: none;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: #0f172a;
+    cursor: pointer;
+  }
+  ui-accordion-trigger button::after {
+    content: "\u25BE";
+    font-size: 0.75rem;
+    color: #64748b;
+  }
+  ui-accordion-item[data-open] ui-accordion-trigger button::after {
+    content: "\u25B4";
+  }
+  ui-accordion-panel {
+    display: block;
+    padding: 0.6rem 0.75rem;
+    border-top: 1px solid #f1f5f9;
+    font-size: 0.82rem;
+    color: #334155;
+  }
+
+  ui-collapsible {
+    display: block;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.5rem;
+    background: #ffffff;
+  }
+  ui-collapsible-trigger button {
+    width: 100%;
+    text-align: left;
+    padding: 0.45rem 0.7rem;
+    background: #f8fafc;
+    border: none;
+    border-radius: 0.5rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #0f172a;
+    cursor: pointer;
+  }
+  ui-collapsible-panel {
+    display: block;
+    padding: 0.55rem 0.7rem;
+    border-top: 1px solid #f1f5f9;
+    font-size: 0.82rem;
+  }
+
+  ui-scroll-area {
+    display: block;
+    max-height: 220px;
+    overflow: auto;
+  }
+
+  ui-popover,
+  ui-hover-card,
+  ui-tooltip,
+  ui-dialog {
+    display: inline-block;
+  }
+  ui-popover-trigger button,
+  ui-dialog-trigger button,
+  ui-tooltip-trigger button,
+  ui-hover-card-trigger button {
+    border: 1px solid #cbd5e1;
+    background: #f8fafc;
+    color: #0369a1;
+    border-radius: 0.4rem;
+    padding: 0.25rem 0.55rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  ui-popover-content,
+  ui-hover-card-content,
+  ui-tooltip-content {
+    display: block;
+    background: #ffffff;
+    color: #0f172a;
+    border: 1px solid #cbd5e1;
+    border-radius: 0.55rem;
+    padding: 0.65rem 0.8rem;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+    max-width: 320px;
+    font-size: 0.8rem;
+    z-index: 60;
+  }
+  ui-tooltip-content {
+    background: #0f172a;
+    color: #f8fafc;
+    border-color: #0f172a;
+    padding: 0.35rem 0.6rem;
+    font-size: 0.74rem;
+  }
+  ui-popover-title,
+  ui-dialog-title {
+    display: block;
+    font-weight: 700;
+    margin-bottom: 0.25rem;
+  }
+  ui-popover-description,
+  ui-dialog-description {
+    display: block;
+    color: #475569;
+    font-size: 0.8rem;
+    word-break: break-word;
+  }
+  ui-dialog-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.48);
+    z-index: 9998;
+  }
+  ui-dialog-content {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: min(520px, 90vw);
+    max-height: 80vh;
+    overflow: auto;
+    background: #ffffff;
+    color: #0f172a;
+    border-radius: 0.75rem;
+    padding: 1.15rem;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 24px 60px rgba(15, 23, 42, 0.25);
+    z-index: 9999;
+  }
+  ui-dialog-close button,
+  ui-popover-close button {
+    margin-top: 0.65rem;
+    border: 1px solid #cbd5e1;
+    background: #f8fafc;
+    border-radius: 0.4rem;
+    padding: 0.25rem 0.6rem;
+    font-size: 0.76rem;
+    cursor: pointer;
+  }
+
+  ui-avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 9999px;
+    overflow: hidden;
+    background: linear-gradient(135deg, #0284c7, #6366f1);
+    color: #ffffff;
+    font-weight: 700;
+    font-size: 0.85rem;
+    flex-shrink: 0;
+  }
+  ui-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  ui-avatar-fallback {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+  }
+
+  ui-meter,
+  ui-progress {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    width: 100%;
+  }
+  ui-meter-label,
+  ui-progress-label {
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: #475569;
+    display: flex;
+    justify-content: space-between;
+  }
+  ui-meter-track,
+  ui-progress-track {
+    display: block;
+    width: 100%;
+    height: 8px;
+    border-radius: 9999px;
+    background: #e2e8f0;
+    overflow: hidden;
+  }
+  ui-meter-indicator,
+  ui-progress-indicator {
+    display: block;
+    height: 100%;
+    border-radius: 9999px;
+    background: linear-gradient(90deg, #0284c7, #14b8a6);
+    width: var(--ui-meter-percent, var(--ui-progress-percent, 60%));
+  }
+
+  ui-rating {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+  }
+  ui-rating-item {
+    cursor: pointer;
+    font-size: 1rem;
+    color: #cbd5e1;
+  }
+  ui-rating-item[data-filled],
+  ui-rating-item[aria-checked="true"] {
+    color: #f59e0b;
+  }
+
+  ui-timeline {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding-left: 0.35rem;
+  }
+  ui-timeline-item {
+    display: grid;
+    grid-template-columns: 14px 1fr;
+    gap: 0.55rem;
+    align-items: start;
+  }
+  ui-timeline-marker {
+    width: 10px;
+    height: 10px;
+    margin-top: 0.25rem;
+    border-radius: 9999px;
+    background: #0284c7;
+    border: 2px solid #bae6fd;
+  }
+  ui-timeline-time {
+    display: block;
+    font-family: ui-monospace, monospace;
+    font-size: 0.72rem;
+    color: #0369a1;
+    font-weight: 600;
+  }
+  ui-timeline-title {
+    display: block;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #0f172a;
+  }
+  ui-timeline-description {
+    display: block;
+    font-size: 0.78rem;
+    color: #475569;
+  }
+
+  ui-carousel {
+    display: block;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.75rem;
+    padding: 0.75rem;
+    background: #ffffff;
+  }
+  ui-carousel-viewport {
+    display: block;
+    overflow: hidden;
+  }
+  ui-carousel-content {
+    display: flex;
+    gap: 0.75rem;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+  }
+  ui-carousel-item {
+    flex: 0 0 min(280px, 85%);
+    scroll-snap-align: start;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.6rem;
+    padding: 0.75rem;
+    background: #f8fafc;
+  }
+  ui-carousel-previous button,
+  ui-carousel-next button {
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    border-radius: 0.4rem;
+    padding: 0.25rem 0.6rem;
+    font-size: 0.75rem;
+    cursor: pointer;
+    margin-top: 0.5rem;
+    margin-right: 0.35rem;
+  }
+
+  ui-segmented-control {
+    display: inline-flex;
+    background: #f1f5f9;
+    padding: 0.2rem;
+    border-radius: 0.5rem;
+    gap: 0.2rem;
+  }
+  ui-segmented-control-item button {
+    border: none;
+    background: transparent;
+    padding: 0.25rem 0.6rem;
+    border-radius: 0.35rem;
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: #475569;
+    cursor: pointer;
+  }
+  ui-segmented-control-item[data-selected] button {
+    background: #ffffff;
+    color: #0f172a;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+  }
+
+  ui-pagination-list {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    list-style: none;
+    padding: 0;
+  }
+  ui-pagination-link button,
+  ui-pagination-previous button,
+  ui-pagination-next button {
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    border-radius: 0.35rem;
+    padding: 0.25rem 0.5rem;
+    font-size: 0.76rem;
+    cursor: pointer;
+  }
+
+  ui-tree {
+    display: block;
+    font-size: 0.82rem;
+  }
+  ui-tree-item {
+    display: block;
+    padding: 0.2rem 0;
+  }
+  ui-tree-group {
+    display: block;
+    padding-left: 1rem;
+    border-left: 1px dashed #cbd5e1;
+    margin-left: 0.4rem;
+  }
+`;
+
 // src/rdf-webcomponents/components/lens-display.ts
 void registerUiSdkComponents();
 function splitPath(path) {
@@ -60131,7 +60422,7 @@ var LensDisplay = class extends i4 {
         dataToRender = this._prepareItem(this._data);
       }
       console.log("[lens-display] dataToRender:", dataToRender);
-      this._renderedHtml = this._engine.render(this._templateContent, dataToRender);
+      this._renderedHtml = this._renderTemplateContent(this._templateContent, dataToRender);
       console.log(`[lens-display] rendered HTML length: ${this._renderedHtml.length} chars in ${Date.now() - startTime}ms`);
       console.groupEnd();
       const eventDetail = {
@@ -60204,7 +60495,30 @@ var LensDisplay = class extends i4 {
     return value.replace(/[&<>"']/g, (char) => map[char]);
   }
   _templateExpectsItemsArray() {
-    return /\{\{#each\s+items\}\}/.test(this._templateContent);
+    return /\{\{#each\s+items(\s|as|\}\})/.test(this._templateContent);
+  }
+  /**
+   * Renders template content with the appropriate engine.
+   * Intuitive-syntax templates use the new engine in core/template-engine;
+   * templates with legacy-only syntax fall back to the legacy engine.
+   */
+  _renderTemplateContent(template, data) {
+    if (usesLegacySyntax(template) || this._templateHasLegacyBlocks(template)) {
+      return this._engine.render(template, data);
+    }
+    return renderTemplate(template, data);
+  }
+  /** Detects legacy presence blocks like {{#field}}...{{/field}}. */
+  _templateHasLegacyBlocks(template) {
+    const blockRe = /\{\{#([a-zA-Z_$][\w$-]*)\}\}/g;
+    let match2;
+    while ((match2 = blockRe.exec(template)) !== null) {
+      const keyword = match2[1];
+      if (keyword !== "each" && keyword !== "if" && keyword !== "unless") {
+        return true;
+      }
+    }
+    return false;
   }
   _emitEvent(eventName, detail) {
     const event = new CustomEvent(eventName, {
@@ -96201,6 +96515,7 @@ export {
   RdfLens,
   SourceRdf,
   SparqlClient,
+  TemplateError,
   WorkerMessageHandler,
   WorkerMessenger,
   analyzeQuads,
@@ -96210,8 +96525,13 @@ export {
   getAcceptHeader,
   getRdfA2uiSchemaCatalog,
   parseRdf,
+  renderAll,
+  renderAuto,
+  renderTemplate,
+  resolvePath,
   summarizeAnalysisForLlm,
   synthesizeA2uiFromAnalysis,
+  usesLegacySyntax,
   validateA2uiMessagesAgainstCatalog
 };
 /*! Bundled license information:

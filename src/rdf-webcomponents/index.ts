@@ -105,6 +105,15 @@ export { CacheManager, LRUCache, LocalStorageCache, IndexedDBCache } from './cor
 export { WorkerMessenger, WorkerMessageHandler } from './core/protocol';
 export { parseRdf, detectFormat, getAcceptHeader } from './core/worker/parsers';
 export { SparqlClient } from './core/worker/sparql';
+export {
+  renderTemplate,
+  renderAll,
+  renderAuto,
+  resolvePath,
+  usesLegacySyntax,
+  TemplateError,
+} from './core/template-engine';
+export type { RenderOptions, TemplateNode, TemplateToken } from './core/template-engine';
 
 // ============================================================================
 // Auto-Registration

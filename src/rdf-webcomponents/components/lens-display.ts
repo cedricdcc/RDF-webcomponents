@@ -38,6 +38,7 @@ import {
   validateLensDisplayConfig,
 } from './lens-display-config';
 import { applyTemplatePipes, evaluateIfCondition } from './template-pipes';
+import { renderTemplate, usesLegacySyntax } from '../core/template-engine';
 import { registerUiSdkComponents } from './ui-sdk-runtime';
 import { UI_SDK_THEME_CSS } from './ui-sdk-theme';
 import DOMPurify from 'isomorphic-dompurify';
@@ -856,8 +857,10 @@ export class LensDisplay extends LitElement implements LensDisplayProps {
 
       console.log('[lens-display] dataToRender:', dataToRender);
 
-      // Render the template
-      this._renderedHtml = this._engine.render(this._templateContent, dataToRender);
+      // Render the template. Intuitive-syntax templates use the new engine;
+      // legacy-syntax templates ({{#field}}, {{^field}}, ${data.field}) fall
+      // back to the legacy engine so existing templates keep working.
+      this._renderedHtml = this._renderTemplateContent(this._templateContent, dataToRender);
 
       console.log(`[lens-display] rendered HTML length: ${this._renderedHtml.length} chars in ${Date.now() - startTime}ms`);
       console.groupEnd();
@@ -956,7 +959,32 @@ export class LensDisplay extends LitElement implements LensDisplayProps {
   }
 
   private _templateExpectsItemsArray(): boolean {
-    return /\{\{#each\s+items\}\}/.test(this._templateContent);
+    return /\{\{#each\s+items(\s|as|\}\})/.test(this._templateContent);
+  }
+
+  /**
+   * Renders template content with the appropriate engine.
+   * Intuitive-syntax templates use the new engine in core/template-engine;
+   * templates with legacy-only syntax fall back to the legacy engine.
+   */
+  private _renderTemplateContent(template: string, data: unknown): string {
+    if (usesLegacySyntax(template) || this._templateHasLegacyBlocks(template)) {
+      return this._engine.render(template, data);
+    }
+    return renderTemplate(template, data);
+  }
+
+  /** Detects legacy presence blocks like {{#field}}...{{/field}}. */
+  private _templateHasLegacyBlocks(template: string): boolean {
+    const blockRe = /\{\{#([a-zA-Z_$][\w$-]*)\}\}/g;
+    let match: RegExpExecArray | null;
+    while ((match = blockRe.exec(template)) !== null) {
+      const keyword = match[1]!;
+      if (keyword !== 'each' && keyword !== 'if' && keyword !== 'unless') {
+        return true;
+      }
+    }
+    return false;
   }
 
   private _onShapeProcessed = (event: CustomEvent): void => {
