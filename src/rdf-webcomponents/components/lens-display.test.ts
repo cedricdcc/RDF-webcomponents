@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TemplateEngine } from './lens-display';
 
 describe('TemplateEngine', () => {
@@ -108,5 +108,82 @@ describe('TemplateEngine', () => {
     expect(rendered).toContain('<ui-tabs');
     expect(rendered).toContain('<ui-tabs-panel');
     expect(rendered).toContain('Safe');
+  });
+
+  describe('loadTemplate', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('deduplicates concurrent in-flight template fetches for the same URL and caches resolved output', async () => {
+      const localEngine = new TemplateEngine();
+      let resolveFetch!: (value: Response) => void;
+      const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(
+        () =>
+          new Promise<Response>((resolve) => {
+            resolveFetch = resolve;
+          }),
+      );
+
+      const p1 = localEngine.loadTemplate('https://example.org/card.html');
+      const p2 = localEngine.loadTemplate('https://example.org/card.html');
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      resolveFetch(new Response('<article>{{name}}</article>', { status: 200 }));
+      const [t1, t2] = await Promise.all([p1, p2]);
+
+      expect(t1).toBe('<article>{{name}}</article>');
+      expect(t2).toBe('<article>{{name}}</article>');
+
+      // Subsequent call hits templateCache without another fetch
+      const t3 = await localEngine.loadTemplate('https://example.org/card.html');
+      expect(t3).toBe('<article>{{name}}</article>');
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('clears failed in-flight promises so subsequent retries fetch again', async () => {
+      const localEngine = new TemplateEngine();
+      const fetchMock = vi
+        .spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(new Response('Server Error', { status: 500, statusText: 'Internal Server Error' }))
+        .mockResolvedValueOnce(new Response('<p>Recovered</p>', { status: 200 }));
+
+      const p1 = localEngine.loadTemplate('https://example.org/flaky.html');
+      const p2 = localEngine.loadTemplate('https://example.org/flaky.html');
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      await expect(p1).rejects.toThrow(/Failed to load template: 500/);
+      await expect(p2).rejects.toThrow(/Failed to load template: 500/);
+
+      // Retry should issue a fresh fetch and succeed
+      const recovered = await localEngine.loadTemplate('https://example.org/flaky.html');
+      expect(recovered).toBe('<p>Recovered</p>');
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('clearCache clears both cached templates and in-flight entries', async () => {
+      const localEngine = new TemplateEngine();
+      let resolveFirst!: (value: Response) => void;
+      const fetchMock = vi
+        .spyOn(globalThis, 'fetch')
+        .mockImplementationOnce(
+          () =>
+            new Promise<Response>((resolve) => {
+              resolveFirst = resolve;
+            }),
+        )
+        .mockResolvedValueOnce(new Response('<p>Fresh</p>', { status: 200 }));
+
+      const first = localEngine.loadTemplate('https://example.org/reset.html');
+      localEngine.clearCache();
+
+      const second = await localEngine.loadTemplate('https://example.org/reset.html');
+      expect(second).toBe('<p>Fresh</p>');
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+
+      resolveFirst(new Response('<p>Stale</p>', { status: 200 }));
+      await expect(first).resolves.toBe('<p>Stale</p>');
+    });
   });
 });

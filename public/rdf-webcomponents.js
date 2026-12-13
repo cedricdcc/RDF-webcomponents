@@ -55719,6 +55719,7 @@ var RdfLens = class extends i4 {
     this._error = null;
     this._shapesLoaded = false;
     this._resolvedConfig = {};
+    this._hasCompletedInitialUpdate = false;
     this._onTriplestoreReady = (event) => {
       const source = event.composedPath?.()[0] ?? event.target;
       console.log(
@@ -55777,6 +55778,10 @@ var RdfLens = class extends i4 {
   }
   updated(changedProperties) {
     super.updated(changedProperties);
+    if (!this._hasCompletedInitialUpdate) {
+      this._hasCompletedInitialUpdate = true;
+      return;
+    }
     if (changedProperties.has("config")) {
       void this._refreshConfiguration();
     }
@@ -59634,22 +59639,37 @@ function splitPath(path) {
 var TemplateEngine = class {
   constructor() {
     this.templateCache = /* @__PURE__ */ new Map();
+    this.inFlightTemplates = /* @__PURE__ */ new Map();
   }
   /**
    * Loads a template from a URL
    */
   async loadTemplate(url) {
     const cached = this.templateCache.get(url);
-    if (cached) {
+    if (cached !== void 0) {
       return cached;
     }
-    const response = await fetch(url);
-    if (!response.ok) {
-      throw new Error(`Failed to load template: ${response.status} ${response.statusText}`);
+    const inFlight = this.inFlightTemplates.get(url);
+    if (inFlight) {
+      return inFlight;
     }
-    const template = await response.text();
-    this.templateCache.set(url, template);
-    return template;
+    const fetchPromise = (async () => {
+      const response = await fetch(url);
+      if (!response.ok) {
+        throw new Error(`Failed to load template: ${response.status} ${response.statusText}`);
+      }
+      const template = await response.text();
+      this.templateCache.set(url, template);
+      return template;
+    })();
+    this.inFlightTemplates.set(url, fetchPromise);
+    try {
+      return await fetchPromise;
+    } finally {
+      if (this.inFlightTemplates.get(url) === fetchPromise) {
+        this.inFlightTemplates.delete(url);
+      }
+    }
   }
   /**
    * Renders a template with data
@@ -59885,6 +59905,7 @@ var TemplateEngine = class {
    */
   clearCache() {
     this.templateCache.clear();
+    this.inFlightTemplates.clear();
   }
 };
 var DEFAULT_CARD_TEMPLATE = `
@@ -59910,6 +59931,7 @@ var LensDisplay = class extends i4 {
     this._error = null;
     this._configError = null;
     this._resolvedConfig = {};
+    this._hasCompletedInitialUpdate = false;
     this._engine = new TemplateEngine();
     this._onShapeProcessed = (event) => {
       const detail = event.detail;
@@ -59961,7 +59983,11 @@ var LensDisplay = class extends i4 {
   // Lifecycle Methods
   // ===========================================================================
   async firstUpdated() {
+    const previousConfig = this._resolvedConfig;
     await this._refreshConfiguration();
+    if (previousConfig.theme !== this._resolvedConfig.theme || previousConfig.class !== this._resolvedConfig.class) {
+      this.requestUpdate();
+    }
     await this._loadTemplate();
     if (this._data) {
       this._renderData();
@@ -59969,6 +59995,10 @@ var LensDisplay = class extends i4 {
   }
   async updated(changedProperties) {
     super.updated(changedProperties);
+    if (!this._hasCompletedInitialUpdate) {
+      this._hasCompletedInitialUpdate = true;
+      return;
+    }
     if (changedProperties.has("config")) {
       await this._refreshConfiguration();
       this.requestUpdate();
@@ -94070,6 +94100,7 @@ var A2uiDisplay = class extends i4 {
     this._resolvedConfig = {};
     this._surfaceCounter = 0;
     this._customMessagesActive = false;
+    this._hasCompletedInitialUpdate = false;
     this._onSourceLoading = () => {
       this._loading = true;
       this._error = null;
@@ -94149,6 +94180,10 @@ var A2uiDisplay = class extends i4 {
   }
   updated(changed2) {
     super.updated(changed2);
+    if (!this._hasCompletedInitialUpdate) {
+      this._hasCompletedInitialUpdate = true;
+      return;
+    }
     if (changed2.has("config")) {
       void this._refreshConfig().then(() => {
         if (this._analysis && !this._customMessagesActive) {
