@@ -164,9 +164,9 @@ export class TemplateEngine {
           parts.push(
             DOMPurify.sanitize(rendered, {
               CUSTOM_ELEMENT_HANDLING: {
-                tagNameCheck: /^ui-/,
-                attributeNameCheck: /^[a-z0-9-]+$/i,
-                allowCustomizedBuiltInElements: true,
+                tagNameCheck: /^ui-[a-z0-9-]+$/,
+                attributeNameCheck: /^(?!on|(?:formaction|srcdoc|dynsrc|lowsrc|ping|is)$)[a-z0-9-]+$/i,
+                allowCustomizedBuiltInElements: false,
               },
             }),
           );
