@@ -123,10 +123,11 @@ export class GeminiClient {
 
     for (const apiVer of ['v1beta', 'v1']) {
       try {
-        const response = await fetch(`https://generativelanguage.googleapis.com/${apiVer}/models?key=${key}`, {
+        const response = await fetch(`https://generativelanguage.googleapis.com/${apiVer}/models`, {
           method: 'GET',
           headers: {
             'Content-Type': 'application/json',
+            'x-goog-api-key': key,
           },
         });
 
@@ -342,7 +343,7 @@ export class GeminiClient {
     let lastErr: Error | null = null;
 
     for (const apiVer of apiVersions) {
-      const url = `https://generativelanguage.googleapis.com/${apiVer}/models/${model}:generateContent?key=${apiKey}`;
+      const url = `https://generativelanguage.googleapis.com/${apiVer}/models/${model}:generateContent`;
 
       const requestBody: any = {
         contents: [
@@ -377,6 +378,7 @@ export class GeminiClient {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey,
           },
           body: JSON.stringify(requestBody),
           signal: controller.signal,

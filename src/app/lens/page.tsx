@@ -3,11 +3,11 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { CopyButton } from '@/components/ui/copy-button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import Link from 'next/link';
-import { ArrowLeft, Zap, Copy, Check, ExternalLink } from 'lucide-react';
-import { useState } from 'react';
+import { ArrowLeft, Zap, ExternalLink } from 'lucide-react';
 
 const attributes = [
   { name: 'config', type: 'string', description: 'Inline RDF config using the rdf-lens vocabulary' },
@@ -181,26 +181,26 @@ const resultExample = `[
   }
 ]`;
 
+const exampleLabels: Record<string, string> = {
+  basic: 'Basic',
+  multiple: 'Multiple',
+  inline: 'Inline Shapes',
+  nested: 'Nested',
+  validation: 'Strict Mode',
+};
+
 export default function RdfLensDocs() {
-  const [copied, setCopied] = useState<string | null>(null);
-
-  const copyToClipboard = (text: string, id: string) => {
-    navigator.clipboard.writeText(text);
-    setCopied(id);
-    setTimeout(() => setCopied(null), 2000);
-  };
-
   return (
     <div className="min-h-screen bg-gradient-to-br from-green-50 to-slate-100 dark:from-slate-950 dark:to-slate-900">
       <header className="border-b bg-white/80 dark:bg-slate-900/80 backdrop-blur-sm sticky top-0 z-50">
         <div className="container mx-auto px-4 py-4">
           <div className="flex items-center gap-4">
-            <Link href="/">
-              <Button variant="ghost" size="sm">
+            <Button variant="ghost" size="sm" asChild>
+              <Link href="/">
                 <ArrowLeft className="h-4 w-4 mr-2" />
                 Back
-              </Button>
-            </Link>
+              </Link>
+            </Button>
             <div className="flex items-center gap-3">
               <div className="h-10 w-10 rounded-lg bg-gradient-to-br from-green-500 to-green-600 flex items-center justify-center">
                 <Zap className="h-6 w-6 text-white" />
@@ -300,16 +300,13 @@ export default function RdfLensDocs() {
                   <div className="mt-6">
                     <h4 className="font-medium mb-2">Example Shape</h4>
                     <div className="relative">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="absolute top-2 right-2"
-                        onClick={() => copyToClipboard(shaclExample, 'shacl')}
-                      >
-                        {copied === 'shacl' ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                      </Button>
+                      <CopyButton
+                        text={shaclExample}
+                        label="Copy SHACL example shape"
+                        className="absolute top-3 right-3 z-10"
+                      />
                       <ScrollArea className="h-[250px]">
-                        <pre className="text-sm bg-slate-900 text-slate-100 p-4 rounded-lg">
+                        <pre className="text-sm bg-slate-900 text-slate-100 p-4 pr-14 rounded-lg">
                           {shaclExample}
                         </pre>
                       </ScrollArea>
@@ -390,15 +387,12 @@ export default function RdfLensDocs() {
                   {Object.entries(examples).map(([key, code]) => (
                     <TabsContent key={key} value={key}>
                       <div className="relative">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="absolute top-2 right-2"
-                          onClick={() => copyToClipboard(code, key)}
-                        >
-                          {copied === key ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                        </Button>
-                        <pre className="text-sm bg-slate-900 text-slate-100 p-4 rounded-lg overflow-x-auto">
+                        <CopyButton
+                          text={code}
+                          label={`Copy ${exampleLabels[key] ?? key} example`}
+                          className="absolute top-3 right-3 z-10"
+                        />
+                        <pre className="text-sm bg-slate-900 text-slate-100 p-4 pr-14 rounded-lg overflow-x-auto">
                           {code}
                         </pre>
                       </div>
@@ -418,16 +412,14 @@ export default function RdfLensDocs() {
                   <div>
                     <h4 className="font-medium text-sm mb-2 text-slate-500">1. Input RDF</h4>
                     <div className="relative">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="absolute top-1 right-1"
-                        onClick={() => copyToClipboard(dataExample, 'data')}
-                      >
-                        {copied === 'data' ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-                      </Button>
+                      <CopyButton
+                        text={dataExample}
+                        label="Copy input RDF example"
+                        iconClassName="size-3.5"
+                        className="absolute top-1.5 right-1.5 z-10 size-7 border-slate-300/80 bg-white/80 text-slate-700 hover:bg-white hover:text-slate-900 dark:border-slate-600 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:bg-slate-700"
+                      />
                       <ScrollArea className="h-[200px]">
-                        <pre className="text-xs bg-slate-100 dark:bg-slate-800 p-3 rounded">
+                        <pre className="text-xs bg-slate-100 dark:bg-slate-800 p-3 pr-10 rounded">
                           {dataExample}
                         </pre>
                       </ScrollArea>
@@ -445,16 +437,14 @@ export default function RdfLensDocs() {
                   <div>
                     <h4 className="font-medium text-sm mb-2 text-slate-500">3. Output JSON</h4>
                     <div className="relative">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="absolute top-1 right-1"
-                        onClick={() => copyToClipboard(resultExample, 'result')}
-                      >
-                        {copied === 'result' ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
-                      </Button>
+                      <CopyButton
+                        text={resultExample}
+                        label="Copy output JSON example"
+                        iconClassName="size-3.5"
+                        className="absolute top-1.5 right-1.5 z-10 size-7 border-slate-300/80 bg-white/80 text-slate-700 hover:bg-white hover:text-slate-900 dark:border-slate-600 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:bg-slate-700"
+                      />
                       <ScrollArea className="h-[200px]">
-                        <pre className="text-xs bg-slate-100 dark:bg-slate-800 p-3 rounded">
+                        <pre className="text-xs bg-slate-100 dark:bg-slate-800 p-3 pr-10 rounded">
                           {resultExample}
                         </pre>
                       </ScrollArea>
@@ -502,17 +492,17 @@ lens.addEventListener('shape-error', (e) => {
 
             {/* Navigation */}
             <div className="flex justify-between">
-              <Link href="/source-rdf">
-                <Button variant="outline">
+              <Button variant="outline" asChild>
+                <Link href="/source-rdf">
                   <ArrowLeft className="h-4 w-4 mr-2" />
                   Previous: source-rdf
-                </Button>
-              </Link>
-              <Link href="/display">
-                <Button>
+                </Link>
+              </Button>
+              <Button asChild>
+                <Link href="/display">
                   Next: lens-display
-                </Button>
-              </Link>
+                </Link>
+              </Button>
             </div>
           </div>
         </div>
