@@ -23,6 +23,12 @@ import {
 } from '../../../types';
 import { parseRdf } from '../parsers';
 import { generateRdfCacheKey } from '../../cache';
+import {
+  clampCbdDepth,
+  formatSparqlIri,
+  formatSparqlLimit,
+  formatSparqlString,
+} from '../../sparql-escape';
 
 export { MAX_CBD_DEPTH, MIN_CBD_DEPTH };
 
@@ -180,7 +186,7 @@ export class SparqlClient {
    * Executes a DESCRIBE query and returns quads
    */
   async executeDescribe(uri: string): Promise<Quad[]> {
-    const query = `DESCRIBE <${uri}>`;
+    const query = `DESCRIBE ${formatSparqlIri(uri)}`;
     return this.executeConstruct(query);
   }
 
@@ -190,7 +196,7 @@ export class SparqlClient {
   async executeDescribeMultiple(uris: string[]): Promise<Quad[]> {
     if (uris.length === 0) return [];
 
-    const urisString = uris.map(uri => `<${uri}>`).join(' ');
+    const urisString = uris.map(uri => formatSparqlIri(uri)).join(' ');
     const query = `DESCRIBE ${urisString}`;
     return this.executeConstruct(query);
   }
@@ -205,7 +211,8 @@ export class SparqlClient {
   async resolveSubjects(options: SubjectResolutionOptions): Promise<string[]> {
     // Direct subject
     if (options.subject) {
-      return [options.subject];
+      formatSparqlIri(options.subject);
+      return [options.subject.trim()];
     }
     
     // Custom query
@@ -244,11 +251,13 @@ export class SparqlClient {
    * Resolves subjects from a class
    */
   private async resolveFromClass(classUri: string, limit?: number): Promise<string[]> {
+    const formattedClass = formatSparqlIri(classUri);
+    const limitClause = formatSparqlLimit(limit);
     const query = `
       SELECT DISTINCT ?s WHERE {
-        ?s a <${classUri}> .
+        ?s a ${formattedClass} .
       }
-      ${limit ? `LIMIT ${limit}` : ''}
+      ${limitClause}
     `;
     
     const results = await this.executeQuery(query);
@@ -261,11 +270,12 @@ export class SparqlClient {
    * Discovers all typed subjects
    */
   private async discoverAllSubjects(limit?: number): Promise<string[]> {
+    const limitClause = formatSparqlLimit(limit);
     const query = `
       SELECT DISTINCT ?s WHERE {
         ?s a ?type .
       }
-      ${limit ? `LIMIT ${limit}` : ''}
+      ${limitClause}
     `;
     
     const results = await this.executeQuery(query);
@@ -349,13 +359,14 @@ export class SparqlClient {
    * Builds a CBD CONSTRUCT query
    */
   private buildCbdQuery(subject: string, depth: number, includeInverse: boolean): string {
+    const formattedSubject = formatSparqlIri(subject);
     const safeDepth = assertValidCbdDepth(depth);
     const lines: string[] = [];
     const indent = '  ';
     
     // Base case: direct properties
     lines.push(`CONSTRUCT {`);
-    lines.push(`  <${subject}> ?p ?o .`);
+    lines.push(`  ${formattedSubject} ?p ?o .`);
     
     // Add blank node traversal
     for (let i = 1; i <= safeDepth; i++) {
@@ -363,7 +374,7 @@ export class SparqlClient {
     }
     
     lines.push(`} WHERE {`);
-    lines.push(`  <${subject}> ?p ?o .`);
+    lines.push(`  ${formattedSubject} ?p ?o .`);
     
     // Add blank node traversal with filtering
     for (let i = 1; i <= safeDepth; i++) {
@@ -376,7 +387,7 @@ export class SparqlClient {
     
     // Include inverse references if requested
     if (includeInverse) {
-      lines.push(`  OPTIONAL { ?inverseSubject ?inversePredicate <${subject}> }`);
+      lines.push(`  OPTIONAL { ?inverseSubject ?inversePredicate ${formattedSubject} }`);
     }
     
     lines.push(`}`);
@@ -473,22 +484,24 @@ export function buildSubjectDiscoveryQuery(options: {
   const clauses: string[] = [];
   
   if (options.classUri) {
-    clauses.push(`?s a <${options.classUri}> .`);
+    clauses.push(`?s a ${formatSparqlIri(options.classUri)} .`);
   }
   
-  if (options.property && options.value) {
-    clauses.push(`?s <${options.property}> "${options.value}" .`);
+  if (options.property && options.value !== undefined) {
+    clauses.push(`?s ${formatSparqlIri(options.property)} ${formatSparqlString(options.value)} .`);
   }
   
   if (clauses.length === 0) {
     clauses.push('?s a ?type .');
   }
   
+  const limitClause = formatSparqlLimit(options.limit);
+  
   return `
     SELECT DISTINCT ?s WHERE {
       ${clauses.join('\n      ')}
     }
-    ${options.limit ? `LIMIT ${options.limit}` : ''}
+    ${limitClause}
   `;
 }
 
@@ -496,24 +509,37 @@ export function buildSubjectDiscoveryQuery(options: {
  * Builds a CONSTRUCT query for CBD
  */
 export function buildCbdConstructQuery(subject: string, depth = 2): string {
+  const formattedSubject = formatSparqlIri(subject);
+  const safeDepth = clampCbdDepth(depth);
+
+  const constructLines = [`      ${formattedSubject} ?p ?o .`];
+  for (let i = 1; i <= safeDepth; i++) {
+    constructLines.push(`      ?bnode${i} ?p${i} ?o${i} .`);
+  }
+
+  const buildOptionalBlock = (level: number): string => {
+    const indent = '      ' + '  '.repeat(level - 1);
+    const prevObj = level === 1 ? 'o' : `o${level - 1}`;
+    const lines = [
+      `${indent}OPTIONAL {`,
+      `${indent}  FILTER(isBlank(?${prevObj}))`,
+      `${indent}  BIND(?${prevObj} AS ?bnode${level})`,
+      `${indent}  ?bnode${level} ?p${level} ?o${level} .`,
+    ];
+    if (level < safeDepth) {
+      lines.push(buildOptionalBlock(level + 1));
+    }
+    lines.push(`${indent}}`);
+    return lines.join('\n');
+  };
+
   return `
     CONSTRUCT {
-      <${subject}> ?p ?o .
-      ?bnode1 ?p1 ?o1 .
-      ?bnode2 ?p2 ?o2 .
+${constructLines.join('\n')}
     }
     WHERE {
-      <${subject}> ?p ?o .
-      OPTIONAL {
-        FILTER(isBlank(?o))
-        BIND(?o AS ?bnode1)
-        ?bnode1 ?p1 ?o1 .
-        OPTIONAL {
-          FILTER(isBlank(?o1))
-          BIND(?o1 AS ?bnode2)
-          ?bnode2 ?p2 ?o2 .
-        }
-      }
+      ${formattedSubject} ?p ?o .
+${buildOptionalBlock(1)}
     }
   `;
 }
@@ -522,11 +548,13 @@ export function buildCbdConstructQuery(subject: string, depth = 2): string {
  * Builds a query for class instances
  */
 export function buildClassInstancesQuery(classUri: string, limit?: number): string {
+  const formattedClass = formatSparqlIri(classUri);
+  const limitClause = formatSparqlLimit(limit);
   return `
     SELECT ?s WHERE {
-      ?s a <${classUri}> .
+      ?s a ${formattedClass} .
     }
-    ${limit ? `LIMIT ${limit}` : ''}
+    ${limitClause}
   `;
 }
 

@@ -6,6 +6,7 @@ import {
   type RdfFormat,
   type WrxDiscoveryMode,
 } from '../types';
+import { formatSparqlIri } from '../core/sparql-escape';
 import { detectFormat, parseRdf } from '../core/worker/parsers';
 
 export { MAX_CBD_DEPTH, MIN_CBD_DEPTH };
@@ -260,10 +261,21 @@ export function validateSourceRdfConfig(config: SourceRdfConfig, providedKeys: S
         throw new Error('subject-query must be a DESCRIBE or CONSTRUCT query returning triples');
       }
     }
+
+    if (config.subject?.trim()) {
+      formatSparqlIri(config.subject);
+    }
+
+    if (config.subjectClass?.trim()) {
+      formatSparqlIri(config.subjectClass);
+    }
   }
 
-  if (strategy === 'cbd' && !config.subject?.trim()) {
-    throw new Error('cbd strategy requires subject');
+  if (strategy === 'cbd') {
+    if (!config.subject?.trim()) {
+      throw new Error('cbd strategy requires subject');
+    }
+    formatSparqlIri(config.subject);
   }
 
   if (providedKeys.size > 0) {
@@ -280,7 +292,7 @@ export function validateSourceRdfConfig(config: SourceRdfConfig, providedKeys: S
 
 export function buildSparqlQuery(strategy: DataSourceStrategy, config: SourceRdfConfig): string {
   if (strategy === 'cbd') {
-    return buildCbdConstructQuery(config.subject!, config.depth ?? 2);
+    return buildCbdConstructQuery(config.subject ?? '', config.depth ?? 2);
   }
 
   if (config.subjectQuery) {
@@ -288,18 +300,19 @@ export function buildSparqlQuery(strategy: DataSourceStrategy, config: SourceRdf
   }
 
   if (config.subjectClass) {
-    return `CONSTRUCT { ?s ?p ?o } WHERE { ?s a <${config.subjectClass}> . ?s ?p ?o . }`;
+    return `CONSTRUCT { ?s ?p ?o } WHERE { ?s a ${formatSparqlIri(config.subjectClass)} . ?s ?p ?o . }`;
   }
 
-  return `DESCRIBE <${config.subject}>`;
+  return `DESCRIBE ${formatSparqlIri(config.subject ?? '')}`;
 }
 
 export function buildCbdConstructQuery(subject: string, depth: number): string {
+  const formattedSubject = formatSparqlIri(subject);
   const safeDepth = Number.isFinite(depth)
     ? Math.min(MAX_CBD_DEPTH, Math.max(MIN_CBD_DEPTH, Math.floor(depth)))
     : MIN_CBD_DEPTH;
-  const constructLines = [`<${subject}> ?p ?o .`];
-  const whereLines = [`<${subject}> ?p ?o .`];
+  const constructLines = [`${formattedSubject} ?p ?o .`];
+  const whereLines = [`${formattedSubject} ?p ?o .`];
 
   for (let i = 1; i <= safeDepth; i++) {
     const prevVar = i === 1 ? 'o' : `o${i - 1}`;
