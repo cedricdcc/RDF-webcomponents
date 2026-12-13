@@ -6,9 +6,9 @@ const SANITIZE_CONFIG: Config = {
   ADD_ATTR: ['target'],
   FORCE_BODY: true,
   CUSTOM_ELEMENT_HANDLING: {
-    tagNameCheck: /^ui-/,
-    attributeNameCheck: /^(?!on)[a-z][a-z0-9-]*$/i,
-    allowCustomizedBuiltInElements: true,
+    tagNameCheck: /^ui-[a-z0-9-]+$/,
+    attributeNameCheck: /^(?!on|(?:formaction|srcdoc|dynsrc|lowsrc|ping|is)$)[a-z0-9-]+$/i,
+    allowCustomizedBuiltInElements: false,
   },
 };
 
@@ -19,7 +19,8 @@ const SANITIZE_CONFIG: Config = {
  *   from URL attributes (`href`, `src`, `action`, `formaction`, etc.).
  * - Preserves `<style>` blocks required by component templates.
  * - Preserves `@ui-sdk/web` custom elements (`<ui-*>`) and safe attributes
- *   while rejecting inline `on*` event handlers.
+ *   while rejecting inline `on*` event handlers, dangerous attributes, and
+ *   customized built-in elements.
  */
 export function sanitizeRenderedHtml(html: string): string {
   if (!html) {
