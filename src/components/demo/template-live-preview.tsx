@@ -216,7 +216,7 @@ export const TemplateLivePreview: React.FC<TemplateLivePreviewProps> = ({
             key={`preview-frame-${refreshKey}`}
             srcDoc={previewDoc}
             title="Live Template Render Preview"
-            sandbox="allow-same-origin allow-scripts"
+            sandbox={bundleUrl ? 'allow-same-origin allow-scripts' : ''}
             className="flex-1 w-full border-0 bg-transparent min-h-[260px]"
           />
         </div>

@@ -40,7 +40,7 @@ import {
 import { applyTemplatePipes, evaluateIfCondition } from './template-pipes';
 import { registerUiSdkComponents } from './ui-sdk-runtime';
 import { UI_SDK_THEME_CSS } from './ui-sdk-theme';
-import DOMPurify from 'isomorphic-dompurify';
+import { sanitizeRenderedHtml } from './html-sanitizer';
 
 // Auto-register @ui-sdk/web components when running in a browser context
 void registerUiSdkComponents();
@@ -94,8 +94,8 @@ export class TemplateEngine {
    */
   render(template: string, data: unknown | unknown[]): string {
     const items = Array.isArray(data) ? data : [data];
-    
-    return items.map(item => this.renderItem(template, item)).join('');
+    const rendered = items.map(item => this.renderItem(template, item)).join('');
+    return sanitizeRenderedHtml(rendered);
   }
 
   /**
@@ -185,13 +185,7 @@ export class TemplateEngine {
       const value = trimmedPath === 'this' ? data : this.getNestedValue(data, trimmedPath);
       const rendered =
         pipes.length > 0 ? applyTemplatePipes(value, pipes.join('|')) : String(value ?? '');
-      return DOMPurify.sanitize(rendered, {
-        CUSTOM_ELEMENT_HANDLING: {
-          tagNameCheck: /^ui-/,
-          attributeNameCheck: /^[a-z0-9-]+$/i,
-          allowCustomizedBuiltInElements: true,
-        },
-      });
+      return sanitizeRenderedHtml(rendered);
     });
 
     // 7. Handle {{field}} or {{field | pipe}} interpolation

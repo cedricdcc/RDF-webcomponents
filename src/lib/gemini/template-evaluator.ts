@@ -10,6 +10,7 @@
 
 import { applyTemplatePipes, evaluateIfCondition } from '../../rdf-webcomponents/components/template-pipes';
 import { UI_SDK_THEME_CSS } from '../../rdf-webcomponents/components/ui-sdk-theme';
+import { sanitizeRenderedHtml } from '../../rdf-webcomponents/components/html-sanitizer';
 
 function escapeHtml(str: string): string {
   return str
@@ -270,7 +271,7 @@ export function evaluateMustacheTemplate(templateHtml: string, jsonData: any): s
   }
 
   result = renderItem(result, rootContext, 0, items.length);
-  return result;
+  return sanitizeRenderedHtml(result);
 }
 
 /**
