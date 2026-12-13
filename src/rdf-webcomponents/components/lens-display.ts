@@ -40,7 +40,7 @@ import {
 import { applyTemplatePipes, evaluateIfCondition } from './template-pipes';
 import { registerUiSdkComponents } from './ui-sdk-runtime';
 import { UI_SDK_THEME_CSS } from './ui-sdk-theme';
-import DOMPurify from 'isomorphic-dompurify';
+import { sanitizeRenderedHtml } from './html-sanitizer';
 
 // Auto-register @ui-sdk/web components when running in a browser context
 void registerUiSdkComponents();
@@ -52,28 +52,10 @@ void registerUiSdkComponents();
 const ALLOWED_TEMPLATE_PROTOCOLS = new Set(['http:', 'https:', 'blob:']);
 
 /**
- * Shared DOMPurify configuration for sanitizing rendered template HTML.
- * Preserves Shadow-DOM-scoped <style> blocks and <ui-*> custom elements while
- * stripping active content (<script>, <iframe>, <object>, <embed>, on* handlers,
- * and unsafe URI schemes).
- */
-const TEMPLATE_SANITIZE_CONFIG = {
-  ADD_TAGS: ['style'],
-  ADD_ATTR: ['target'],
-  FORBID_TAGS: ['script', 'iframe', 'object', 'embed'],
-  FORCE_BODY: true,
-  CUSTOM_ELEMENT_HANDLING: {
-    tagNameCheck: /^ui-[a-z0-9-]+$/,
-    attributeNameCheck: /^(?!on|(?:formaction|srcdoc|dynsrc|lowsrc|ping|is)$)[a-z0-9-]+$/i,
-    allowCustomizedBuiltInElements: false,
-  },
-};
-
-/**
  * Sanitizes rendered template HTML using the shared DOMPurify configuration.
  */
 export function sanitizeTemplateHtml(renderedHtml: string): string {
-  return DOMPurify.sanitize(renderedHtml, TEMPLATE_SANITIZE_CONFIG);
+  return sanitizeRenderedHtml(renderedHtml);
 }
 
 /**
@@ -175,9 +157,8 @@ export class TemplateEngine {
    */
   render(template: string, data: unknown | unknown[]): string {
     const items = Array.isArray(data) ? data : [data];
-
     const rendered = items.map(item => this.renderItem(template, item)).join('');
-    return sanitizeTemplateHtml(rendered);
+    return sanitizeRenderedHtml(rendered);
   }
 
   /**
@@ -243,7 +224,7 @@ export class TemplateEngine {
           const value = trimmedPath === 'this' ? data : this.getNestedValue(data, trimmedPath);
           const rendered =
             pipes.length > 0 ? applyTemplatePipes(value, pipes.join('|')) : String(value ?? '');
-          parts.push(this.sanitizeHtml(rendered));
+          parts.push(sanitizeRenderedHtml(rendered));
           cursor = tripleBraceRe.lastIndex;
           continue;
         }
@@ -514,19 +495,6 @@ export class TemplateEngine {
     }
 
     return String(value);
-  }
-
-  /**
-   * Sanitizes HTML while preserving <ui-*> custom elements
-   */
-  private sanitizeHtml(html: string): string {
-    return DOMPurify.sanitize(html, {
-      CUSTOM_ELEMENT_HANDLING: {
-        tagNameCheck: /^ui-[a-z0-9-]+$/,
-        attributeNameCheck: /^(?!on|(?:formaction|srcdoc|dynsrc|lowsrc|ping|is)$)[a-z0-9-]+$/i,
-        allowCustomizedBuiltInElements: false,
-      },
-    });
   }
 
   /**
