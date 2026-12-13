@@ -518,7 +518,7 @@ export class RdfTimelineElement extends A2uiLitElement {
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.04em;
-      color: var(--rdf-a2ui-muted, #64748b);
+      color: var(--rdf-a2ui-muted, #475569);
       margin: 0 0 0.55rem;
     }
     .rdf-timeline-track {
@@ -538,10 +538,17 @@ export class RdfTimelineElement extends A2uiLitElement {
       cursor: pointer;
       color: var(--rdf-a2ui-fg, #0f172a);
     }
+    .rdf-timeline-chip:focus-visible {
+      outline: 2px solid var(--rdf-a2ui-focus-ring, #0369a1);
+      outline-offset: 2px;
+    }
     .rdf-timeline-date {
       font-family: ui-monospace, monospace;
       font-weight: 700;
-      color: #0369a1;
+      color: var(--rdf-a2ui-accent, #0369a1);
+    }
+    .rdf-timeline-predicate {
+      color: var(--rdf-a2ui-muted, #475569);
     }
   `;
 
@@ -569,7 +576,7 @@ export class RdfTimelineElement extends A2uiLitElement {
               >
                 <span class="rdf-timeline-date">${ev.date}</span>
                 <span>${ev.entityLabel}</span>
-                <span style="opacity:.65">(${ev.predicateLabel})</span>
+                <span class="rdf-timeline-predicate">(${ev.predicateLabel})</span>
               </button>
             `,
           )}
@@ -603,9 +610,14 @@ export class RdfEntityGridElement extends RdfReactiveElement {
       transition: border-color 0.15s ease, box-shadow 0.15s ease;
       outline: none;
     }
-    .rdf-card:focus-visible,
+    .rdf-card:focus-visible {
+      outline: 2px solid var(--rdf-a2ui-focus-ring, #0369a1);
+      outline-offset: 2px;
+      border-color: var(--rdf-a2ui-accent-border, #0284c7);
+      box-shadow: 0 4px 14px rgba(2, 132, 199, 0.12);
+    }
     .rdf-card:hover {
-      border-color: #0284c7;
+      border-color: var(--rdf-a2ui-accent-border, #0284c7);
       box-shadow: 0 4px 14px rgba(2, 132, 199, 0.12);
     }
     .rdf-card-head {
@@ -620,7 +632,7 @@ export class RdfEntityGridElement extends RdfReactiveElement {
       object-fit: cover;
       flex-shrink: 0;
       border: 1px solid var(--rdf-a2ui-border, #e2e8f0);
-      background: #f1f5f9;
+      background: var(--rdf-a2ui-surface-subtle, #f1f5f9);
     }
     .rdf-card-title {
       margin: 0;
@@ -632,7 +644,7 @@ export class RdfEntityGridElement extends RdfReactiveElement {
     .rdf-card-id {
       font-family: ui-monospace, monospace;
       font-size: 0.7rem;
-      color: var(--rdf-a2ui-muted, #64748b);
+      color: var(--rdf-a2ui-muted, #475569);
       word-break: break-all;
     }
     .rdf-badges {
@@ -646,8 +658,8 @@ export class RdfEntityGridElement extends RdfReactiveElement {
       border-radius: 9999px;
       font-size: 0.7rem;
       font-weight: 600;
-      background: #e0f2fe;
-      color: #0369a1;
+      background: var(--rdf-a2ui-badge-bg, #e0f2fe);
+      color: var(--rdf-a2ui-badge-fg, #0369a1);
     }
     .rdf-card-desc {
       margin: 0;
@@ -674,7 +686,7 @@ export class RdfEntityGridElement extends RdfReactiveElement {
       align-items: baseline;
     }
     .rdf-prop-key {
-      color: var(--rdf-a2ui-muted, #64748b);
+      color: var(--rdf-a2ui-muted, #475569);
       font-weight: 600;
       flex-shrink: 0;
     }
@@ -684,8 +696,8 @@ export class RdfEntityGridElement extends RdfReactiveElement {
     }
     .rdf-iri-btn {
       border: none;
-      background: #f0fdfa;
-      color: #0f766e;
+      background: var(--rdf-a2ui-chip-bg, #f0fdfa);
+      color: var(--rdf-a2ui-chip-fg, #0f766e);
       border-radius: 0.35rem;
       padding: 0.1rem 0.38rem;
       font-size: 0.72rem;
@@ -695,7 +707,13 @@ export class RdfEntityGridElement extends RdfReactiveElement {
       text-underline-offset: 2px;
     }
     .rdf-iri-btn:hover {
-      background: #ccfbf1;
+      background: var(--rdf-a2ui-chip-hover, #ccfbf1);
+    }
+    .rdf-iri-btn:focus-visible,
+    .rdf-btn-secondary:focus-visible,
+    .rdf-btn-primary:focus-visible {
+      outline: 2px solid var(--rdf-a2ui-focus-ring, #0369a1);
+      outline-offset: 2px;
     }
     .rdf-card-actions {
       margin-top: auto;
@@ -716,16 +734,16 @@ export class RdfEntityGridElement extends RdfReactiveElement {
       color: var(--rdf-a2ui-fg, #0f172a);
     }
     .rdf-btn-primary {
-      background: #0f172a;
-      border-color: #0f172a;
-      color: #ffffff;
+      background: var(--rdf-a2ui-primary-bg, #0f172a);
+      border-color: var(--rdf-a2ui-primary-bg, #0f172a);
+      color: var(--rdf-a2ui-primary-fg, #ffffff);
     }
     .rdf-empty {
       padding: 1.25rem;
       border: 1px dashed var(--rdf-a2ui-border, #cbd5e1);
       border-radius: 0.65rem;
       text-align: center;
-      color: var(--rdf-a2ui-muted, #64748b);
+      color: var(--rdf-a2ui-muted, #475569);
       font-size: 0.85rem;
     }
   `;
@@ -952,17 +970,23 @@ export class RdfFacetedTableElement extends RdfReactiveElement {
       white-space: nowrap;
     }
     .rdf-table tr:hover td {
-      background: rgba(241, 245, 249, 0.6);
+      background: var(--rdf-a2ui-hover, #f1f5f9);
     }
     .rdf-link-btn {
       border: none;
       background: transparent;
-      color: #0369a1;
+      color: var(--rdf-a2ui-link, #0369a1);
       font-weight: 600;
       cursor: pointer;
       padding: 0;
       text-align: left;
       text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    .rdf-link-btn:focus-visible {
+      outline: 2px solid var(--rdf-a2ui-focus-ring, #0369a1);
+      outline-offset: 2px;
+      border-radius: 2px;
     }
   `;
 
@@ -997,7 +1021,7 @@ export class RdfFacetedTableElement extends RdfReactiveElement {
       <div class="rdf-table-card">
         <div class="rdf-table-header">
           <span>${props.title ?? 'Faceted Properties Table'}</span>
-          <span style="font-weight:500;opacity:0.7">${visible.length} rows</span>
+          <span style="font-weight:500;color:var(--rdf-a2ui-muted, #475569)">${visible.length} rows</span>
         </div>
         <div class="rdf-table-scroll">
           <table class="rdf-table">
@@ -1063,12 +1087,12 @@ export class RdfEntityDetailElement extends RdfReactiveElement {
       width: min(640px, 92vw);
       max-height: 82vh;
       overflow-y: auto;
-      background: #ffffff;
-      color: #0f172a;
+      background: var(--rdf-a2ui-surface, #ffffff);
+      color: var(--rdf-a2ui-fg, #0f172a);
       border-radius: 0.85rem;
       padding: 1.25rem;
       box-shadow: 0 24px 60px rgba(15, 23, 42, 0.25);
-      border: 1px solid #e2e8f0;
+      border: 1px solid var(--rdf-a2ui-border, #cbd5e1);
       z-index: 9999;
     }
     .rdf-detail-head {
@@ -1079,12 +1103,18 @@ export class RdfEntityDetailElement extends RdfReactiveElement {
       margin-bottom: 0.75rem;
     }
     .rdf-detail-close {
-      border: 1px solid #cbd5e1;
-      background: #f8fafc;
+      border: 1px solid var(--rdf-a2ui-border, #cbd5e1);
+      background: var(--rdf-a2ui-surface-subtle, #f8fafc);
+      color: var(--rdf-a2ui-fg, #0f172a);
       border-radius: 0.45rem;
       padding: 0.3rem 0.65rem;
       font-size: 0.78rem;
       cursor: pointer;
+    }
+    .rdf-detail-close:focus-visible,
+    .rdf-detail-iri:focus-visible {
+      outline: 2px solid var(--rdf-a2ui-focus-ring, #0369a1);
+      outline-offset: 2px;
     }
     .rdf-detail-table {
       width: 100%;
@@ -1095,20 +1125,21 @@ export class RdfEntityDetailElement extends RdfReactiveElement {
     .rdf-detail-table th,
     .rdf-detail-table td {
       padding: 0.45rem 0.5rem;
-      border-bottom: 1px solid #f1f5f9;
+      border-bottom: 1px solid var(--rdf-a2ui-border, #e2e8f0);
       text-align: left;
       vertical-align: top;
     }
     .rdf-detail-iri {
       border: none;
-      background: #ecfeff;
-      color: #0e7490;
+      background: var(--rdf-a2ui-chip-bg, #ecfeff);
+      color: var(--rdf-a2ui-chip-fg, #0e7490);
       border-radius: 0.35rem;
       padding: 0.15rem 0.4rem;
       font-family: ui-monospace, monospace;
       font-size: 0.75rem;
       cursor: pointer;
       text-decoration: underline;
+      text-underline-offset: 2px;
     }
   `;
 
@@ -1153,7 +1184,7 @@ export class RdfEntityDetailElement extends RdfReactiveElement {
                 ${entity.label}
               </ui-dialog-title>
               <ui-dialog-description
-                style="font-family:ui-monospace,monospace;font-size:0.75rem;color:#64748b;display:block;margin-top:0.2rem;word-break:break-all"
+                style="font-family:ui-monospace,monospace;font-size:0.75rem;color:var(--rdf-a2ui-muted, #475569);display:block;margin-top:0.2rem;word-break:break-all"
               >
                 ${entity.id}
               </ui-dialog-description>
@@ -1194,7 +1225,7 @@ export class RdfEntityDetailElement extends RdfReactiveElement {
               ${entity.properties.map(
                 (p) => html`
                   <tr>
-                    <td style="font-weight:600;color:#475569">${p.predicateCompact}</td>
+                    <td style="font-weight:600;color:var(--rdf-a2ui-muted, #475569)">${p.predicateCompact}</td>
                     <td>
                       ${p.values.map((v) =>
                         v.isIri
@@ -1227,7 +1258,7 @@ export class RdfEntityDetailElement extends RdfReactiveElement {
           ${entity.incomingLinks.length > 0
             ? html`
                 <div style="margin-top:0.9rem">
-                  <strong style="font-size:0.78rem;color:#64748b">Incoming Links</strong>
+                  <strong style="font-size:0.78rem;color:var(--rdf-a2ui-muted, #475569)">Incoming Links</strong>
                   <div style="display:flex;flex-wrap:wrap;gap:0.4rem;margin-top:0.35rem">
                     ${entity.incomingLinks.map(
                       (inc) => html`

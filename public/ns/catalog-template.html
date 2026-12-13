@@ -82,7 +82,7 @@
   .catalog-subtitle {
     margin: 0;
     font-size: 1.1rem;
-    color: #64748b;
+    color: var(--rdf-muted, #475569);
     font-weight: 500;
   }
 
@@ -110,8 +110,8 @@
 
   .card-header {
     padding: 1.25rem;
-    background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
-    color: white;
+    background: var(--rdf-catalog-header-bg, linear-gradient(135deg, #4338ca 0%, #3730a3 100%));
+    color: #ffffff;
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
@@ -126,14 +126,14 @@
   }
 
   .version-badge {
-    background: rgba(255, 255, 255, 0.2);
-    color: white;
+    background: var(--rdf-catalog-badge-bg, rgba(15, 23, 42, 0.38));
+    color: #ffffff;
     padding: 0.25rem 0.75rem;
     border-radius: 1rem;
     font-size: 0.8rem;
     font-weight: 600;
     white-space: nowrap;
-    border: 1px solid rgba(255, 255, 255, 0.3);
+    border: 1px solid rgba(255, 255, 255, 0.45);
   }
 
   .card-body {
@@ -218,14 +218,19 @@
     align-items: center;
     gap: 0.5rem;
     padding: 0.5rem 1rem;
-    background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
-    color: white;
+    background: var(--rdf-catalog-link-bg, linear-gradient(135deg, #4338ca 0%, #3730a3 100%));
+    color: #ffffff;
     text-decoration: none;
     border-radius: 0.5rem;
     font-size: 0.85rem;
     font-weight: 600;
     transition: all 0.2s;
-    border: 1px solid rgba(99, 102, 241, 0.3);
+    border: 1px solid rgba(55, 48, 163, 0.45);
+  }
+
+  .access-link:focus-visible {
+    outline: 2px solid var(--rdf-focus-ring, #0369a1);
+    outline-offset: 2px;
   }
 
   .access-links {
@@ -235,19 +240,19 @@
   }
 
   .access-link-secondary {
-    background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
-    border: 1px solid rgba(14, 165, 233, 0.35);
+    background: var(--rdf-catalog-link-secondary-bg, linear-gradient(135deg, #0369a1 0%, #075985 100%));
+    border: 1px solid rgba(7, 89, 133, 0.5);
   }
 
   .access-link:hover {
-    background: linear-gradient(135deg, #4f46e5 0%, #4338ca 100%);
-    box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
+    background: linear-gradient(135deg, #3730a3 0%, #312e81 100%);
+    box-shadow: 0 4px 12px rgba(55, 48, 163, 0.3);
     transform: translateX(2px);
   }
 
   .access-link-secondary:hover {
-    background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
-    box-shadow: 0 4px 12px rgba(2, 132, 199, 0.3);
+    background: linear-gradient(135deg, #075985 0%, #0c4a6e 100%);
+    box-shadow: 0 4px 12px rgba(7, 89, 133, 0.3);
   }
 
   .external-icon {

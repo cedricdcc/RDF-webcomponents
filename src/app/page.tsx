@@ -840,36 +840,36 @@ ex:PersonShape a sh:NodeShape ;
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="bg-slate-100 dark:bg-slate-800 rounded-lg p-6">
+              <div className="bg-surface-subtle rounded-lg p-6">
                 <div className="space-y-4 text-sm">
                   <div className="border border-purple-300 dark:border-purple-700 rounded-lg p-4">
-                    <h4 className="font-bold text-purple-600 dark:text-purple-400 mb-2">lens-display</h4>
-                    <p className="text-slate-600 dark:text-slate-400 mb-2">Template Engine</p>
-                    <ul className="text-xs text-slate-500 space-y-1">
-                      <li>• Interpolation: <code className="bg-slate-200 dark:bg-slate-700 px-1 rounded">{'{field}'}</code> or <code className="bg-slate-200 dark:bg-slate-700 px-1 rounded">{'{{field}}'}</code></li>
-                      <li>• Conditionals: <code className="bg-slate-200 dark:bg-slate-700 px-1 rounded">{'{#field}...{/field}'}</code></li>
-                      <li>• Loops: <code className="bg-slate-200 dark:bg-slate-700 px-1 rounded">{'{#each items}...{/each}'}</code></li>
+                    <h4 className="font-bold text-link-purple mb-2">lens-display</h4>
+                    <p className="text-muted-text mb-2">Template Engine</p>
+                    <ul className="text-xs text-muted-text space-y-1">
+                      <li>• Interpolation: <code className="bg-surface-subtle-strong text-slate-800 dark:text-slate-100 px-1 rounded">{'{field}'}</code> or <code className="bg-surface-subtle-strong text-slate-800 dark:text-slate-100 px-1 rounded">{'{{field}}'}</code></li>
+                      <li>• Conditionals: <code className="bg-surface-subtle-strong text-slate-800 dark:text-slate-100 px-1 rounded">{'{#field}...{/field}'}</code></li>
+                      <li>• Loops: <code className="bg-surface-subtle-strong text-slate-800 dark:text-slate-100 px-1 rounded">{'{#each items}...{/each}'}</code></li>
                     </ul>
                   </div>
                   <div className="flex justify-center">
-                    <div className="text-slate-400">▲ data</div>
+                    <div className="text-muted-text font-medium">▲ data</div>
                   </div>
                   <div className="border border-green-300 dark:border-green-700 rounded-lg p-4">
-                    <h4 className="font-bold text-green-600 dark:text-green-400 mb-2">rdf-lens</h4>
-                    <p className="text-slate-600 dark:text-slate-400 mb-2">SHACL Shape Processor</p>
-                    <ul className="text-xs text-slate-500 space-y-1">
+                    <h4 className="font-bold text-code-accent mb-2">rdf-lens</h4>
+                    <p className="text-muted-text mb-2">SHACL Shape Processor</p>
+                    <ul className="text-xs text-muted-text space-y-1">
                       <li>• Extract shapes from SHACL definitions</li>
                       <li>• Execute lenses: RDF → JS objects</li>
                       <li>• Handle nested objects and arrays</li>
                     </ul>
                   </div>
                   <div className="flex justify-center">
-                    <div className="text-slate-400">▲ quads</div>
+                    <div className="text-muted-text font-medium">▲ quads</div>
                   </div>
                   <div className="border border-blue-300 dark:border-blue-700 rounded-lg p-4">
-                    <h4 className="font-bold text-blue-600 dark:text-blue-400 mb-2">source-rdf</h4>
-                    <p className="text-slate-600 dark:text-slate-400 mb-2">RDF Processing Pipeline</p>
-                    <ul className="text-xs text-slate-500 space-y-1">
+                    <h4 className="font-bold text-link mb-2">source-rdf</h4>
+                    <p className="text-muted-text mb-2">RDF Processing Pipeline</p>
+                    <ul className="text-xs text-muted-text space-y-1">
                       <li>• Fetch: HTTP, SPARQL endpoints</li>
                       <li>• Parse: Turtle, N3, RDF/XML, JSON-LD</li>
                       <li>• Cache: Memory, localStorage, IndexedDB</li>
@@ -884,18 +884,27 @@ ex:PersonShape a sh:NodeShape ;
 
       {/* Footer */}
       <footer className="border-t mt-12 py-8 bg-white dark:bg-slate-900">
-        <div className="container mx-auto px-4 text-center text-sm text-slate-500 dark:text-slate-400">
+        <div className="container mx-auto px-4 text-center text-sm text-muted-text">
           <p>
             Built with{' '}
-            <a href="https://github.com/ajuvercr/rdf-lens" className="text-blue-600 hover:underline">
+            <a
+              href="https://github.com/ajuvercr/rdf-lens"
+              className="text-link underline underline-offset-4 hover:text-link-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring rounded-xs"
+            >
               rdf-lens
             </a>
             ,{' '}
-            <a href="https://lit.dev/" className="text-purple-600 hover:underline">
+            <a
+              href="https://lit.dev/"
+              className="text-link-purple underline underline-offset-4 hover:text-purple-900 dark:hover:text-purple-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring rounded-xs"
+            >
               Lit
             </a>
             , and{' '}
-            <a href="https://n3js.org/" className="text-green-600 hover:underline">
+            <a
+              href="https://n3js.org/"
+              className="text-code-accent underline underline-offset-4 hover:text-green-900 dark:hover:text-green-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring rounded-xs"
+            >
               N3.js
             </a>
           </p>

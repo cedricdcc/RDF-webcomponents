@@ -76,11 +76,18 @@
 
   .org-link {
     font-size: 0.75rem;
-    color: #059669;
-    text-decoration: none;
+    color: var(--rdf-org-link, #047857);
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
 
   .org-link:hover {
-    text-decoration: underline;
+    color: var(--rdf-org-link-hover, #065f46);
+  }
+
+  .org-link:focus-visible {
+    outline: 2px solid var(--rdf-focus-ring, #047857);
+    outline-offset: 2px;
+    border-radius: 2px;
   }
 </style>
