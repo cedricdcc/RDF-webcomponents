@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { ArrowLeft, Layers, Info, Copy, Download, Check } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -648,6 +648,19 @@ const examples: Example[] = [
 function ExampleCard({ example }: { example: Example }) {
   const [copied, setCopied] = useState(false);
   const { announcePolite } = useLiveAnnouncer();
+  const [origin, setOrigin] = useState('');
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.location?.origin && window.location.origin !== 'null') {
+      setOrigin(window.location.origin);
+    }
+  }, []);
+
+  const isolatedIframeHtml = useMemo(() => {
+    if (!origin) return example.iframeHtml;
+    const baseTag = `<base href="${origin}/" />`;
+    return example.iframeHtml.replace('<head>', `<head>\n  ${baseTag}`);
+  }, [example.iframeHtml, origin]);
 
   const generateCompleteHtml = () => {
     return `<!DOCTYPE html>
@@ -740,11 +753,11 @@ function ExampleCard({ example }: { example: Example }) {
 
           <TabsContent value="demo" className="mt-3">
             <iframe
-              srcDoc={example.iframeHtml}
+              srcDoc={isolatedIframeHtml}
               className="w-full rounded-md border bg-white"
               style={{ height: 280 }}
               title={example.title}
-              sandbox="allow-scripts allow-same-origin"
+              sandbox="allow-scripts"
             />
           </TabsContent>
 
@@ -934,8 +947,8 @@ export default function PlaygroundPage() {
               <div className="space-y-1">
                 <p>
                   All examples use{' '}
-                  <code className="text-xs bg-slate-100 dark:bg-slate-800 rounded px-1">sandbox="allow-scripts allow-same-origin"</code>{' '}
-                  on the iframes so the web component bundle can load and the RDF fetch requests can reach the demo files.
+                  <code className="text-xs bg-slate-100 dark:bg-slate-800 rounded px-1">sandbox="allow-scripts"</code>{' '}
+                  on the iframes to isolate preview execution in an opaque origin while allowing the web component bundle to load.
                 </p>
                 <p>
                   Rules are evaluated left-to-right, top-to-bottom. Only the first matching rule fires for each link — subsequent rules are skipped.
