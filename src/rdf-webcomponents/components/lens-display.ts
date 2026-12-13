@@ -63,9 +63,9 @@ const TEMPLATE_SANITIZE_CONFIG = {
   FORBID_TAGS: ['script', 'iframe', 'object', 'embed'],
   FORCE_BODY: true,
   CUSTOM_ELEMENT_HANDLING: {
-    tagNameCheck: /^ui-/,
-    attributeNameCheck: /^(?!on)[a-z0-9-]+$/i,
-    allowCustomizedBuiltInElements: true,
+    tagNameCheck: /^ui-[a-z0-9-]+$/,
+    attributeNameCheck: /^(?!on|(?:formaction|srcdoc|dynsrc|lowsrc|ping|is)$)[a-z0-9-]+$/i,
+    allowCustomizedBuiltInElements: false,
   },
 };
 
