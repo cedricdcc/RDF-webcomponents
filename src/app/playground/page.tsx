@@ -63,6 +63,20 @@ const orgTemplate = `<div class="org-list">
 
 const inlineBadgeTemplate = `<div style="display:flex;flex-wrap:wrap;gap:8px">{{#each items}}<span style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:9999px;background:#e0f2fe;color:#0c4a6e;font-size:0.8rem;font-weight:500">{{#role}}<span title="{{role}}" style="width:8px;height:8px;border-radius:50%;background:#0ea5e9;display:inline-block"></span>{{/role}}{{name}}{{#city}}<span style="opacity:.6;font-size:.7rem">({{city}})</span>{{/city}}</span>{{/each}}</div>`;
 
+// Intuitive templating engine example — one consistent syntax family.
+const intuitivePersonTemplate = `<div class="demo-grid">
+  {{#each items as person}}
+  <article class="person-card">
+    <h3>{{ person.name | capitalize }}</h3>
+    {{#if person.role}}<p><strong>Role:</strong> {{ person.role | uppercase }}</p>{{/if}}
+    {{#unless person.email}}<p><em>No email on file</em></p>{{/unless}}
+    {{#if person.email}}<p><strong>Email:</strong> <a href="mailto:{{ person.email }}">{{ person.email }}</a></p>{{/if}}
+    {{#if gt person.age 30}}<p><span class="tag">Senior (age {{ person.age }})</span></p>{{/if}}
+    {{#if @first}}<p class="note">★ First card — rendered with @first</p>{{/if}}
+  </article>
+  {{/each}}
+</div>`;
+
 const lensPersonConfig = `{
   "shapeFile": "/demo/shapes.ttl",
   "shapeClass": "http://example.org/Person",
@@ -369,6 +383,49 @@ const ex9Html = iframeBase(
 );
 
 // ---------------------------------------------------------------------------
+// Example 10 — Intuitive template engine
+// ---------------------------------------------------------------------------
+const ex10Html = iframeBase(
+  'Intuitive Template Engine',
+  `<link-orchestration>
+  <script type="application/json">
+  {
+    "debounceMs": 150,
+    "rules": [
+      {
+        "id": "intuitive-people",
+        "match": { "css": "a[href*='people.ttl']", "contentType": "text" },
+        "adapter": { "strategy": "file", "cache": "none" },
+        "lens": {
+          "shapeFile": "${withBasePath('/demo/shapes.ttl')}",
+          "shapeClass": "http://example.org/Person",
+          "multiple": true
+        },
+        "display": {
+          "templateInline": "<div class=\\"demo-grid\\">{{#each items as person}}<article class=\\"person-card\\"><h3>{{ person.name | capitalize }}</h3>{{#if person.role}}<p><strong>Role:</strong> {{ person.role | uppercase }}</p>{{/if}}{{#unless person.email}}<p><em>No email on file</em></p>{{/unless}}{{#if person.email}}<p><a href=\\"mailto:{{ person.email }}\\">{{ person.email }}</a></p>{{/if}}{{#if gt person.age 30}}<p><span class=\\"tag\\">Senior (age {{ person.age }})</span></p>{{/if}}{{#if @first}}<p class=\\"note\\">★ First card</p>{{/if}}</article>{{/each}}</div>"
+        }
+      }
+    ]
+  }
+  </script>
+
+  <p class="label">Template syntax (new intuitive engine)</p>
+  <pre>{{#each items as person}}
+  &lt;h3&gt;{{ person.name | capitalize }}&lt;/h3&gt;
+  {{#if person.role}}…{{/if}}
+  {{#unless person.email}}…{{/unless}}
+  {{#if gt person.age 30}}…{{/if}}
+  {{#if @first}}…{{/if}}
+{{/each}}</pre>
+  <p class="note">One consistent syntax family: named loop variables, sentence-like conditions, and loop context keywords.</p>
+
+  <div class="links">
+    <a href="${withBasePath('/demo/people.ttl')}">👤 people.ttl → rendered with the intuitive engine</a>
+  </div>
+</link-orchestration>`,
+);
+
+// ---------------------------------------------------------------------------
 // Playground definition
 // ---------------------------------------------------------------------------
 type Example = {
@@ -637,6 +694,35 @@ const examples: Example[] = [
       "display": { "template": "/demo/book-card.html" }
     }
   ]
+}`,
+  },
+  {
+    id: 'intuitive-template-engine',
+    title: 'Intuitive Template Engine',
+    badge: 'new engine',
+    badgeColor: 'bg-fuchsia-100 text-fuchsia-800',
+    description:
+      'The new templating engine uses one consistent syntax family: {{#each items as person}} names the loop variable, {{#if}}/{{#unless}} read like sentences, and pipes transform values. No more {{#field}} blocks that double as interpolations.',
+    matchingKey: 'display.template (new engine)',
+    notes:
+      'Loop variables are named ({{ person.name }}), conditions use plain comparisons ({{#if gt person.age 30}}), and loop context keywords ({{@first}}, {{@index}}, {{@count}}) are available inside each blocks. Legacy templates keep working via automatic fallback.',
+    iframeHtml: ex10Html,
+    lensCode: lensPersonConfig,
+    templateCode: intuitivePersonTemplate,
+    configCode: `{
+  "rules": [{
+    "id": "intuitive-people",
+    "match": { "css": "a[href*='people.ttl']", "contentType": "text" },
+    "adapter": { "strategy": "file", "cache": "none" },
+    "lens": {
+      "shapeFile": "/demo/shapes.ttl",
+      "shapeClass": "http://example.org/Person",
+      "multiple": true
+    },
+    "display": {
+      "templateInline": "<!DOCTYPE html>\\n<div>{{#each items as person}}<h3>{{ person.name }}</h3>{{/each}}</div>"
+    }
+  }]
 }`,
   },
 ];
