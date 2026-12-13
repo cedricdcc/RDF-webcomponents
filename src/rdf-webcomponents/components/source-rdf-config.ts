@@ -1,6 +1,15 @@
-import type { DataSourceStrategy, RdfFormat, WrxDiscoveryMode } from '../types';
-import { clampCbdDepth, formatSparqlIri } from '../core/sparql-escape';
+import {
+  isValidCbdDepth,
+  MAX_CBD_DEPTH,
+  MIN_CBD_DEPTH,
+  type DataSourceStrategy,
+  type RdfFormat,
+  type WrxDiscoveryMode,
+} from '../types';
+import { formatSparqlIri } from '../core/sparql-escape';
 import { detectFormat, parseRdf } from '../core/worker/parsers';
+
+export { MAX_CBD_DEPTH, MIN_CBD_DEPTH };
 
 export type CacheStrategy = 'none' | 'memory' | 'localStorage' | 'indexedDB';
 
@@ -231,6 +240,12 @@ export function validateSourceRdfConfig(config: SourceRdfConfig, providedKeys: S
     throw new Error(`Unsupported discoveryMode '${String(config.discoveryMode)}'. Allowed: first, all`);
   }
 
+  if (config.depth !== undefined && !isValidCbdDepth(config.depth)) {
+    throw new Error(
+      `Invalid depth '${String(config.depth)}'. Must be a finite integer between ${MIN_CBD_DEPTH} and ${MAX_CBD_DEPTH}.`,
+    );
+  }
+
   if (!config.url?.trim()) {
     throw new Error('source-rdf requires a url (either attribute or config RDF property).');
   }
@@ -293,7 +308,9 @@ export function buildSparqlQuery(strategy: DataSourceStrategy, config: SourceRdf
 
 export function buildCbdConstructQuery(subject: string, depth: number): string {
   const formattedSubject = formatSparqlIri(subject);
-  const safeDepth = clampCbdDepth(depth);
+  const safeDepth = Number.isFinite(depth)
+    ? Math.min(MAX_CBD_DEPTH, Math.max(MIN_CBD_DEPTH, Math.floor(depth)))
+    : MIN_CBD_DEPTH;
   const constructLines = [`${formattedSubject} ?p ?o .`];
   const whereLines = [`${formattedSubject} ?p ?o .`];
 

@@ -146,7 +146,7 @@ describe('SparqlClient input validation', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('clamps CBD depth in extractCbd and sends validated SPARQL query', async () => {
+  it('validates CBD depth in extractCbd and sends formatted SPARQL query', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response('', {
         status: 200,
@@ -155,9 +155,18 @@ describe('SparqlClient input validation', () => {
     );
     const client = new SparqlClient({ endpoint: 'http://127.0.0.1/sparql' });
 
+    await expect(
+      client.extractCbd({
+        subject: 'https://example.org/s1',
+        depth: 50,
+        includeInverse: true,
+      }),
+    ).rejects.toThrow(RangeError);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
     await client.extractCbd({
       subject: 'https://example.org/s1',
-      depth: 50,
+      depth: 10,
       includeInverse: true,
     });
 

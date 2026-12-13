@@ -277,12 +277,12 @@ export default function LinkOrchestrationDocsPage() {
 
       <header className="border-b bg-white/80 dark:bg-slate-900/80 backdrop-blur-sm sticky top-0 z-50">
         <div className="container mx-auto px-4 py-4 flex items-center gap-3">
-          <Link href="/">
-            <Button variant="ghost" size="sm">
+          <Button variant="ghost" size="sm" asChild>
+            <Link href="/">
               <ArrowLeft className="h-4 w-4 mr-2" />
               Back
-            </Button>
-          </Link>
+            </Link>
+          </Button>
           <div className="h-10 w-10 rounded-lg bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center">
             <Workflow className="h-6 w-6 text-white" />
           </div>
@@ -291,11 +291,11 @@ export default function LinkOrchestrationDocsPage() {
             <p className="text-sm text-slate-500 dark:text-slate-400">Rule-driven link orchestration for RDF pipeline mounting</p>
           </div>
           <div className="ml-auto">
-            <Link href="/playground">
-              <Button variant="outline" size="sm">
+            <Button variant="outline" size="sm" asChild>
+              <Link href="/playground">
                 Playground
-              </Button>
-            </Link>
+              </Link>
+            </Button>
           </div>
         </div>
       </header>

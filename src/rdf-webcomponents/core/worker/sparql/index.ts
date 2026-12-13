@@ -14,7 +14,13 @@ import type {
   SparqlResults,
   SparqlBinding,
 } from '../../../types';
-import { serializeQuad, serializeTerm } from '../../../types';
+import {
+  assertValidCbdDepth,
+  MAX_CBD_DEPTH,
+  MIN_CBD_DEPTH,
+  serializeQuad,
+  serializeTerm,
+} from '../../../types';
 import { parseRdf } from '../parsers';
 import { generateRdfCacheKey } from '../../cache';
 import {
@@ -23,6 +29,8 @@ import {
   formatSparqlLimit,
   formatSparqlString,
 } from '../../sparql-escape';
+
+export { MAX_CBD_DEPTH, MIN_CBD_DEPTH };
 
 // ============================================================================
 // Data Factory
@@ -340,6 +348,7 @@ export class SparqlClient {
    */
   async extractCbd(options: CbdOptions): Promise<Quad[]> {
     const { subject, depth = 2, includeInverse = false } = options;
+    assertValidCbdDepth(depth);
     
     // Build CBD query
     const query = this.buildCbdQuery(subject, depth, includeInverse);
@@ -351,8 +360,9 @@ export class SparqlClient {
    */
   private buildCbdQuery(subject: string, depth: number, includeInverse: boolean): string {
     const formattedSubject = formatSparqlIri(subject);
-    const safeDepth = clampCbdDepth(depth);
+    const safeDepth = assertValidCbdDepth(depth);
     const lines: string[] = [];
+    const indent = '  ';
     
     // Base case: direct properties
     lines.push(`CONSTRUCT {`);
@@ -360,7 +370,6 @@ export class SparqlClient {
     
     // Add blank node traversal
     for (let i = 1; i <= safeDepth; i++) {
-      const indent = '  '.repeat(i + 1);
       lines.push(`${indent}?o${i - 1} ?p${i} ?o${i} .`);
     }
     
@@ -369,7 +378,6 @@ export class SparqlClient {
     
     // Add blank node traversal with filtering
     for (let i = 1; i <= safeDepth; i++) {
-      const indent = '  '.repeat(i + 1);
       const prevVar = i === 1 ? 'o' : `o${i - 1}`;
       lines.push(`${indent}OPTIONAL {`);
       lines.push(`${indent}  ?${prevVar} ?p${i} ?o${i} .`);
