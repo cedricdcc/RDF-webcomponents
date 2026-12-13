@@ -1,8 +1,30 @@
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+async function startServer(
+  handler: (req: http.IncomingMessage, res: http.ServerResponse) => void,
+): Promise<{ server: http.Server; port: number; close: () => Promise<void> }> {
+  const server = http.createServer(handler);
+  await new Promise<void>((resolve) => {
+    server.listen(0, '127.0.0.1', () => resolve());
+  });
+  const port = (server.address() as AddressInfo).port;
+  return {
+    server,
+    port,
+    close: () =>
+      new Promise<void>((resolve, reject) => {
+        server.close((err) => (err ? reject(err) : resolve()));
+      }),
+  };
+}
 
 describe('fetchRdfWithWrxFallback', () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.doUnmock('wrx');
     vi.resetModules();
   });
 
@@ -71,16 +93,13 @@ describe('fetchRdfWithWrxFallback', () => {
     const consoleWarnMock = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
     const { fetchRdfWithWrxFallback } = await import('./source-rdf-fetch');
-    const result = await fetchRdfWithWrxFallback('https://example.org/resource', {
-      Authorization: 'Bearer token',
-    });
+    const result = await fetchRdfWithWrxFallback('https://example.org/resource', {});
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledWith('https://example.org/resource', {
       headers: expect.objectContaining({
         Accept:
           'text/turtle,application/n-triples,application/n-quads,application/rdf+xml,application/ld+json,text/html',
-        Authorization: 'Bearer token',
       }),
     });
     expect(result.contentType).toBe('application/n-triples');
@@ -88,6 +107,45 @@ describe('fetchRdfWithWrxFallback', () => {
     expect(consoleWarnMock).toHaveBeenCalledWith(
       expect.stringContaining('wrx returned invalid or no RDF content for https://example.org/resource'),
     );
+  });
+
+  it('bypasses wrx for authenticated requests without mutating globalThis.fetch', async () => {
+    const extractRdfMock = vi.fn();
+    vi.doMock('wrx', () => ({
+      extractRDF: extractRdfMock,
+    }));
+
+    let fetchRefDuringCall: typeof globalThis.fetch | undefined;
+    const fetchMock = vi.fn().mockImplementation(async () => {
+      fetchRefDuringCall = globalThis.fetch;
+      return new Response('<https://example.org/s> <https://example.org/p> "o" .', {
+        status: 200,
+        headers: { 'Content-Type': 'application/n-triples' },
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { fetchRdfWithWrxFallback } = await import('./source-rdf-fetch');
+    const result = await fetchRdfWithWrxFallback('https://example.org/resource', {
+      Authorization: 'Bearer token',
+    });
+
+    expect(extractRdfMock).not.toHaveBeenCalled();
+    expect(fetchRefDuringCall).toBe(fetchMock);
+    expect(globalThis.fetch).toBe(fetchMock);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://example.org/resource',
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          Accept:
+            'text/turtle,application/n-triples,application/n-quads,application/rdf+xml,application/ld+json,text/html',
+          Authorization: 'Bearer token',
+        }),
+      }),
+    );
+    expect(result.contentType).toBe('application/n-triples');
+    expect(result.url).toBe('https://example.org/resource');
   });
 
   it('falls back to direct fetch when wrx throws', async () => {
@@ -174,5 +232,197 @@ describe('fetchRdfWithWrxFallback', () => {
       applyCorsProxy('https://example.org/a.ttl', 'https://proxy.local/fetch?target={url}&raw=1'),
     ).toBe('https://proxy.local/fetch?target=https%3A%2F%2Fexample.org%2Fa.ttl&raw=1');
     expect(applyCorsProxy('/demo/people.ttl', 'https://corsproxy.io/?url=')).toBe('/demo/people.ttl');
+  });
+
+  it('does not leak custom headers, corsProxy, or response metadata to concurrent globalThis.fetch calls', async () => {
+    const extractRdfMock = vi.fn();
+    const parseRfc8288LinkHeaderMock = vi.fn((header: string, baseUri: string) => {
+      const match = /<([^>]+)>;\s*rel="([^"]+)"/.exec(header);
+      if (!match) return [];
+      return [{ href: match[1], rel: [match[2]], anchor: baseUri }];
+    });
+    const parseHtmlDiscoveryMock = vi.fn(() => ({
+      links: [{ href: 'https://unrelated.example/html-secret.ttl', rel: ['describedby'] }],
+      embeddedRdf: [],
+      selfConceptualUri: null,
+    }));
+    vi.doMock('wrx', () => ({
+      extractRDF: extractRdfMock,
+      parseRfc8288LinkHeader: parseRfc8288LinkHeaderMock,
+      parseHtmlDiscovery: parseHtmlDiscoveryMock,
+    }));
+
+    let releaseTargetResponse!: () => void;
+    const targetReleasePromise = new Promise<void>((resolve) => {
+      releaseTargetResponse = resolve;
+    });
+    let markTargetStarted!: () => void;
+    const targetRequestStarted = new Promise<void>((resolve) => {
+      markTargetStarted = resolve;
+    });
+
+    const targetHeadersReceived: http.IncomingHttpHeaders[] = [];
+    const unrelatedHeadersReceived: http.IncomingHttpHeaders[] = [];
+    const proxyRequestedUrls: string[] = [];
+
+    const targetServer = await startServer(async (req, res) => {
+      targetHeadersReceived.push({ ...req.headers });
+      markTargetStarted();
+      await targetReleasePromise;
+      res.writeHead(200, {
+        'Content-Type': 'text/turtle',
+        Link: '<https://example.org/target-meta.ttl>; rel="describedby"; type="text/turtle"',
+      });
+      res.end('@prefix ex: <https://example.org/> . ex:target ex:ok "yes" .');
+    });
+
+    const unrelatedServer = await startServer((req, res) => {
+      unrelatedHeadersReceived.push({ ...req.headers });
+      res.writeHead(200, {
+        'Content-Type': 'text/html',
+        Link: '<https://unrelated.example/secret.ttl>; rel="describedby"',
+      });
+      res.end('<html><head><link rel="describedby" href="https://unrelated.example/html-secret.ttl" /></head></html>');
+    });
+
+    const proxyServer = await startServer(async (req, res) => {
+      const reqUrl = new URL(req.url ?? '/', 'http://127.0.0.1');
+      const proxiedTarget = reqUrl.searchParams.get('url') ?? '';
+      proxyRequestedUrls.push(proxiedTarget);
+
+      const upstreamHeaders: Record<string, string> = {};
+      if (typeof req.headers['x-canary-auth'] === 'string') {
+        upstreamHeaders['x-canary-auth'] = req.headers['x-canary-auth'];
+      }
+      if (typeof req.headers.accept === 'string') {
+        upstreamHeaders.accept = req.headers.accept;
+      }
+
+      const upstreamRes = await fetch(proxiedTarget, { headers: upstreamHeaders });
+      const body = await upstreamRes.text();
+      const responseHeaders: Record<string, string> = {
+        'Content-Type': upstreamRes.headers.get('content-type') ?? 'text/plain',
+      };
+      const linkHdr = upstreamRes.headers.get('link');
+      if (linkHdr) {
+        responseHeaders.Link = linkHdr;
+      }
+      res.writeHead(upstreamRes.status, responseHeaders);
+      res.end(body);
+    });
+
+    try {
+      const originalFetch = globalThis.fetch;
+      const { fetchRdfWithWrx } = await import('./source-rdf-fetch');
+
+      const targetUrl = `http://127.0.0.1:${targetServer.port}/resource.ttl`;
+      const wrxPromise = fetchRdfWithWrx(
+        targetUrl,
+        { 'X-Canary-Auth': 'canary-marker-token-9f8e7d' },
+        { mode: 'first', corsProxy: `http://127.0.0.1:${proxyServer.port}/proxy?url=` },
+      );
+
+      await targetRequestStarted;
+      expect(globalThis.fetch).toBe(originalFetch);
+
+      const unrelatedRes = await globalThis.fetch(
+        `http://127.0.0.1:${unrelatedServer.port}/unrelated-api`,
+      );
+      expect(unrelatedRes.ok).toBe(true);
+      await unrelatedRes.text();
+
+      releaseTargetResponse();
+      const result = await wrxPromise;
+
+      expect(extractRdfMock).not.toHaveBeenCalled();
+      expect(unrelatedHeadersReceived).toHaveLength(1);
+      expect(unrelatedHeadersReceived[0]['x-canary-auth']).toBeUndefined();
+      expect(proxyRequestedUrls).toEqual([targetUrl]);
+      expect(
+        proxyRequestedUrls.some((url) => url.includes(String(unrelatedServer.port))),
+      ).toBe(false);
+      expect(targetHeadersReceived).toHaveLength(1);
+      expect(targetHeadersReceived[0]['x-canary-auth']).toBe('canary-marker-token-9f8e7d');
+
+      expect(result.hits[0].content).toContain('ex:target ex:ok "yes"');
+      expect(result.hits[0].url).toBe(targetUrl);
+      expect(parseHtmlDiscoveryMock).not.toHaveBeenCalled();
+      expect(parseRfc8288LinkHeaderMock).toHaveBeenCalledTimes(1);
+      expect(
+        result.discovery.linkRelations.some((r) => r.href.includes('unrelated.example')),
+      ).toBe(false);
+      expect(
+        result.discovery.linkRelations.some((r) => r.href === 'https://example.org/target-meta.ttl'),
+      ).toBe(true);
+    } finally {
+      await Promise.all([targetServer.close(), unrelatedServer.close(), proxyServer.close()]);
+    }
+  });
+
+  it('strips User-Agent header in browser environments', async () => {
+    vi.doMock('wrx', () => ({
+      extractRDF: vi.fn(),
+    }));
+    vi.stubGlobal('window', { location: { href: 'https://app.example.org/', origin: 'https://app.example.org' } });
+
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response('@prefix ex: <https://example.org/> . ex:a ex:b ex:c .', {
+        status: 200,
+        headers: { 'Content-Type': 'text/turtle' },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { fetchRdfWithWrx } = await import('./source-rdf-fetch');
+    await fetchRdfWithWrx('https://protected.example.org/data.ttl', {
+      Authorization: 'Bearer secret',
+      'User-Agent': 'custom-agent/1.0',
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const sentHeaders = init.headers as Record<string, string>;
+    expect(sentHeaders.Authorization).toBe('Bearer secret');
+    expect(
+      Object.keys(sentHeaders).some((k) => k.toLowerCase() === 'user-agent'),
+    ).toBe(false);
+  });
+
+  it('strips custom headers on cross-origin redirects', async () => {
+    vi.doMock('wrx', () => ({
+      extractRDF: vi.fn(),
+    }));
+    const destHeadersReceived: http.IncomingHttpHeaders[] = [];
+    const originHeadersReceived: http.IncomingHttpHeaders[] = [];
+
+    const destServer = await startServer((req, res) => {
+      destHeadersReceived.push({ ...req.headers });
+      res.writeHead(200, { 'Content-Type': 'text/turtle' });
+      res.end('@prefix ex: <https://example.org/> . ex:redirected ex:ok "true" .');
+    });
+
+    const originServer = await startServer((req, res) => {
+      originHeadersReceived.push({ ...req.headers });
+      res.writeHead(302, {
+        Location: `http://127.0.0.1:${destServer.port}/final.ttl`,
+      });
+      res.end();
+    });
+
+    try {
+      const { fetchRdfWithWrx } = await import('./source-rdf-fetch');
+      const result = await fetchRdfWithWrx(
+        `http://127.0.0.1:${originServer.port}/start.ttl`,
+        { 'X-Canary-Auth': 'origin-only-secret' },
+      );
+
+      expect(originHeadersReceived).toHaveLength(1);
+      expect(originHeadersReceived[0]['x-canary-auth']).toBe('origin-only-secret');
+      expect(destHeadersReceived).toHaveLength(1);
+      expect(destHeadersReceived[0]['x-canary-auth']).toBeUndefined();
+      expect(result.hits[0].content).toContain('ex:redirected ex:ok "true"');
+    } finally {
+      await Promise.all([originServer.close(), destServer.close()]);
+    }
   });
 });
