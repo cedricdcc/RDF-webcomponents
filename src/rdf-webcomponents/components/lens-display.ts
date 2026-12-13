@@ -161,15 +161,7 @@ export class TemplateEngine {
           const value = trimmedPath === 'this' ? data : this.getNestedValue(data, trimmedPath);
           const rendered =
             pipes.length > 0 ? applyTemplatePipes(value, pipes.join('|')) : String(value ?? '');
-          parts.push(
-            DOMPurify.sanitize(rendered, {
-              CUSTOM_ELEMENT_HANDLING: {
-                tagNameCheck: /^ui-[a-z0-9-]+$/,
-                attributeNameCheck: /^(?!on|(?:formaction|srcdoc|dynsrc|lowsrc|ping|is)$)[a-z0-9-]+$/i,
-                allowCustomizedBuiltInElements: false,
-              },
-            }),
-          );
+          parts.push(this.sanitizeHtml(rendered));
           cursor = tripleBraceRe.lastIndex;
           continue;
         }
@@ -440,6 +432,19 @@ export class TemplateEngine {
     }
 
     return String(value);
+  }
+
+  /**
+   * Sanitizes HTML while preserving <ui-*> custom elements
+   */
+  private sanitizeHtml(html: string): string {
+    return DOMPurify.sanitize(html, {
+      CUSTOM_ELEMENT_HANDLING: {
+        tagNameCheck: /^ui-[a-z0-9-]+$/,
+        attributeNameCheck: /^(?!on|(?:formaction|srcdoc|dynsrc|lowsrc|ping|is)$)[a-z0-9-]+$/i,
+        allowCustomizedBuiltInElements: false,
+      },
+    });
   }
 
   /**
