@@ -33,6 +33,11 @@ import {
   type VisualBlock,
 } from "@/lib/gemini/block-converter";
 import type { WrxDiscoveryMetadata, WrxDiscoveryMode } from "@/rdf-webcomponents/types";
+import {
+  serializeRdfLensConfig,
+  serializeShaclNodeShape,
+  serializeSourceRdfConfig,
+} from "@/rdf-webcomponents/core/turtle-serializer";
 
 type RuntimeConfig = {
   dataUrl: string;
@@ -454,73 +459,54 @@ export default function DemoPage() {
   const templateTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const urlsRef = useRef<string[]>([]);
 
-  const toTurtleString = (value: string) =>
-    `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n")}"`;
-
-  const toIriOrString = (value: string) => {
-    const trimmed = value.trim();
-    if (/^(https?|urn|blob):/i.test(trimmed)) {
-      return `<${trimmed}>`;
-    }
-    return toTurtleString(trimmed);
-  };
-
   const buildSourceConfigRdf = (sourceUrl: string) => {
-    const triples: string[] = [
-      `srdf:url ${toIriOrString(sourceUrl)}`,
-      `srdf:strategy ${toTurtleString(dataStrategy)}`,
-    ];
-
-    if (dataFormat) {
-      triples.push(`srdf:format ${toTurtleString(dataFormat)}`);
-    }
-
-    if (dataStrategy === "file" || dataStrategy === "wrx") {
-      triples.push(`srdf:discoveryMode ${toTurtleString(wrxDiscoveryMode)}`);
-      if (wrxCorsProxy.trim()) {
-        triples.push(`srdf:corsProxy ${toTurtleString(wrxCorsProxy.trim())}`);
-      }
-    }
-
-    if (dataStrategy === "sparql") {
-      if (sparqlSelectorMode === "subjectClass" && subjectClass.trim()) {
-        triples.push(`srdf:subjectClass ${toIriOrString(subjectClass)}`);
-      }
-      if (sparqlSelectorMode === "subject" && subjectValue.trim()) {
-        triples.push(`srdf:subject ${toIriOrString(subjectValue)}`);
-      }
-      if (sparqlSelectorMode === "subjectQuery" && subjectQuery.trim()) {
-        triples.push(`srdf:subjectQuery ${toTurtleString(subjectQuery.trim())}`);
-      }
-    }
-
-    if (dataStrategy === "cbd") {
-      if (subjectValue.trim()) {
-        triples.push(`srdf:subject ${toIriOrString(subjectValue)}`);
-      }
-      const parsedDepth = Number(cbdDepth);
-      if (Number.isFinite(parsedDepth) && parsedDepth > 0) {
-        triples.push(`srdf:depth ${Math.floor(parsedDepth)}`);
-      }
-    }
-
-    return `@prefix srdf: <https://cedricdcc.github.io/RDF-webcomponents/ns/source-rdf.ttl#> .\n\n[] a srdf:SourceRdfConfig ;\n  ${triples.join(
-      ' ;\n  '
-    )} .`;
+    const parsedDepth = Number(cbdDepth);
+    return serializeSourceRdfConfig({
+      url: sourceUrl.trim(),
+      strategy: dataStrategy,
+      format: dataFormat || undefined,
+      discoveryMode:
+        dataStrategy === "file" || dataStrategy === "wrx"
+          ? wrxDiscoveryMode
+          : undefined,
+      corsProxy:
+        (dataStrategy === "file" || dataStrategy === "wrx") && wrxCorsProxy.trim()
+          ? wrxCorsProxy.trim()
+          : undefined,
+      subjectClass:
+        dataStrategy === "sparql" &&
+        sparqlSelectorMode === "subjectClass" &&
+        subjectClass.trim()
+          ? subjectClass.trim()
+          : undefined,
+      subject:
+        (dataStrategy === "sparql" &&
+          sparqlSelectorMode === "subject" &&
+          subjectValue.trim()) ||
+        (dataStrategy === "cbd" && subjectValue.trim())
+          ? subjectValue.trim()
+          : undefined,
+      subjectQuery:
+        dataStrategy === "sparql" &&
+        sparqlSelectorMode === "subjectQuery" &&
+        subjectQuery.trim()
+          ? subjectQuery.trim()
+          : undefined,
+      depth:
+        dataStrategy === "cbd" && Number.isFinite(parsedDepth) && parsedDepth > 0
+          ? Math.floor(parsedDepth)
+          : undefined,
+    });
   };
 
   const buildLensConfigRdf = (shapeUrl: string, shapeClsParam?: string, multParam?: boolean) => {
     const finalShapeCls = shapeClsParam !== undefined ? shapeClsParam : shapeClass;
     const finalMult = multParam !== undefined ? multParam : multiple;
-    const triples: string[] = [
-      `lrdf:shapeFile ${toIriOrString(shapeUrl)}`,
-      `lrdf:shapeClass ${toIriOrString(finalShapeCls)}`,
-      `lrdf:multiple ${finalMult}`,
-    ];
-
-    return `@prefix lrdf: <https://cedricdcc.github.io/RDF-webcomponents/ns/rdf-lens.ttl#> .\n\n[] a lrdf:RdfLensConfig ;\n  ${triples.join(
-      ' ;\n  '
-    )} .`;
+    return serializeRdfLensConfig({
+      shapeFile: shapeUrl.trim(),
+      shapeClass: finalShapeCls.trim(),
+      multiple: finalMult,
+    });
   };
 
   const previewSourceUrl = useMemo(() => {
@@ -610,24 +596,10 @@ export default function DemoPage() {
   const generateShaclForClasses = (classUris: string[], primaryClass: string, currentClassesData?: any) => {
     const dataObj = currentClassesData || analyzedClasses;
     const classes = classUris.length > 0 ? classUris : [primaryClass];
-    const primaryLocalName = primaryClass.split(/[#/]/).pop() || "Shape";
-    const shapeUri = `ex:${primaryLocalName}Shape`;
-    
-    let shacl = `@prefix sh: <http://www.w3.org/ns/shacl#> .\n`;
-    shacl += `@prefix ex: <http://example.org/> .\n`;
-    shacl += `@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .\n\n`;
-    shacl += `${shapeUri} a sh:NodeShape ;\n`;
-    
-    const targetClassStr = classes.map(clazz => {
-      const isAbsolute = clazz.startsWith('http://') || clazz.startsWith('https://');
-      return isAbsolute ? `<${clazz}>` : clazz;
-    }).join(" , ");
-    
-    shacl += `  sh:targetClass ${targetClassStr} ;\n`;
-    
+
     // Merge properties from all target classes
     const mergedProperties: Record<string, any> = {};
-    classes.forEach(clazz => {
+    classes.forEach((clazz) => {
       const classData = dataObj[clazz];
       if (classData && classData.properties) {
         Object.entries(classData.properties).forEach(([pred, details]) => {
@@ -635,42 +607,20 @@ export default function DemoPage() {
         });
       }
     });
-    
-    const propEntries = Object.entries(mergedProperties);
-    if (propEntries.length === 0) {
-      shacl += `  sh:property [ ] .`;
-    } else {
-      shacl += `  sh:property `;
-      const propBlocks = propEntries.map(([pred, details]: [string, any], index) => {
-        const predLocal = pred.split(/[#/]/).pop() || "property";
-        const observedType = details.observedTypes[0] || "";
-        
-        let propStr = `[\n`;
-        propStr += `    sh:name "${predLocal}" ;\n`;
-        
-        const pathUri = pred.startsWith('http://') || pred.startsWith('https://') ? `<${pred}>` : pred;
-        propStr += `    sh:path ${pathUri} ;\n`;
-        
-        if (observedType.startsWith('http://www.w3.org/2001/XMLSchema#')) {
-          propStr += `    sh:datatype <${observedType}> ;\n`;
-        } else if (observedType === 'IRI') {
-          propStr += `    sh:datatype xsd:anyURI ;\n`;
-        } else {
-          propStr += `    sh:datatype xsd:string ;\n`;
-        }
-        
-        propStr += `    sh:minCount 1 ;\n`;
-        propStr += `    sh:maxCount 1 ;\n`;
-        propStr += `  ]`;
-        
-        if (index > 0) {
-          return `    ` + propStr;
-        }
-        return propStr;
-      });
-      shacl += propBlocks.join(' , \n') + ' .';
-    }
-    return shacl;
+
+    const properties = Object.entries(mergedProperties).map(([pred, details]: [string, any]) => ({
+      name: pred.split(/[#/]/).pop() || "property",
+      path: pred,
+      observedType: details?.observedTypes?.[0] || "",
+      minCount: 1,
+      maxCount: 1,
+    }));
+
+    return serializeShaclNodeShape({
+      primaryClass,
+      targetClasses: classes,
+      properties,
+    });
   };
 
   const generateTemplateForClass = (classUri: string, properties: Record<string, any>) => {
