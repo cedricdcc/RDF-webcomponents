@@ -97,6 +97,20 @@ type LinkRecord = {
   inlineTemplateBlobUrl?: string;
 };
 
+type CompiledRule = {
+  rule: LinkOrchestrationRule;
+  match: LinkMatchRule;
+  urlPatternRegex: RegExp | null;
+  urlRegex: RegExp | null;
+};
+
+type ScanContext = {
+  root: ParentNode;
+  xpathCache: Map<string, Set<Node>>;
+  urlCache: Map<HTMLAnchorElement, URL | null>;
+  contentTypeCache: Map<HTMLAnchorElement, LinkContentType>;
+};
+
 const ORCHESTRATED_ATTR = 'data-orchestrated';
 const ORCHESTRATOR_OWNER_ATTR = 'data-orchestrator-owner';
 const ORCHESTRATOR_STATE_ATTR = 'data-orchestrator-state';
@@ -139,6 +153,7 @@ export class LinkOrchestration extends LitElement {
   private _records = new Map<HTMLAnchorElement, LinkRecord>();
   private _ownerId = `orchestrator-${Math.random().toString(36).slice(2, 10)}`;
   private _resolvedConfig: LinkOrchestrationConfig = { rules: [] };
+  private _compiledRules: CompiledRule[] = [];
   private _configOverride: LinkOrchestrationConfig | null = null;
   private _isConnected = false;
 
@@ -204,6 +219,7 @@ export class LinkOrchestration extends LitElement {
     try {
       const config = await this._resolveConfig();
       this._resolvedConfig = config;
+      this._compiledRules = this._compileRules(config.rules);
 
       if (typeof config.debounceMs === 'number') {
         this.debounceMs = config.debounceMs;
@@ -231,11 +247,14 @@ export class LinkOrchestration extends LitElement {
       scope: this._isGlobal() ? 'document' : 'descendants',
     });
 
+    const context = this._createScanContext();
     const candidates = this._collectCandidates();
-    const matched = this._matchCandidates(candidates);
+    const { matches: matched, candidateMatches } = this._matchCandidates(candidates, context);
 
     for (const [link, record] of this._records.entries()) {
-      const expectedRule = this._findFirstMatchingRule(link);
+      const expectedRule = candidateMatches.has(link)
+        ? (candidateMatches.get(link) ?? null)
+        : this._findFirstMatchingRule(link, context);
       if (!expectedRule || expectedRule.id !== record.ruleId) {
         this._rollbackLink(link);
       }
@@ -338,13 +357,19 @@ export class LinkOrchestration extends LitElement {
   private _collectCandidates(): HTMLAnchorElement[] {
     const root = this._scopeRoot();
     const links = Array.from(root.querySelectorAll<HTMLAnchorElement>('a[href]'));
+    const isGlobal = this._isGlobal();
+    const bodyOrchestrators = isGlobal
+      ? Array.from(document.querySelectorAll('body link-orchestration')).filter(
+          (orchestrator) => orchestrator !== this,
+        )
+      : [];
 
     return links.filter(link => {
       if (!this.allowRecursive && link.closest(`[${ORCHESTRATED_INSTANCE_ATTR}="true"]`)) {
         return false;
       }
 
-      if (this._isGlobal() && this._isOwnedByBodyOrchestrator(link)) {
+      if (isGlobal && this._isOwnedByBodyOrchestrator(link, bodyOrchestrators)) {
         return false;
       }
 
@@ -357,26 +382,79 @@ export class LinkOrchestration extends LitElement {
     });
   }
 
-  private _matchCandidates(candidates: HTMLAnchorElement[]): Array<{ link: HTMLAnchorElement; rule: LinkOrchestrationRule }> {
+  private _createScanContext(): ScanContext {
+    return {
+      root: this._scopeRoot(),
+      xpathCache: new Map<string, Set<Node>>(),
+      urlCache: new Map<HTMLAnchorElement, URL | null>(),
+      contentTypeCache: new Map<HTMLAnchorElement, LinkContentType>(),
+    };
+  }
+
+  private _compileRules(rules: LinkOrchestrationRule[]): CompiledRule[] {
+    const compiled: CompiledRule[] = [];
+
+    for (const rule of rules) {
+      if (!rule || !rule.id || rule.enabled === false) {
+        continue;
+      }
+
+      const match = rule.match;
+      if (!match || match.enabled === false) {
+        continue;
+      }
+
+      const urlPatternRegex = match.urlPattern ? this._compileGlob(match.urlPattern) : null;
+
+      let urlRegex: RegExp | null = null;
+      if (match.urlRegex) {
+        try {
+          urlRegex = new RegExp(match.urlRegex);
+        } catch {
+          continue;
+        }
+      }
+
+      compiled.push({
+        rule,
+        match,
+        urlPatternRegex,
+        urlRegex,
+      });
+    }
+
+    return compiled;
+  }
+
+  private _matchCandidates(
+    candidates: HTMLAnchorElement[],
+    context: ScanContext,
+  ): {
+    matches: Array<{ link: HTMLAnchorElement; rule: LinkOrchestrationRule }>;
+    candidateMatches: Map<HTMLAnchorElement, LinkOrchestrationRule | null>;
+  } {
     const matches: Array<{ link: HTMLAnchorElement; rule: LinkOrchestrationRule }> = [];
+    const candidateMatches = new Map<HTMLAnchorElement, LinkOrchestrationRule | null>();
 
     for (const link of candidates) {
-      const rule = this._findFirstMatchingRule(link);
+      const rule = this._findFirstMatchingRule(link, context);
+      candidateMatches.set(link, rule);
       if (rule) {
         matches.push({ link, rule });
       }
     }
 
-    return matches;
+    return { matches, candidateMatches };
   }
 
-  private _findFirstMatchingRule(link: HTMLAnchorElement): LinkOrchestrationRule | null {
-    for (const rule of this._resolvedConfig.rules) {
-      if (!rule || !rule.id || rule.enabled === false) {
-        continue;
-      }
-      if (this._matchesRule(link, rule)) {
-        return rule;
+  private _findFirstMatchingRule(
+    link: HTMLAnchorElement,
+    context: ScanContext,
+  ): LinkOrchestrationRule | null {
+    const href = link.href;
+    for (const compiledRule of this._compiledRules) {
+      if (this._matchesRule(link, href, compiledRule, context)) {
+        return compiledRule.rule;
       }
     }
 
@@ -413,11 +491,13 @@ export class LinkOrchestration extends LitElement {
     });
   }
 
-  private _matchesRule(link: HTMLAnchorElement, rule: LinkOrchestrationRule): boolean {
-    const match = rule.match;
-    if (!match || match.enabled === false) {
-      return false;
-    }
+  private _matchesRule(
+    link: HTMLAnchorElement,
+    href: string,
+    compiledRule: CompiledRule,
+    context: ScanContext,
+  ): boolean {
+    const { rule, match, urlPatternRegex, urlRegex } = compiledRule;
 
     if (match.css) {
       try {
@@ -429,7 +509,7 @@ export class LinkOrchestration extends LitElement {
       }
     }
 
-    if (match.xpath && !this._matchesXPath(link, match.xpath)) {
+    if (match.xpath && !this._matchesXPath(link, match.xpath, context)) {
       return false;
     }
 
@@ -443,66 +523,85 @@ export class LinkOrchestration extends LitElement {
       }
     }
 
-    if (match.urlPattern && !this._globMatch(link.href, match.urlPattern)) {
+    if (urlPatternRegex && !urlPatternRegex.test(href)) {
       return false;
     }
 
-    if (match.urlRegex) {
-      let regex: RegExp;
-      try {
-        regex = new RegExp(match.urlRegex);
-      } catch {
-        return false;
-      }
-      if (!regex.test(link.href)) {
-        return false;
-      }
+    if (urlRegex && !urlRegex.test(href)) {
+      return false;
     }
 
     if (match.hostEquals) {
-      const url = this._safeUrl(link.href);
+      const url = this._getLinkUrl(link, href, context);
       if (!url || url.hostname !== match.hostEquals) {
         return false;
       }
     }
 
     if (match.pathStartsWith) {
-      const url = this._safeUrl(link.href);
+      const url = this._getLinkUrl(link, href, context);
       if (!url || !url.pathname.startsWith(match.pathStartsWith)) {
         return false;
       }
     }
 
-    const contentType = rule.overrideContentType || this._detectContentType(link);
-    if (match.contentType && contentType !== match.contentType) {
-      return false;
+    if (match.contentType) {
+      const contentType = rule.overrideContentType || this._getContentType(link, context);
+      if (contentType !== match.contentType) {
+        return false;
+      }
     }
 
     return true;
   }
 
-  private _matchesXPath(link: HTMLAnchorElement, xpath: string): boolean {
-    try {
-      const root = this._scopeRoot();
-      const result = document.evaluate(
-        xpath,
-        root,
-        null,
-        XPathResult.ORDERED_NODE_SNAPSHOT_TYPE,
-        null,
-      );
+  private _matchesXPath(link: HTMLAnchorElement, xpath: string, context: ScanContext): boolean {
+    let matchedNodes = context.xpathCache.get(xpath);
+    if (!matchedNodes) {
+      matchedNodes = new Set<Node>();
+      try {
+        const result = document.evaluate(
+          xpath,
+          context.root,
+          null,
+          XPathResult.ORDERED_NODE_SNAPSHOT_TYPE,
+          null,
+        );
 
-      for (let i = 0; i < result.snapshotLength; i += 1) {
-        const node = result.snapshotItem(i);
-        if (node === link) {
-          return true;
+        for (let i = 0; i < result.snapshotLength; i += 1) {
+          const node = result.snapshotItem(i);
+          if (node) {
+            matchedNodes.add(node);
+          }
         }
+      } catch {
+        // Cache invalid XPath expressions as an empty set for this scan pass.
       }
-    } catch {
-      return false;
+      context.xpathCache.set(xpath, matchedNodes);
     }
 
-    return false;
+    return matchedNodes.has(link);
+  }
+
+  private _getLinkUrl(link: HTMLAnchorElement, href: string, context: ScanContext): URL | null {
+    if (context.urlCache.has(link)) {
+      return context.urlCache.get(link) ?? null;
+    }
+
+    const url = this._safeUrl(href);
+    context.urlCache.set(link, url);
+    return url;
+  }
+
+  private _getContentType(link: HTMLAnchorElement, context: ScanContext): LinkContentType {
+    const cached = context.contentTypeCache.get(link);
+    if (cached) {
+      return cached;
+    }
+
+    const detected = this._detectContentType(link);
+    context.contentTypeCache.set(link, detected);
+    return detected;
   }
 
   private _safeUrl(value: string): URL | null {
@@ -513,12 +612,11 @@ export class LinkOrchestration extends LitElement {
     }
   }
 
-  private _globMatch(value: string, pattern: string): boolean {
+  private _compileGlob(pattern: string): RegExp {
     const escaped = pattern
       .replace(/[.+^${}()|[\]\\]/g, '\\$&')
       .replace(/\*/g, '.*');
-    const regex = new RegExp(`^${escaped}$`);
-    return regex.test(value);
+    return new RegExp(`^${escaped}$`);
   }
 
   private _detectContentType(link: HTMLAnchorElement): LinkContentType {
@@ -970,10 +1068,15 @@ export class LinkOrchestration extends LitElement {
     return this.parentElement?.tagName === 'HEAD';
   }
 
-  private _isOwnedByBodyOrchestrator(link: HTMLAnchorElement): boolean {
-    const orchestrators = Array.from(document.querySelectorAll('body link-orchestration'));
-    for (const orchestrator of orchestrators) {
-      if (orchestrator !== this && orchestrator.contains(link)) {
+  private _isOwnedByBodyOrchestrator(
+    link: HTMLAnchorElement,
+    bodyOrchestrators: Element[],
+  ): boolean {
+    if (bodyOrchestrators.length === 0) {
+      return false;
+    }
+    for (const orchestrator of bodyOrchestrators) {
+      if (orchestrator.contains(link)) {
         return true;
       }
     }
