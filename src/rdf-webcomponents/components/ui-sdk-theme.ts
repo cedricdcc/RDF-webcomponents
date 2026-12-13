@@ -136,13 +136,33 @@ export const UI_SDK_THEME_CSS = `
   ui-dialog {
     display: inline-block;
   }
+  ui-tabs-tab button:focus-visible,
+  ui-accordion-trigger button:focus-visible,
+  ui-collapsible-trigger button:focus-visible,
+  ui-popover-trigger button:focus-visible,
+  ui-dialog-trigger button:focus-visible,
+  ui-tooltip-trigger button:focus-visible,
+  ui-hover-card-trigger button:focus-visible,
+  ui-dialog-close button:focus-visible,
+  ui-popover-close button:focus-visible,
+  ui-carousel-previous button:focus-visible,
+  ui-carousel-next button:focus-visible,
+  ui-segmented-control-item button:focus-visible,
+  ui-pagination-link button:focus-visible,
+  ui-pagination-previous button:focus-visible,
+  ui-pagination-next button:focus-visible,
+  ui-rating-item:focus-visible {
+    outline: 2px solid var(--rdf-a2ui-focus-ring, var(--rdf-focus-ring, #0369a1));
+    outline-offset: 2px;
+  }
+
   ui-popover-trigger button,
   ui-dialog-trigger button,
   ui-tooltip-trigger button,
   ui-hover-card-trigger button {
-    border: 1px solid #cbd5e1;
-    background: #f8fafc;
-    color: #0369a1;
+    border: 1px solid var(--rdf-a2ui-border, #cbd5e1);
+    background: var(--rdf-a2ui-surface-subtle, #f8fafc);
+    color: var(--rdf-a2ui-link, var(--rdf-link, #0369a1));
     border-radius: 0.4rem;
     padding: 0.25rem 0.55rem;
     font-size: 0.78rem;
@@ -224,7 +244,7 @@ export const UI_SDK_THEME_CSS = `
     height: 40px;
     border-radius: 9999px;
     overflow: hidden;
-    background: linear-gradient(135deg, #0284c7, #6366f1);
+    background: var(--rdf-a2ui-avatar-bg, linear-gradient(135deg, #0369a1, #4338ca));
     color: #ffffff;
     font-weight: 700;
     font-size: 0.85rem;
@@ -254,7 +274,7 @@ export const UI_SDK_THEME_CSS = `
   ui-progress-label {
     font-size: 0.76rem;
     font-weight: 600;
-    color: #475569;
+    color: var(--rdf-a2ui-muted, var(--rdf-muted, #475569));
     display: flex;
     justify-content: space-between;
   }
@@ -264,7 +284,7 @@ export const UI_SDK_THEME_CSS = `
     width: 100%;
     height: 8px;
     border-radius: 9999px;
-    background: #e2e8f0;
+    background: var(--rdf-a2ui-border, #cbd5e1);
     overflow: hidden;
   }
   ui-meter-indicator,
@@ -272,7 +292,7 @@ export const UI_SDK_THEME_CSS = `
     display: block;
     height: 100%;
     border-radius: 9999px;
-    background: linear-gradient(90deg, #0284c7, #14b8a6);
+    background: linear-gradient(90deg, #0369a1, #0f766e);
     width: var(--ui-meter-percent, var(--ui-progress-percent, 60%));
   }
 
@@ -284,11 +304,11 @@ export const UI_SDK_THEME_CSS = `
   ui-rating-item {
     cursor: pointer;
     font-size: 1rem;
-    color: #cbd5e1;
+    color: var(--rdf-a2ui-rating-empty, var(--rdf-rating-empty, #64748b));
   }
   ui-rating-item[data-filled],
   ui-rating-item[aria-checked="true"] {
-    color: #f59e0b;
+    color: var(--rdf-a2ui-rating-filled, var(--rdf-rating-filled, #b45309));
   }
 
   ui-timeline {
@@ -315,19 +335,19 @@ export const UI_SDK_THEME_CSS = `
     display: block;
     font-family: ui-monospace, monospace;
     font-size: 0.72rem;
-    color: #0369a1;
+    color: var(--rdf-a2ui-accent, var(--rdf-accent, #0369a1));
     font-weight: 600;
   }
   ui-timeline-title {
     display: block;
     font-size: 0.85rem;
     font-weight: 600;
-    color: #0f172a;
+    color: var(--rdf-a2ui-fg, var(--rdf-fg, #0f172a));
   }
   ui-timeline-description {
     display: block;
     font-size: 0.78rem;
-    color: #475569;
+    color: var(--rdf-a2ui-muted, var(--rdf-muted, #475569));
   }
 
   ui-carousel {

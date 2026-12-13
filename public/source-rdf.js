@@ -1816,6 +1816,1840 @@ var require_buffer = __commonJS({
   }
 });
 
+// node_modules/n3/src/IRIs.js
+var RDF, XSD, SWAP, IRIs_default;
+var init_IRIs = __esm({
+  "node_modules/n3/src/IRIs.js"() {
+    "use strict";
+    RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
+    XSD = "http://www.w3.org/2001/XMLSchema#";
+    SWAP = "http://www.w3.org/2000/10/swap/";
+    IRIs_default = {
+      xsd: {
+        decimal: `${XSD}decimal`,
+        boolean: `${XSD}boolean`,
+        double: `${XSD}double`,
+        integer: `${XSD}integer`,
+        string: `${XSD}string`
+      },
+      rdf: {
+        type: `${RDF}type`,
+        nil: `${RDF}nil`,
+        first: `${RDF}first`,
+        rest: `${RDF}rest`,
+        langString: `${RDF}langString`,
+        dirLangString: `${RDF}dirLangString`,
+        reifies: `${RDF}reifies`
+      },
+      owl: {
+        sameAs: "http://www.w3.org/2002/07/owl#sameAs"
+      },
+      r: {
+        forSome: `${SWAP}reify#forSome`,
+        forAll: `${SWAP}reify#forAll`
+      },
+      log: {
+        implies: `${SWAP}log#implies`,
+        isImpliedBy: `${SWAP}log#isImpliedBy`
+      }
+    };
+  }
+});
+
+// node_modules/n3/src/N3Lexer.js
+var import_buffer, xsd, escapeSequence, escapeReplacements, illegalIriChars, lineModeRegExps, invalidRegExp, N3Lexer;
+var init_N3Lexer = __esm({
+  "node_modules/n3/src/N3Lexer.js"() {
+    "use strict";
+    import_buffer = __toESM(require_buffer());
+    init_IRIs();
+    ({ xsd } = IRIs_default);
+    escapeSequence = /\\u([a-fA-F0-9]{4})|\\U([a-fA-F0-9]{8})|\\([^])/g;
+    escapeReplacements = {
+      "\\": "\\",
+      "'": "'",
+      '"': '"',
+      "n": "\n",
+      "r": "\r",
+      "t": "	",
+      "f": "\f",
+      "b": "\b",
+      "_": "_",
+      "~": "~",
+      ".": ".",
+      "-": "-",
+      "!": "!",
+      "$": "$",
+      "&": "&",
+      "(": "(",
+      ")": ")",
+      "*": "*",
+      "+": "+",
+      ",": ",",
+      ";": ";",
+      "=": "=",
+      "/": "/",
+      "?": "?",
+      "#": "#",
+      "@": "@",
+      "%": "%"
+    };
+    illegalIriChars = /[\x00-\x20<>\\"\{\}\|\^\`]/;
+    lineModeRegExps = {
+      _iri: true,
+      _unescapedIri: true,
+      _simpleQuotedString: true,
+      _langcode: true,
+      _dircode: true,
+      _blank: true,
+      _newline: true,
+      _comment: true,
+      _whitespace: true,
+      _endOfFile: true
+    };
+    invalidRegExp = /$0^/;
+    N3Lexer = class {
+      constructor(options) {
+        this._iri = /^<((?:[^ <>{}\\]|\\[uU])+)>[ \t]*/;
+        this._unescapedIri = /^<([^\x00-\x20<>\\"\{\}\|\^\`]*)>[ \t]*/;
+        this._simpleQuotedString = /^"([^"\\\r\n]*)"(?=[^"])/;
+        this._simpleApostropheString = /^'([^'\\\r\n]*)'(?=[^'])/;
+        this._langcode = /^@([a-z]+(?:-[a-z0-9]+)*)(?=[^a-z0-9])/i;
+        this._dircode = /^--(ltr)|(rtl)/;
+        this._prefix = /^((?:[A-Za-z\xc0-\xd6\xd8-\xf6\xf8-\u02ff\u0370-\u037d\u037f-\u1fff\u200c\u200d\u2070-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf\ufdf0-\ufffd]|[\ud800-\udb7f][\udc00-\udfff])(?:\.?[\-0-9A-Z_a-z\xb7\xc0-\xd6\xd8-\xf6\xf8-\u037d\u037f-\u1fff\u200c\u200d\u203f\u2040\u2070-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf\ufdf0-\ufffd]|[\ud800-\udb7f][\udc00-\udfff])*)?:(?=[#\s<])/;
+        this._prefixed = /^((?:[A-Za-z\xc0-\xd6\xd8-\xf6\xf8-\u02ff\u0370-\u037d\u037f-\u1fff\u200c\u200d\u2070-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf\ufdf0-\ufffd]|[\ud800-\udb7f][\udc00-\udfff])(?:\.?[\-0-9A-Z_a-z\xb7\xc0-\xd6\xd8-\xf6\xf8-\u037d\u037f-\u1fff\u200c\u200d\u203f\u2040\u2070-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf\ufdf0-\ufffd]|[\ud800-\udb7f][\udc00-\udfff])*)?:((?:(?:[0-:A-Z_a-z\xc0-\xd6\xd8-\xf6\xf8-\u02ff\u0370-\u037d\u037f-\u1fff\u200c\u200d\u2070-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf\ufdf0-\ufffd]|[\ud800-\udb7f][\udc00-\udfff]|%[0-9a-fA-F]{2}|\\[!#-\/;=?\-@_~])(?:(?:[\.\-0-:A-Z_a-z\xb7\xc0-\xd6\xd8-\xf6\xf8-\u037d\u037f-\u1fff\u200c\u200d\u203f\u2040\u2070-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf\ufdf0-\ufffd]|[\ud800-\udb7f][\udc00-\udfff]|%[0-9a-fA-F]{2}|\\[!#-\/;=?\-@_~])*(?:[\-0-:A-Z_a-z\xb7\xc0-\xd6\xd8-\xf6\xf8-\u037d\u037f-\u1fff\u200c\u200d\u203f\u2040\u2070-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf\ufdf0-\ufffd]|[\ud800-\udb7f][\udc00-\udfff]|%[0-9a-fA-F]{2}|\\[!#-\/;=?\-@_~]))?)?)(?:[ \t]+|(?=\.?[,;!\^\s#()\[\]\{\}"'<>]))/;
+        this._variable = /^\?(?:(?:[A-Z_a-z\xc0-\xd6\xd8-\xf6\xf8-\u02ff\u0370-\u037d\u037f-\u1fff\u200c\u200d\u2070-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf\ufdf0-\ufffd]|[\ud800-\udb7f][\udc00-\udfff])(?:[\-0-:A-Z_a-z\xb7\xc0-\xd6\xd8-\xf6\xf8-\u037d\u037f-\u1fff\u200c\u200d\u203f\u2040\u2070-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf\ufdf0-\ufffd]|[\ud800-\udb7f][\udc00-\udfff])*)(?=[.,;!\^\s#()\[\]\{\}"'<>])/;
+        this._blank = /^_:((?:[0-9A-Z_a-z\xc0-\xd6\xd8-\xf6\xf8-\u02ff\u0370-\u037d\u037f-\u1fff\u200c\u200d\u2070-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf\ufdf0-\ufffd]|[\ud800-\udb7f][\udc00-\udfff])(?:\.?[\-0-9A-Z_a-z\xb7\xc0-\xd6\xd8-\xf6\xf8-\u037d\u037f-\u1fff\u200c\u200d\u203f\u2040\u2070-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf\ufdf0-\ufffd]|[\ud800-\udb7f][\udc00-\udfff])*)(?:[ \t]+|(?=\.?[,;:\s#()\[\]\{\}"'<>]))/;
+        this._number = /^[\-+]?(?:(\d+\.\d*|\.?\d+)[eE][\-+]?|\d*(\.)?)\d+(?=\.?[,;:\s#()\[\]\{\}"'<>])/;
+        this._boolean = /^(?:true|false)(?=[.,;\s#()\[\]\{\}"'<>])/;
+        this._atKeyword = /^@[a-z]+(?=[\s#<:])/i;
+        this._keyword = /^(?:PREFIX|BASE|VERSION|GRAPH)(?=[\s#<])/i;
+        this._shortPredicates = /^a(?=[\s#()\[\]\{\}"'<>])/;
+        this._newline = /^[ \t]*(?:#[^\n\r]*)?(?:\r\n|\n|\r)[ \t]*/;
+        this._comment = /#([^\n\r]*)/;
+        this._whitespace = /^[ \t]+/;
+        this._endOfFile = /^(?:#[^\n\r]*)?$/;
+        options = options || {};
+        this._isImpliedBy = options.isImpliedBy;
+        if (this._lineMode = !!options.lineMode) {
+          this._n3Mode = false;
+          for (const key in this) {
+            if (!(key in lineModeRegExps) && this[key] instanceof RegExp)
+              this[key] = invalidRegExp;
+          }
+        } else {
+          this._n3Mode = options.n3 !== false;
+        }
+        this.comments = !!options.comments;
+        this._literalClosingPos = 0;
+      }
+      // ## Private methods
+      // ### `_tokenizeToEnd` tokenizes as for as possible, emitting tokens through the callback
+      _tokenizeToEnd(callback, inputFinished) {
+        let input = this._input;
+        let currentLineLength = input.length;
+        while (true) {
+          let whiteSpaceMatch, comment;
+          while (whiteSpaceMatch = this._newline.exec(input)) {
+            if (this.comments && (comment = this._comment.exec(whiteSpaceMatch[0])))
+              emitToken("comment", comment[1], "", this._line, whiteSpaceMatch[0].length);
+            input = input.substr(whiteSpaceMatch[0].length, input.length);
+            currentLineLength = input.length;
+            this._line++;
+          }
+          if (!whiteSpaceMatch && (whiteSpaceMatch = this._whitespace.exec(input)))
+            input = input.substr(whiteSpaceMatch[0].length, input.length);
+          if (this._endOfFile.test(input)) {
+            if (inputFinished) {
+              if (this.comments && (comment = this._comment.exec(input)))
+                emitToken("comment", comment[1], "", this._line, input.length);
+              input = null;
+              emitToken("eof", "", "", this._line, 0);
+            }
+            return this._input = input;
+          }
+          const line = this._line, firstChar = input[0];
+          let type = "", value = "", prefix = "", match = null, matchLength = 0, inconclusive = false;
+          switch (firstChar) {
+            case "^":
+              if (input.length < 3)
+                break;
+              else if (input[1] === "^") {
+                this._previousMarker = "^^";
+                input = input.substr(2);
+                if (input[0] !== "<") {
+                  inconclusive = true;
+                  break;
+                }
+              } else {
+                if (this._n3Mode) {
+                  matchLength = 1;
+                  type = "^";
+                }
+                break;
+              }
+            // Fall through in case the type is an IRI
+            case "<":
+              if (match = this._unescapedIri.exec(input))
+                type = "IRI", value = match[1];
+              else if (match = this._iri.exec(input)) {
+                value = this._unescape(match[1]);
+                if (value === null || illegalIriChars.test(value))
+                  return reportSyntaxError(this);
+                type = "IRI";
+              } else if (input.length > 2 && input[1] === "<" && input[2] === "(")
+                type = "<<(", matchLength = 3;
+              else if (!this._lineMode && input.length > (inputFinished ? 1 : 2) && input[1] === "<")
+                type = "<<", matchLength = 2;
+              else if (this._n3Mode && input.length > 1 && input[1] === "=") {
+                matchLength = 2;
+                if (this._isImpliedBy) type = "abbreviation", value = "<";
+                else type = "inverse", value = ">";
+              }
+              break;
+            case ">":
+              if (input.length > 1 && input[1] === ">")
+                type = ">>", matchLength = 2;
+              break;
+            case "_":
+              if ((match = this._blank.exec(input)) || inputFinished && (match = this._blank.exec(`${input} `)))
+                type = "blank", prefix = "_", value = match[1];
+              break;
+            case '"':
+              if (match = this._simpleQuotedString.exec(input))
+                value = match[1];
+              else {
+                ({ value, matchLength } = this._parseLiteral(input));
+                if (value === null)
+                  return reportSyntaxError(this);
+              }
+              if (match !== null || matchLength !== 0) {
+                type = "literal";
+                this._literalClosingPos = 0;
+              }
+              break;
+            case "'":
+              if (!this._lineMode) {
+                if (match = this._simpleApostropheString.exec(input))
+                  value = match[1];
+                else {
+                  ({ value, matchLength } = this._parseLiteral(input));
+                  if (value === null)
+                    return reportSyntaxError(this);
+                }
+                if (match !== null || matchLength !== 0) {
+                  type = "literal";
+                  this._literalClosingPos = 0;
+                }
+              }
+              break;
+            case "?":
+              if (this._n3Mode && (match = this._variable.exec(input)))
+                type = "var", value = match[0];
+              break;
+            case "@":
+              if (this._previousMarker === "literal" && (match = this._langcode.exec(input)) && match[1] !== "version")
+                type = "langcode", value = match[1];
+              else if (match = this._atKeyword.exec(input))
+                type = match[0];
+              break;
+            case ".":
+              if (input.length === 1 ? inputFinished : input[1] < "0" || input[1] > "9") {
+                type = ".";
+                matchLength = 1;
+                break;
+              }
+            // Fall through to numerical case (could be a decimal dot)
+            case "0":
+            case "1":
+            case "2":
+            case "3":
+            case "4":
+            case "5":
+            case "6":
+            case "7":
+            case "8":
+            case "9":
+            case "+":
+            case "-":
+              if (input[1] === "-") {
+                if (this._previousMarker === "langcode" && (match = this._dircode.exec(input)))
+                  type = "dircode", matchLength = 2, value = match[1] || match[2], matchLength = value.length + 2;
+                break;
+              }
+              if (match = this._number.exec(input) || inputFinished && (match = this._number.exec(`${input} `))) {
+                type = "literal", value = match[0];
+                prefix = typeof match[1] === "string" ? xsd.double : typeof match[2] === "string" ? xsd.decimal : xsd.integer;
+              }
+              break;
+            case "B":
+            case "b":
+            case "p":
+            case "P":
+            case "G":
+            case "g":
+            case "V":
+            case "v":
+              if (match = this._keyword.exec(input))
+                type = match[0].toUpperCase();
+              else
+                inconclusive = true;
+              break;
+            case "f":
+            case "t":
+              if (match = this._boolean.exec(input))
+                type = "literal", value = match[0], prefix = xsd.boolean;
+              else
+                inconclusive = true;
+              break;
+            case "a":
+              if (match = this._shortPredicates.exec(input))
+                type = "abbreviation", value = "a";
+              else
+                inconclusive = true;
+              break;
+            case "=":
+              if (this._n3Mode && input.length > 1) {
+                type = "abbreviation";
+                if (input[1] !== ">")
+                  matchLength = 1, value = "=";
+                else
+                  matchLength = 2, value = ">";
+              }
+              break;
+            case "!":
+              if (!this._n3Mode)
+                break;
+            case ")":
+              if (!inputFinished && (input.length === 1 || input.length === 2 && input[1] === ">")) {
+                break;
+              }
+              if (input.length > 2 && input[1] === ">" && input[2] === ">") {
+                type = ")>>", matchLength = 3;
+                break;
+              }
+            case ",":
+            case ";":
+            case "[":
+            case "]":
+            case "(":
+            case "}":
+            case "~":
+              if (!this._lineMode) {
+                matchLength = 1;
+                type = firstChar;
+              }
+              break;
+            case "{":
+              if (!this._lineMode && input.length >= 2) {
+                if (input[1] === "|")
+                  type = "{|", matchLength = 2;
+                else
+                  type = firstChar, matchLength = 1;
+              }
+              break;
+            case "|":
+              if (input.length >= 2 && input[1] === "}")
+                type = "|}", matchLength = 2;
+              break;
+            default:
+              inconclusive = true;
+          }
+          if (inconclusive) {
+            if ((this._previousMarker === "@prefix" || this._previousMarker === "PREFIX") && (match = this._prefix.exec(input)))
+              type = "prefix", value = match[1] || "";
+            else if ((match = this._prefixed.exec(input)) || inputFinished && (match = this._prefixed.exec(`${input} `)))
+              type = "prefixed", prefix = match[1] || "", value = this._unescape(match[2]);
+          }
+          if (this._previousMarker === "^^") {
+            switch (type) {
+              case "prefixed":
+                type = "type";
+                break;
+              case "IRI":
+                type = "typeIRI";
+                break;
+              default:
+                type = "";
+            }
+          }
+          if (!type) {
+            if (inputFinished || !/^'''|^"""/.test(input) && /\n|\r/.test(input))
+              return reportSyntaxError(this);
+            else
+              return this._input = input;
+          }
+          const length = matchLength || match[0].length;
+          const token = emitToken(type, value, prefix, line, length);
+          this.previousToken = token;
+          this._previousMarker = type;
+          input = input.substr(length, input.length);
+        }
+        function emitToken(type, value, prefix, line, length) {
+          const start = input ? currentLineLength - input.length : currentLineLength;
+          const end = start + length;
+          const token = { type, value, prefix, line, start, end };
+          callback(null, token);
+          return token;
+        }
+        function reportSyntaxError(self2) {
+          callback(self2._syntaxError(/^\S*/.exec(input)[0]));
+        }
+      }
+      // ### `_unescape` replaces N3 escape codes by their corresponding characters
+      _unescape(item) {
+        let invalid = false;
+        const replaced = item.replace(escapeSequence, (sequence, unicode4, unicode8, escapedChar) => {
+          if (typeof unicode4 === "string")
+            return String.fromCharCode(Number.parseInt(unicode4, 16));
+          if (typeof unicode8 === "string") {
+            let charCode = Number.parseInt(unicode8, 16);
+            return charCode <= 65535 ? String.fromCharCode(Number.parseInt(unicode8, 16)) : String.fromCharCode(55296 + ((charCode -= 65536) >> 10), 56320 + (charCode & 1023));
+          }
+          if (escapedChar in escapeReplacements)
+            return escapeReplacements[escapedChar];
+          invalid = true;
+          return "";
+        });
+        return invalid ? null : replaced;
+      }
+      // ### `_parseLiteral` parses a literal into an unescaped value
+      _parseLiteral(input) {
+        if (input.length >= 3) {
+          const opening = input.match(/^(?:"""|"|'''|'|)/)[0];
+          const openingLength = opening.length;
+          let closingPos = Math.max(this._literalClosingPos, openingLength);
+          while ((closingPos = input.indexOf(opening, closingPos)) > 0) {
+            let backslashCount = 0;
+            while (input[closingPos - backslashCount - 1] === "\\")
+              backslashCount++;
+            if (backslashCount % 2 === 0) {
+              const raw = input.substring(openingLength, closingPos);
+              const lines = raw.split(/\r\n|\r|\n/).length - 1;
+              const matchLength = closingPos + openingLength;
+              if (openingLength === 1 && lines !== 0 || openingLength === 3 && this._lineMode)
+                break;
+              this._line += lines;
+              return { value: this._unescape(raw), matchLength };
+            }
+            closingPos++;
+          }
+          this._literalClosingPos = input.length - openingLength + 1;
+        }
+        return { value: "", matchLength: 0 };
+      }
+      // ### `_syntaxError` creates a syntax error for the given issue
+      _syntaxError(issue) {
+        this._input = null;
+        const err = new Error(`Unexpected "${issue}" on line ${this._line}.`);
+        err.context = {
+          token: void 0,
+          line: this._line,
+          previousToken: this.previousToken
+        };
+        return err;
+      }
+      // ### Strips off any starting UTF BOM mark.
+      _readStartingBom(input) {
+        return input.startsWith("\uFEFF") ? input.substr(1) : input;
+      }
+      // ## Public methods
+      // ### `tokenize` starts the transformation of an N3 document into an array of tokens.
+      // The input can be a string or a stream.
+      tokenize(input, callback) {
+        this._line = 1;
+        if (typeof input === "string") {
+          this._input = this._readStartingBom(input);
+          if (typeof callback === "function")
+            queueMicrotask(() => this._tokenizeToEnd(callback, true));
+          else {
+            const tokens = [];
+            let error;
+            this._tokenizeToEnd((e5, t4) => e5 ? error = e5 : tokens.push(t4), true);
+            if (error) throw error;
+            return tokens;
+          }
+        } else {
+          this._pendingBuffer = null;
+          if (typeof input.setEncoding === "function")
+            input.setEncoding("utf8");
+          input.on("data", (data) => {
+            if (this._input !== null && data.length !== 0) {
+              if (this._pendingBuffer) {
+                data = import_buffer.Buffer.concat([this._pendingBuffer, data]);
+                this._pendingBuffer = null;
+              }
+              if (data[data.length - 1] & 128) {
+                this._pendingBuffer = data;
+              } else {
+                if (typeof this._input === "undefined")
+                  this._input = this._readStartingBom(typeof data === "string" ? data : data.toString());
+                else
+                  this._input += data;
+                this._tokenizeToEnd(callback, false);
+              }
+            }
+          });
+          input.on("end", () => {
+            if (typeof this._input === "string")
+              this._tokenizeToEnd(callback, true);
+          });
+          input.on("error", callback);
+        }
+      }
+    };
+  }
+});
+
+// node_modules/n3/src/N3DataFactory.js
+function namedNode(iri) {
+  return new NamedNode(iri);
+}
+function blankNode(name) {
+  return new BlankNode(name || `n3-${_blankNodeCounter++}`);
+}
+function literal(value, languageOrDataType) {
+  if (typeof languageOrDataType === "string")
+    return new Literal(`"${value}"@${languageOrDataType.toLowerCase()}`);
+  if (languageOrDataType !== void 0 && !("termType" in languageOrDataType)) {
+    return new Literal(`"${value}"@${languageOrDataType.language.toLowerCase()}${languageOrDataType.direction ? `--${languageOrDataType.direction.toLowerCase()}` : ""}`);
+  }
+  let datatype = languageOrDataType ? languageOrDataType.value : "";
+  if (datatype === "") {
+    if (typeof value === "boolean")
+      datatype = xsd2.boolean;
+    else if (typeof value === "number") {
+      if (Number.isFinite(value))
+        datatype = Number.isInteger(value) ? xsd2.integer : xsd2.double;
+      else {
+        datatype = xsd2.double;
+        if (!Number.isNaN(value))
+          value = value > 0 ? "INF" : "-INF";
+      }
+    }
+  }
+  return datatype === "" || datatype === xsd2.string ? new Literal(`"${value}"`) : new Literal(`"${value}"^^${datatype}`);
+}
+function variable(name) {
+  return new Variable(name);
+}
+function defaultGraph() {
+  return DEFAULTGRAPH;
+}
+function quad(subject, predicate, object, graph) {
+  return new Quad(subject, predicate, object, graph);
+}
+function fromTerm(term) {
+  if (term instanceof Term)
+    return term;
+  switch (term.termType) {
+    case "NamedNode":
+      return namedNode(term.value);
+    case "BlankNode":
+      return blankNode(term.value);
+    case "Variable":
+      return variable(term.value);
+    case "DefaultGraph":
+      return DEFAULTGRAPH;
+    case "Literal":
+      return literal(term.value, term.language || term.datatype);
+    case "Quad":
+      return fromQuad(term);
+    default:
+      throw new Error(`Unexpected termType: ${term.termType}`);
+  }
+}
+function fromQuad(inQuad) {
+  if (inQuad instanceof Quad)
+    return inQuad;
+  if (inQuad.termType !== "Quad")
+    throw new Error(`Unexpected termType: ${inQuad.termType}`);
+  return quad(fromTerm(inQuad.subject), fromTerm(inQuad.predicate), fromTerm(inQuad.object), fromTerm(inQuad.graph));
+}
+var rdf, xsd2, DEFAULTGRAPH, _blankNodeCounter, DataFactory, N3DataFactory_default, Term, NamedNode, Literal, BlankNode, Variable, DefaultGraph, Quad;
+var init_N3DataFactory = __esm({
+  "node_modules/n3/src/N3DataFactory.js"() {
+    "use strict";
+    init_IRIs();
+    ({ rdf, xsd: xsd2 } = IRIs_default);
+    _blankNodeCounter = 0;
+    DataFactory = {
+      namedNode,
+      blankNode,
+      variable,
+      literal,
+      defaultGraph,
+      quad,
+      triple: quad,
+      fromTerm,
+      fromQuad
+    };
+    N3DataFactory_default = DataFactory;
+    Term = class _Term {
+      constructor(id) {
+        this.id = id;
+      }
+      // ### The value of this term
+      get value() {
+        return this.id;
+      }
+      // ### Returns whether this object represents the same term as the other
+      equals(other) {
+        if (other instanceof _Term)
+          return this.id === other.id;
+        return !!other && this.termType === other.termType && this.value === other.value;
+      }
+      // ### Implement hashCode for Immutable.js, since we implement `equals`
+      // https://immutable-js.com/docs/v4.0.0/ValueObject/#hashCode()
+      hashCode() {
+        return 0;
+      }
+      // ### Returns a plain object representation of this term
+      toJSON() {
+        return {
+          termType: this.termType,
+          value: this.value
+        };
+      }
+    };
+    NamedNode = class extends Term {
+      // ### The term type of this term
+      get termType() {
+        return "NamedNode";
+      }
+    };
+    Literal = class _Literal extends Term {
+      // ### The term type of this term
+      get termType() {
+        return "Literal";
+      }
+      // ### The text value of this literal
+      get value() {
+        return this.id.substring(1, this.id.lastIndexOf('"'));
+      }
+      // ### The language of this literal
+      get language() {
+        const id = this.id;
+        let atPos = id.lastIndexOf('"') + 1;
+        const dirPos = id.lastIndexOf("--");
+        return atPos < id.length && id[atPos++] === "@" ? (dirPos > atPos ? id.substr(0, dirPos) : id).substr(atPos).toLowerCase() : "";
+      }
+      // ### The direction of this literal
+      get direction() {
+        const id = this.id;
+        const endPos = id.lastIndexOf('"');
+        const dirPos = id.lastIndexOf("--");
+        return dirPos > endPos && dirPos + 2 < id.length ? id.substr(dirPos + 2).toLowerCase() : "";
+      }
+      // ### The datatype IRI of this literal
+      get datatype() {
+        return new NamedNode(this.datatypeString);
+      }
+      // ### The datatype string of this literal
+      get datatypeString() {
+        const id = this.id, dtPos = id.lastIndexOf('"') + 1;
+        const char = dtPos < id.length ? id[dtPos] : "";
+        return char === "^" ? id.substr(dtPos + 2) : (
+          // If "@" follows, return rdf:langString or rdf:dirLangString; xsd:string otherwise
+          char !== "@" ? xsd2.string : id.indexOf("--", dtPos) > 0 ? rdf.dirLangString : rdf.langString
+        );
+      }
+      // ### Returns whether this object represents the same term as the other
+      equals(other) {
+        if (other instanceof _Literal)
+          return this.id === other.id;
+        return !!other && !!other.datatype && this.termType === other.termType && this.value === other.value && this.language === other.language && (this.direction === other.direction || this.direction === "" && !other.direction) && this.datatype.value === other.datatype.value;
+      }
+      toJSON() {
+        return {
+          termType: this.termType,
+          value: this.value,
+          language: this.language,
+          direction: this.direction,
+          datatype: { termType: "NamedNode", value: this.datatypeString }
+        };
+      }
+    };
+    BlankNode = class extends Term {
+      constructor(name) {
+        super(`_:${name}`);
+      }
+      // ### The term type of this term
+      get termType() {
+        return "BlankNode";
+      }
+      // ### The name of this blank node
+      get value() {
+        return this.id.substr(2);
+      }
+    };
+    Variable = class extends Term {
+      constructor(name) {
+        super(`?${name}`);
+      }
+      // ### The term type of this term
+      get termType() {
+        return "Variable";
+      }
+      // ### The name of this variable
+      get value() {
+        return this.id.substr(1);
+      }
+    };
+    DefaultGraph = class extends Term {
+      constructor() {
+        super("");
+        return DEFAULTGRAPH || this;
+      }
+      // ### The term type of this term
+      get termType() {
+        return "DefaultGraph";
+      }
+      // ### Returns whether this object represents the same term as the other
+      equals(other) {
+        return this === other || !!other && this.termType === other.termType;
+      }
+    };
+    DEFAULTGRAPH = new DefaultGraph();
+    Quad = class extends Term {
+      constructor(subject, predicate, object, graph) {
+        super("");
+        this._subject = subject;
+        this._predicate = predicate;
+        this._object = object;
+        this._graph = graph || DEFAULTGRAPH;
+      }
+      // ### The term type of this term
+      get termType() {
+        return "Quad";
+      }
+      get subject() {
+        return this._subject;
+      }
+      get predicate() {
+        return this._predicate;
+      }
+      get object() {
+        return this._object;
+      }
+      get graph() {
+        return this._graph;
+      }
+      // ### Returns a plain object representation of this quad
+      toJSON() {
+        return {
+          termType: this.termType,
+          subject: this._subject.toJSON(),
+          predicate: this._predicate.toJSON(),
+          object: this._object.toJSON(),
+          graph: this._graph.toJSON()
+        };
+      }
+      // ### Returns whether this object represents the same quad as the other
+      equals(other) {
+        return !!other && this._subject.equals(other.subject) && this._predicate.equals(other.predicate) && this._object.equals(other.object) && this._graph.equals(other.graph);
+      }
+    };
+  }
+});
+
+// node_modules/n3/src/N3Parser.js
+function noop() {
+}
+function initDataFactory(parser, factory2) {
+  parser._factory = factory2;
+  parser.DEFAULTGRAPH = factory2.defaultGraph();
+  parser.RDF_FIRST = factory2.namedNode(IRIs_default.rdf.first);
+  parser.RDF_REST = factory2.namedNode(IRIs_default.rdf.rest);
+  parser.RDF_NIL = factory2.namedNode(IRIs_default.rdf.nil);
+  parser.RDF_REIFIES = factory2.namedNode(IRIs_default.rdf.reifies);
+  parser.N3_FORALL = factory2.namedNode(IRIs_default.r.forAll);
+  parser.N3_FORSOME = factory2.namedNode(IRIs_default.r.forSome);
+  parser.ABBREVIATIONS = {
+    "a": factory2.namedNode(IRIs_default.rdf.type),
+    "=": factory2.namedNode(IRIs_default.owl.sameAs),
+    ">": factory2.namedNode(IRIs_default.log.implies),
+    "<": factory2.namedNode(IRIs_default.log.isImpliedBy)
+  };
+  parser.QUANTIFIERS_GRAPH = factory2.namedNode("urn:n3:quantifiers");
+}
+var blankNodePrefix, N3Parser;
+var init_N3Parser = __esm({
+  "node_modules/n3/src/N3Parser.js"() {
+    "use strict";
+    init_N3Lexer();
+    init_N3DataFactory();
+    init_IRIs();
+    blankNodePrefix = 0;
+    N3Parser = class _N3Parser {
+      constructor(options) {
+        this._contextStack = [];
+        this._graph = null;
+        options = options || {};
+        this._setBase(options.baseIRI);
+        options.factory && initDataFactory(this, options.factory);
+        const format = typeof options.format === "string" ? options.format.match(/\w*$/)[0].toLowerCase() : "", isTurtle = /turtle/.test(format), isTriG = /trig/.test(format), isNTriples = /triple/.test(format), isNQuads = /quad/.test(format), isN3 = this._n3Mode = /n3/.test(format), isLineMode = isNTriples || isNQuads;
+        if (!(this._supportsNamedGraphs = !(isTurtle || isN3)))
+          this._readPredicateOrNamedGraph = this._readPredicate;
+        this._supportsQuads = !(isTurtle || isTriG || isNTriples || isN3);
+        this._isImpliedBy = options.isImpliedBy;
+        if (isLineMode)
+          this._resolveRelativeIRI = (iri) => {
+            return null;
+          };
+        this._blankNodePrefix = typeof options.blankNodePrefix !== "string" ? "" : options.blankNodePrefix.replace(/^(?!_:)/, "_:");
+        this._lexer = options.lexer || new N3Lexer({ lineMode: isLineMode, n3: isN3, isImpliedBy: this._isImpliedBy });
+        this._explicitQuantifiers = !!options.explicitQuantifiers;
+        this._parseUnsupportedVersions = !!options.parseUnsupportedVersions;
+        this._version = options.version;
+      }
+      // ## Static class methods
+      // ### `_resetBlankNodePrefix` restarts blank node prefix identification
+      static _resetBlankNodePrefix() {
+        blankNodePrefix = 0;
+      }
+      // ## Private methods
+      // ### `_setBase` sets the base IRI to resolve relative IRIs
+      _setBase(baseIRI) {
+        if (!baseIRI) {
+          this._base = "";
+          this._basePath = "";
+        } else {
+          const fragmentPos = baseIRI.indexOf("#");
+          if (fragmentPos >= 0)
+            baseIRI = baseIRI.substr(0, fragmentPos);
+          this._base = baseIRI;
+          this._basePath = baseIRI.indexOf("/") < 0 ? baseIRI : baseIRI.replace(/[^\/?]*(?:\?.*)?$/, "");
+          baseIRI = baseIRI.match(/^(?:([a-z][a-z0-9+.-]*:))?(?:\/\/[^\/]*)?/i);
+          this._baseRoot = baseIRI[0];
+          this._baseScheme = baseIRI[1];
+        }
+      }
+      // ### `_saveContext` stores the current parsing context
+      // when entering a new scope (list, blank node, formula)
+      _saveContext(type, graph, subject, predicate, object) {
+        const n3Mode = this._n3Mode;
+        this._contextStack.push({
+          type,
+          subject,
+          predicate,
+          object,
+          graph,
+          inverse: n3Mode ? this._inversePredicate : false,
+          blankPrefix: n3Mode ? this._prefixes._ : "",
+          quantified: n3Mode ? this._quantified : null
+        });
+        if (n3Mode) {
+          this._inversePredicate = false;
+          this._prefixes._ = this._graph ? `${this._graph.value}.` : ".";
+          this._quantified = Object.create(this._quantified);
+        }
+      }
+      // ### `_restoreContext` restores the parent context
+      // when leaving a scope (list, blank node, formula)
+      _restoreContext(type, token) {
+        const context = this._contextStack.pop();
+        if (!context || context.type !== type)
+          return this._error(`Unexpected ${token.type}`, token);
+        this._subject = context.subject;
+        this._predicate = context.predicate;
+        this._object = context.object;
+        this._graph = context.graph;
+        if (this._n3Mode) {
+          this._inversePredicate = context.inverse;
+          this._prefixes._ = context.blankPrefix;
+          this._quantified = context.quantified;
+        }
+      }
+      // ### `_readBeforeTopContext` is called once only at the start of parsing.
+      _readBeforeTopContext(token) {
+        if (this._version && !this._isValidVersion(this._version))
+          return this._error(`Detected unsupported version as media type parameter: "${this._version}"`, token);
+        return this._readInTopContext(token);
+      }
+      // ### `_readInTopContext` reads a token when in the top context
+      _readInTopContext(token) {
+        switch (token.type) {
+          // If an EOF token arrives in the top context, signal that we're done
+          case "eof":
+            if (this._graph !== null)
+              return this._error("Unclosed graph", token);
+            delete this._prefixes._;
+            return this._callback(null, null, this._prefixes);
+          // It could be a prefix declaration
+          case "PREFIX":
+            this._sparqlStyle = true;
+          case "@prefix":
+            return this._readPrefix;
+          // It could be a base declaration
+          case "BASE":
+            this._sparqlStyle = true;
+          case "@base":
+            return this._readBaseIRI;
+          // It could be a version declaration
+          case "VERSION":
+            this._sparqlStyle = true;
+          case "@version":
+            return this._readVersion;
+          // It could be a graph
+          case "{":
+            if (this._supportsNamedGraphs) {
+              this._graph = "";
+              this._subject = null;
+              return this._readSubject;
+            }
+          case "GRAPH":
+            if (this._supportsNamedGraphs)
+              return this._readNamedGraphLabel;
+          // Otherwise, the next token must be a subject
+          default:
+            return this._readSubject(token);
+        }
+      }
+      // ### `_readEntity` reads an IRI, prefixed name, blank node, or variable
+      _readEntity(token, quantifier) {
+        let value;
+        switch (token.type) {
+          // Read a relative or absolute IRI
+          case "IRI":
+          case "typeIRI":
+            const iri = this._resolveIRI(token.value);
+            if (iri === null)
+              return this._error("Invalid IRI", token);
+            value = this._factory.namedNode(iri);
+            break;
+          // Read a prefixed name
+          case "type":
+          case "prefixed":
+            const prefix = this._prefixes[token.prefix];
+            if (prefix === void 0)
+              return this._error(`Undefined prefix "${token.prefix}:"`, token);
+            value = this._factory.namedNode(prefix + token.value);
+            break;
+          // Read a blank node
+          case "blank":
+            value = this._factory.blankNode(this._prefixes[token.prefix] + token.value);
+            break;
+          // Read a variable
+          case "var":
+            value = this._factory.variable(token.value.substr(1));
+            break;
+          // Everything else is not an entity
+          default:
+            return this._error(`Expected entity but got ${token.type}`, token);
+        }
+        if (!quantifier && this._n3Mode && value.id in this._quantified)
+          value = this._quantified[value.id];
+        return value;
+      }
+      // ### `_readSubject` reads a quad's subject
+      _readSubject(token) {
+        this._predicate = null;
+        switch (token.type) {
+          case "[":
+            this._saveContext(
+              "blank",
+              this._graph,
+              this._subject = this._factory.blankNode(),
+              null,
+              null
+            );
+            return this._readBlankNodeHead;
+          case "(":
+            const stack = this._contextStack, parent = stack.length && stack[stack.length - 1];
+            if (parent.type === "<<") {
+              return this._error("Unexpected list in reified triple", token);
+            }
+            this._saveContext("list", this._graph, this.RDF_NIL, null, null);
+            this._subject = null;
+            return this._readListItem;
+          case "{":
+            if (!this._n3Mode)
+              return this._error("Unexpected graph", token);
+            this._saveContext(
+              "formula",
+              this._graph,
+              this._graph = this._factory.blankNode(),
+              null,
+              null
+            );
+            return this._readSubject;
+          case "}":
+            return this._readPunctuation(token);
+          case "@forSome":
+            if (!this._n3Mode)
+              return this._error('Unexpected "@forSome"', token);
+            this._subject = null;
+            this._predicate = this.N3_FORSOME;
+            this._quantifier = "blankNode";
+            return this._readQuantifierList;
+          case "@forAll":
+            if (!this._n3Mode)
+              return this._error('Unexpected "@forAll"', token);
+            this._subject = null;
+            this._predicate = this.N3_FORALL;
+            this._quantifier = "variable";
+            return this._readQuantifierList;
+          case "literal":
+            if (!this._n3Mode)
+              return this._error("Unexpected literal", token);
+            if (token.prefix.length === 0) {
+              this._literalValue = token.value;
+              return this._completeSubjectLiteral;
+            } else
+              this._subject = this._factory.literal(token.value, this._factory.namedNode(token.prefix));
+            break;
+          case "<<(":
+            if (!this._n3Mode)
+              return this._error("Disallowed triple term as subject", token);
+            this._saveContext("<<(", this._graph, null, null, null);
+            this._graph = null;
+            return this._readSubject;
+          case "<<":
+            this._saveContext("<<", this._graph, null, null, null);
+            this._graph = null;
+            return this._readSubject;
+          default:
+            if ((this._subject = this._readEntity(token)) === void 0)
+              return;
+            if (this._n3Mode)
+              return this._getPathReader(this._readPredicateOrNamedGraph);
+        }
+        return this._readPredicateOrNamedGraph;
+      }
+      // ### `_readPredicate` reads a quad's predicate
+      _readPredicate(token) {
+        const type = token.type;
+        switch (type) {
+          case "inverse":
+            this._inversePredicate = true;
+          case "abbreviation":
+            this._predicate = this.ABBREVIATIONS[token.value];
+            break;
+          case ".":
+          case "]":
+          case "}":
+          case "|}":
+            if (this._predicate === null)
+              return this._error(`Unexpected ${type}`, token);
+            this._subject = null;
+            return type === "]" ? this._readBlankNodeTail(token) : this._readPunctuation(token);
+          case ";":
+            return this._predicate !== null ? this._readPredicate : this._error("Expected predicate but got ;", token);
+          case "[":
+            if (this._n3Mode) {
+              this._saveContext(
+                "blank",
+                this._graph,
+                this._subject,
+                this._subject = this._factory.blankNode(),
+                null
+              );
+              return this._readBlankNodeHead;
+            }
+          case "blank":
+            if (!this._n3Mode)
+              return this._error("Disallowed blank node as predicate", token);
+          default:
+            if ((this._predicate = this._readEntity(token)) === void 0)
+              return;
+        }
+        this._validAnnotation = true;
+        return this._readObject;
+      }
+      // ### `_readObject` reads a quad's object
+      _readObject(token) {
+        switch (token.type) {
+          case "literal":
+            if (token.prefix.length === 0) {
+              this._literalValue = token.value;
+              return this._readDataTypeOrLang;
+            } else
+              this._object = this._factory.literal(token.value, this._factory.namedNode(token.prefix));
+            break;
+          case "[":
+            this._saveContext(
+              "blank",
+              this._graph,
+              this._subject,
+              this._predicate,
+              this._subject = this._factory.blankNode()
+            );
+            return this._readBlankNodeHead;
+          case "(":
+            const stack = this._contextStack, parent = stack.length && stack[stack.length - 1];
+            if (parent.type === "<<") {
+              return this._error("Unexpected list in reified triple", token);
+            }
+            this._saveContext("list", this._graph, this._subject, this._predicate, this.RDF_NIL);
+            this._subject = null;
+            return this._readListItem;
+          case "{":
+            if (!this._n3Mode)
+              return this._error("Unexpected graph", token);
+            this._saveContext(
+              "formula",
+              this._graph,
+              this._subject,
+              this._predicate,
+              this._graph = this._factory.blankNode()
+            );
+            return this._readSubject;
+          case "<<(":
+            this._saveContext("<<(", this._graph, this._subject, this._predicate, null);
+            this._graph = null;
+            return this._readSubject;
+          case "<<":
+            this._saveContext("<<", this._graph, this._subject, this._predicate, null);
+            this._graph = null;
+            return this._readSubject;
+          default:
+            if ((this._object = this._readEntity(token)) === void 0)
+              return;
+            if (this._n3Mode)
+              return this._getPathReader(this._getContextEndReader());
+        }
+        return this._getContextEndReader();
+      }
+      // ### `_readPredicateOrNamedGraph` reads a quad's predicate, or a named graph
+      _readPredicateOrNamedGraph(token) {
+        return token.type === "{" ? this._readGraph(token) : this._readPredicate(token);
+      }
+      // ### `_readGraph` reads a graph
+      _readGraph(token) {
+        if (token.type !== "{")
+          return this._error(`Expected graph but got ${token.type}`, token);
+        this._graph = this._subject, this._subject = null;
+        return this._readSubject;
+      }
+      // ### `_readBlankNodeHead` reads the head of a blank node
+      _readBlankNodeHead(token) {
+        if (token.type === "]") {
+          this._subject = null;
+          return this._readBlankNodeTail(token);
+        } else {
+          const stack = this._contextStack, parentParent = stack.length > 1 && stack[stack.length - 2];
+          if (parentParent.type === "<<") {
+            return this._error("Unexpected compound blank node expression in reified triple", token);
+          }
+          this._predicate = null;
+          return this._readPredicate(token);
+        }
+      }
+      // ### `_readBlankNodeTail` reads the end of a blank node
+      _readBlankNodeTail(token) {
+        if (token.type !== "]")
+          return this._readBlankNodePunctuation(token);
+        if (this._subject !== null)
+          this._emit(this._subject, this._predicate, this._object, this._graph);
+        const empty = this._predicate === null;
+        this._restoreContext("blank", token);
+        if (this._object !== null)
+          return this._getContextEndReader();
+        else if (this._predicate !== null)
+          return this._readObject;
+        else
+          return empty ? this._readPredicateOrNamedGraph : this._readPredicateAfterBlank;
+      }
+      // ### `_readPredicateAfterBlank` reads a predicate after an anonymous blank node
+      _readPredicateAfterBlank(token) {
+        switch (token.type) {
+          case ".":
+          case "}":
+            this._subject = null;
+            return this._readPunctuation(token);
+          default:
+            return this._readPredicate(token);
+        }
+      }
+      // ### `_readListItem` reads items from a list
+      _readListItem(token) {
+        let item = null, list = null, next = this._readListItem;
+        const previousList = this._subject, stack = this._contextStack, parent = stack[stack.length - 1];
+        switch (token.type) {
+          case "[":
+            this._saveContext(
+              "blank",
+              this._graph,
+              list = this._factory.blankNode(),
+              this.RDF_FIRST,
+              this._subject = item = this._factory.blankNode()
+            );
+            next = this._readBlankNodeHead;
+            break;
+          case "(":
+            this._saveContext(
+              "list",
+              this._graph,
+              list = this._factory.blankNode(),
+              this.RDF_FIRST,
+              this.RDF_NIL
+            );
+            this._subject = null;
+            break;
+          case ")":
+            this._restoreContext("list", token);
+            if (stack.length !== 0 && stack[stack.length - 1].type === "list")
+              this._emit(this._subject, this._predicate, this._object, this._graph);
+            if (this._predicate === null) {
+              next = this._readPredicate;
+              if (this._subject === this.RDF_NIL)
+                return next;
+            } else {
+              next = this._getContextEndReader();
+              if (this._object === this.RDF_NIL)
+                return next;
+            }
+            list = this.RDF_NIL;
+            break;
+          case "literal":
+            if (token.prefix.length === 0) {
+              this._literalValue = token.value;
+              next = this._readListItemDataTypeOrLang;
+            } else {
+              item = this._factory.literal(token.value, this._factory.namedNode(token.prefix));
+              next = this._getContextEndReader();
+            }
+            break;
+          case "{":
+            if (!this._n3Mode)
+              return this._error("Unexpected graph", token);
+            this._saveContext(
+              "formula",
+              this._graph,
+              this._subject,
+              this._predicate,
+              this._graph = this._factory.blankNode()
+            );
+            return this._readSubject;
+          case "<<":
+            this._saveContext("<<", this._graph, null, null, null);
+            this._graph = null;
+            next = this._readSubject;
+            break;
+          default:
+            if ((item = this._readEntity(token)) === void 0)
+              return;
+        }
+        if (list === null)
+          this._subject = list = this._factory.blankNode();
+        if (token.type === "<<")
+          stack[stack.length - 1].subject = this._subject;
+        if (previousList === null) {
+          if (parent.predicate === null)
+            parent.subject = list;
+          else
+            parent.object = list;
+        } else {
+          this._emit(previousList, this.RDF_REST, list, this._graph);
+        }
+        if (item !== null) {
+          if (this._n3Mode && (token.type === "IRI" || token.type === "prefixed")) {
+            this._saveContext("item", this._graph, list, this.RDF_FIRST, item);
+            this._subject = item, this._predicate = null;
+            return this._getPathReader(this._readListItem);
+          }
+          this._emit(list, this.RDF_FIRST, item, this._graph);
+        }
+        return next;
+      }
+      // ### `_readDataTypeOrLang` reads an _optional_ datatype or language
+      _readDataTypeOrLang(token) {
+        return this._completeObjectLiteral(token, false);
+      }
+      // ### `_readListItemDataTypeOrLang` reads an _optional_ datatype or language in a list
+      _readListItemDataTypeOrLang(token) {
+        return this._completeObjectLiteral(token, true);
+      }
+      // ### `_completeLiteral` completes a literal with an optional datatype or language
+      _completeLiteral(token, component) {
+        let literal2 = this._factory.literal(this._literalValue);
+        let readCb;
+        switch (token.type) {
+          // Create a datatyped literal
+          case "type":
+          case "typeIRI":
+            const datatype = this._readEntity(token);
+            if (datatype === void 0) return;
+            if (datatype.value === IRIs_default.rdf.langString || datatype.value === IRIs_default.rdf.dirLangString) {
+              return this._error("Detected illegal (directional) languaged-tagged string with explicit datatype", token);
+            }
+            literal2 = this._factory.literal(this._literalValue, datatype);
+            token = null;
+            break;
+          // Create a language-tagged string
+          case "langcode":
+            if (token.value.split("-").some((t4) => t4.length > 8))
+              return this._error("Detected language tag with subtag longer than 8 characters", token);
+            literal2 = this._factory.literal(this._literalValue, token.value);
+            this._literalLanguage = token.value;
+            token = null;
+            readCb = this._readDirCode.bind(this, component);
+            break;
+        }
+        return { token, literal: literal2, readCb };
+      }
+      _readDirCode(component, listItem, token) {
+        if (token.type === "dircode") {
+          const term = this._factory.literal(this._literalValue, { language: this._literalLanguage, direction: token.value });
+          if (component === "subject")
+            this._subject = term;
+          else
+            this._object = term;
+          this._literalLanguage = void 0;
+          token = null;
+        }
+        if (component === "subject")
+          return token === null ? this._readPredicateOrNamedGraph : this._readPredicateOrNamedGraph(token);
+        return this._completeObjectLiteralPost(token, listItem);
+      }
+      // Completes a literal in subject position
+      _completeSubjectLiteral(token) {
+        const completed = this._completeLiteral(token, "subject");
+        this._subject = completed.literal;
+        if (completed.readCb)
+          return completed.readCb.bind(this, false);
+        return this._readPredicateOrNamedGraph;
+      }
+      // Completes a literal in object position
+      _completeObjectLiteral(token, listItem) {
+        const completed = this._completeLiteral(token, "object");
+        if (!completed)
+          return;
+        this._object = completed.literal;
+        if (completed.readCb)
+          return completed.readCb.bind(this, listItem);
+        return this._completeObjectLiteralPost(completed.token, listItem);
+      }
+      _completeObjectLiteralPost(token, listItem) {
+        if (listItem)
+          this._emit(this._subject, this.RDF_FIRST, this._object, this._graph);
+        if (token === null)
+          return this._getContextEndReader();
+        else {
+          this._readCallback = this._getContextEndReader();
+          return this._readCallback(token);
+        }
+      }
+      // ### `_readFormulaTail` reads the end of a formula
+      _readFormulaTail(token) {
+        if (token.type !== "}")
+          return this._readPunctuation(token);
+        if (this._subject !== null)
+          this._emit(this._subject, this._predicate, this._object, this._graph);
+        this._restoreContext("formula", token);
+        return this._object === null ? this._readPredicate : this._getContextEndReader();
+      }
+      // ### `_readPunctuation` reads punctuation between quads or quad parts
+      _readPunctuation(token) {
+        let next, graph = this._graph, startingAnnotation = false;
+        const subject = this._subject, inversePredicate = this._inversePredicate;
+        switch (token.type) {
+          // A closing brace ends a graph
+          case "}":
+            if (this._graph === null)
+              return this._error("Unexpected graph closing", token);
+            if (this._n3Mode)
+              return this._readFormulaTail(token);
+            this._graph = null;
+          // A dot just ends the statement, without sharing anything with the next
+          case ".":
+            this._subject = null;
+            this._tripleTerm = null;
+            next = this._contextStack.length ? this._readSubject : this._readInTopContext;
+            if (inversePredicate) this._inversePredicate = false;
+            break;
+          // Semicolon means the subject is shared; predicate and object are different
+          case ";":
+            next = this._readPredicate;
+            break;
+          // Comma means both the subject and predicate are shared; the object is different
+          case ",":
+            next = this._readObject;
+            break;
+          // ~ is allowed in the annotation syntax
+          case "~":
+            next = this._readReifierInAnnotation;
+            startingAnnotation = true;
+            break;
+          // {| means that the current triple is annotated with predicate-object pairs.
+          case "{|":
+            this._subject = this._readTripleTerm();
+            this._validAnnotation = false;
+            startingAnnotation = true;
+            next = this._readPredicate;
+            break;
+          // |} means that the current reified triple in annotation syntax is finalized.
+          case "|}":
+            if (!this._annotation)
+              return this._error("Unexpected annotation syntax closing", token);
+            if (!this._validAnnotation)
+              return this._error("Annotation block can not be empty", token);
+            this._subject = null;
+            this._annotation = false;
+            next = this._readPunctuation;
+            break;
+          default:
+            if (this._supportsQuads && this._graph === null && (graph = this._readEntity(token)) !== void 0) {
+              next = this._readQuadPunctuation;
+              break;
+            }
+            return this._error(`Expected punctuation to follow "${this._object.id}"`, token);
+        }
+        if (subject !== null && (!startingAnnotation || startingAnnotation && !this._annotation)) {
+          const predicate = this._predicate, object = this._object;
+          if (!inversePredicate)
+            this._emit(subject, predicate, object, graph);
+          else
+            this._emit(object, predicate, subject, graph);
+        }
+        if (startingAnnotation) {
+          this._annotation = true;
+        }
+        return next;
+      }
+      // ### `_readBlankNodePunctuation` reads punctuation in a blank node
+      _readBlankNodePunctuation(token) {
+        let next;
+        switch (token.type) {
+          // Semicolon means the subject is shared; predicate and object are different
+          case ";":
+            next = this._readPredicate;
+            break;
+          // Comma means both the subject and predicate are shared; the object is different
+          case ",":
+            next = this._readObject;
+            break;
+          default:
+            return this._error(`Expected punctuation to follow "${this._object.id}"`, token);
+        }
+        this._emit(this._subject, this._predicate, this._object, this._graph);
+        return next;
+      }
+      // ### `_readQuadPunctuation` reads punctuation after a quad
+      _readQuadPunctuation(token) {
+        if (token.type !== ".")
+          return this._error("Expected dot to follow quad", token);
+        return this._readInTopContext;
+      }
+      // ### `_readPrefix` reads the prefix of a prefix declaration
+      _readPrefix(token) {
+        if (token.type !== "prefix")
+          return this._error("Expected prefix to follow @prefix", token);
+        this._prefix = token.value;
+        return this._readPrefixIRI;
+      }
+      // ### `_readPrefixIRI` reads the IRI of a prefix declaration
+      _readPrefixIRI(token) {
+        if (token.type !== "IRI")
+          return this._error(`Expected IRI to follow prefix "${this._prefix}:"`, token);
+        const prefixNode = this._readEntity(token);
+        this._prefixes[this._prefix] = prefixNode.value;
+        this._prefixCallback(this._prefix, prefixNode);
+        return this._readDeclarationPunctuation;
+      }
+      // ### `_readBaseIRI` reads the IRI of a base declaration
+      _readBaseIRI(token) {
+        const iri = token.type === "IRI" && this._resolveIRI(token.value);
+        if (!iri)
+          return this._error("Expected valid IRI to follow base declaration", token);
+        this._setBase(iri);
+        return this._readDeclarationPunctuation;
+      }
+      // ### `_isValidVersion` checks if the given version is valid for this parser to handle.
+      _isValidVersion(version) {
+        return this._parseUnsupportedVersions || _N3Parser.SUPPORTED_VERSIONS.includes(version);
+      }
+      // ### `_readVersion` reads version string declaration
+      _readVersion(token) {
+        if (token.type !== "literal")
+          return this._error("Expected literal to follow version declaration", token);
+        if (token.end - token.start !== token.value.length + 2)
+          return this._error("Version declarations must use single quotes", token);
+        this._versionCallback(token.value);
+        if (!this._isValidVersion(token.value))
+          return this._error(`Detected unsupported version: "${token.value}"`, token);
+        return this._readDeclarationPunctuation;
+      }
+      // ### `_readNamedGraphLabel` reads the label of a named graph
+      _readNamedGraphLabel(token) {
+        switch (token.type) {
+          case "IRI":
+          case "blank":
+          case "prefixed":
+            return this._readSubject(token), this._readGraph;
+          case "[":
+            return this._readNamedGraphBlankLabel;
+          default:
+            return this._error("Invalid graph label", token);
+        }
+      }
+      // ### `_readNamedGraphLabel` reads a blank node label of a named graph
+      _readNamedGraphBlankLabel(token) {
+        if (token.type !== "]")
+          return this._error("Invalid graph label", token);
+        this._subject = this._factory.blankNode();
+        return this._readGraph;
+      }
+      // ### `_readDeclarationPunctuation` reads the punctuation of a declaration
+      _readDeclarationPunctuation(token) {
+        if (this._sparqlStyle) {
+          this._sparqlStyle = false;
+          return this._readInTopContext(token);
+        }
+        if (token.type !== ".")
+          return this._error("Expected declaration to end with a dot", token);
+        return this._readInTopContext;
+      }
+      // Reads a list of quantified symbols from a @forSome or @forAll statement
+      _readQuantifierList(token) {
+        let entity;
+        switch (token.type) {
+          case "IRI":
+          case "prefixed":
+            if ((entity = this._readEntity(token, true)) !== void 0)
+              break;
+          default:
+            return this._error(`Unexpected ${token.type}`, token);
+        }
+        if (!this._explicitQuantifiers)
+          this._quantified[entity.id] = this._factory[this._quantifier](this._factory.blankNode().value);
+        else {
+          if (this._subject === null)
+            this._emit(
+              this._graph || this.DEFAULTGRAPH,
+              this._predicate,
+              this._subject = this._factory.blankNode(),
+              this.QUANTIFIERS_GRAPH
+            );
+          else
+            this._emit(
+              this._subject,
+              this.RDF_REST,
+              this._subject = this._factory.blankNode(),
+              this.QUANTIFIERS_GRAPH
+            );
+          this._emit(this._subject, this.RDF_FIRST, entity, this.QUANTIFIERS_GRAPH);
+        }
+        return this._readQuantifierPunctuation;
+      }
+      // Reads punctuation from a @forSome or @forAll statement
+      _readQuantifierPunctuation(token) {
+        if (token.type === ",")
+          return this._readQuantifierList;
+        else {
+          if (this._explicitQuantifiers) {
+            this._emit(this._subject, this.RDF_REST, this.RDF_NIL, this.QUANTIFIERS_GRAPH);
+            this._subject = null;
+          }
+          this._readCallback = this._getContextEndReader();
+          return this._readCallback(token);
+        }
+      }
+      // ### `_getPathReader` reads a potential path and then resumes with the given function
+      _getPathReader(afterPath) {
+        this._afterPath = afterPath;
+        return this._readPath;
+      }
+      // ### `_readPath` reads a potential path
+      _readPath(token) {
+        switch (token.type) {
+          // Forward path
+          case "!":
+            return this._readForwardPath;
+          // Backward path
+          case "^":
+            return this._readBackwardPath;
+          // Not a path; resume reading where we left off
+          default:
+            const stack = this._contextStack, parent = stack.length && stack[stack.length - 1];
+            if (parent && parent.type === "item") {
+              const item = this._subject;
+              this._restoreContext("item", token);
+              this._emit(this._subject, this.RDF_FIRST, item, this._graph);
+            }
+            return this._afterPath(token);
+        }
+      }
+      // ### `_readForwardPath` reads a '!' path
+      _readForwardPath(token) {
+        let subject, predicate;
+        const object = this._factory.blankNode();
+        if ((predicate = this._readEntity(token)) === void 0)
+          return;
+        if (this._predicate === null)
+          subject = this._subject, this._subject = object;
+        else
+          subject = this._object, this._object = object;
+        this._emit(subject, predicate, object, this._graph);
+        return this._readPath;
+      }
+      // ### `_readBackwardPath` reads a '^' path
+      _readBackwardPath(token) {
+        const subject = this._factory.blankNode();
+        let predicate, object;
+        if ((predicate = this._readEntity(token)) === void 0)
+          return;
+        if (this._predicate === null)
+          object = this._subject, this._subject = subject;
+        else
+          object = this._object, this._object = subject;
+        this._emit(subject, predicate, object, this._graph);
+        return this._readPath;
+      }
+      // ### `_readTripleTermTail` reads the end of a triple term
+      _readTripleTermTail(token) {
+        if (token.type !== ")>>")
+          return this._error(`Expected )>> but got ${token.type}`, token);
+        const quad2 = this._factory.quad(
+          this._subject,
+          this._predicate,
+          this._object,
+          this._graph || this.DEFAULTGRAPH
+        );
+        this._restoreContext("<<(", token);
+        if (this._subject === null) {
+          this._subject = quad2;
+          return this._readPredicate;
+        } else {
+          this._object = quad2;
+          return this._getContextEndReader();
+        }
+      }
+      // ### `_readReifiedTripleTailOrReifier` reads a reifier or the end of a nested reified triple
+      _readReifiedTripleTailOrReifier(token) {
+        if (token.type === "~") {
+          return this._readReifier;
+        }
+        return this._readReifiedTripleTail(token);
+      }
+      // ### `_readReifiedTripleTail` reads the end of a nested reified triple
+      _readReifiedTripleTail(token) {
+        if (token.type !== ">>")
+          return this._error(`Expected >> but got ${token.type}`, token);
+        this._tripleTerm = null;
+        const reifier = this._readTripleTerm();
+        this._restoreContext("<<", token);
+        const stack = this._contextStack, parent = stack.length && stack[stack.length - 1];
+        if (parent && parent.type === "list") {
+          this._emit(this._subject, this.RDF_FIRST, reifier, this._graph);
+          return this._getContextEndReader();
+        } else if (this._subject === null) {
+          this._subject = reifier;
+          return this._readPredicateOrReifierTripleEnd;
+        } else {
+          this._object = reifier;
+          return this._getContextEndReader();
+        }
+      }
+      _readPredicateOrReifierTripleEnd(token) {
+        if (token.type === ".") {
+          this._subject = null;
+          return this._readPunctuation(token);
+        }
+        return this._readPredicate(token);
+      }
+      // ### `_readReifier` reads the triple term identifier after a tilde when in a reifying triple.
+      _readReifier(token) {
+        this._reifier = this._readEntity(token);
+        return this._readReifiedTripleTail;
+      }
+      // ### `_readReifier` reads the optional triple term identifier after a tilde when in annotation syntax.
+      _readReifierInAnnotation(token) {
+        if (token.type === "IRI" || token.type === "typeIRI" || token.type === "type" || token.type === "prefixed" || token.type === "blank" || token.type === "var") {
+          this._reifier = this._readEntity(token);
+          return this._readPunctuation;
+        }
+        this._readTripleTerm();
+        this._subject = null;
+        return this._readPunctuation(token);
+      }
+      _readTripleTerm() {
+        const stack = this._contextStack, parent = stack.length && stack[stack.length - 1];
+        const parentGraph = parent ? parent.graph : void 0;
+        const reifier = this._reifier || this._factory.blankNode();
+        this._reifier = null;
+        this._tripleTerm = this._tripleTerm || this._factory.quad(this._subject, this._predicate, this._object);
+        this._emit(reifier, this.RDF_REIFIES, this._tripleTerm, parentGraph || this.DEFAULTGRAPH);
+        return reifier;
+      }
+      // ### `_getContextEndReader` gets the next reader function at the end of a context
+      _getContextEndReader() {
+        const contextStack = this._contextStack;
+        if (!contextStack.length)
+          return this._readPunctuation;
+        switch (contextStack[contextStack.length - 1].type) {
+          case "blank":
+            return this._readBlankNodeTail;
+          case "list":
+            return this._readListItem;
+          case "formula":
+            return this._readFormulaTail;
+          case "<<(":
+            return this._readTripleTermTail;
+          case "<<":
+            return this._readReifiedTripleTailOrReifier;
+        }
+      }
+      // ### `_emit` sends a quad through the callback
+      _emit(subject, predicate, object, graph) {
+        this._callback(null, this._factory.quad(subject, predicate, object, graph || this.DEFAULTGRAPH));
+      }
+      // ### `_error` emits an error message through the callback
+      _error(message, token) {
+        const err = new Error(`${message} on line ${token.line}.`);
+        err.context = {
+          token,
+          line: token.line,
+          previousToken: this._lexer.previousToken
+        };
+        this._callback(err);
+        this._callback = noop;
+      }
+      // ### `_resolveIRI` resolves an IRI against the base path
+      _resolveIRI(iri) {
+        return /^[a-z][a-z0-9+.-]*:/i.test(iri) ? iri : this._resolveRelativeIRI(iri);
+      }
+      // ### `_resolveRelativeIRI` resolves an IRI against the base path,
+      // assuming that a base path has been set and that the IRI is indeed relative
+      _resolveRelativeIRI(iri) {
+        if (!iri.length)
+          return this._base;
+        switch (iri[0]) {
+          // Resolve relative fragment IRIs against the base IRI
+          case "#":
+            return this._base + iri;
+          // Resolve relative query string IRIs by replacing the query string
+          case "?":
+            return this._base.replace(/(?:\?.*)?$/, iri);
+          // Resolve root-relative IRIs at the root of the base IRI
+          case "/":
+            return (iri[1] === "/" ? this._baseScheme : this._baseRoot) + this._removeDotSegments(iri);
+          // Resolve all other IRIs at the base IRI's path
+          default:
+            return /^[^/:]*:/.test(iri) ? null : this._removeDotSegments(this._basePath + iri);
+        }
+      }
+      // ### `_removeDotSegments` resolves './' and '../' path segments in an IRI as per RFC3986
+      _removeDotSegments(iri) {
+        if (!/(^|\/)\.\.?($|[/#?])/.test(iri))
+          return iri;
+        const length = iri.length;
+        let result = "", i5 = -1, pathStart = -1, segmentStart = 0, next = "/";
+        while (i5 < length) {
+          switch (next) {
+            // The path starts with the first slash after the authority
+            case ":":
+              if (pathStart < 0) {
+                if (iri[++i5] === "/" && iri[++i5] === "/")
+                  while ((pathStart = i5 + 1) < length && iri[pathStart] !== "/")
+                    i5 = pathStart;
+              }
+              break;
+            // Don't modify a query string or fragment
+            case "?":
+            case "#":
+              i5 = length;
+              break;
+            // Handle '/.' or '/..' path segments
+            case "/":
+              if (iri[i5 + 1] === ".") {
+                next = iri[++i5 + 1];
+                switch (next) {
+                  // Remove a '/.' segment
+                  case "/":
+                    result += iri.substring(segmentStart, i5 - 1);
+                    segmentStart = i5 + 1;
+                    break;
+                  // Remove a trailing '/.' segment
+                  case void 0:
+                  case "?":
+                  case "#":
+                    return result + iri.substring(segmentStart, i5) + iri.substr(i5 + 1);
+                  // Remove a '/..' segment
+                  case ".":
+                    next = iri[++i5 + 1];
+                    if (next === void 0 || next === "/" || next === "?" || next === "#") {
+                      result += iri.substring(segmentStart, i5 - 2);
+                      if ((segmentStart = result.lastIndexOf("/")) >= pathStart)
+                        result = result.substr(0, segmentStart);
+                      if (next !== "/")
+                        return `${result}/${iri.substr(i5 + 1)}`;
+                      segmentStart = i5 + 1;
+                    }
+                }
+              }
+          }
+          next = iri[++i5];
+        }
+        return result + iri.substring(segmentStart);
+      }
+      // ## Public methods
+      // ### `parse` parses the N3 input and emits each parsed quad through the onQuad callback.
+      parse(input, quadCallback, prefixCallback, versionCallback) {
+        let onQuad, onPrefix, onComment, onVersion;
+        if (quadCallback && (quadCallback.onQuad || quadCallback.onPrefix || quadCallback.onComment || quadCallback.onVersion)) {
+          onQuad = quadCallback.onQuad;
+          onPrefix = quadCallback.onPrefix;
+          onComment = quadCallback.onComment;
+          onVersion = quadCallback.onVersion;
+        } else {
+          onQuad = quadCallback;
+          onPrefix = prefixCallback;
+          onVersion = versionCallback;
+        }
+        this._readCallback = this._readBeforeTopContext;
+        this._sparqlStyle = false;
+        this._prefixes = /* @__PURE__ */ Object.create(null);
+        this._prefixes._ = this._blankNodePrefix ? this._blankNodePrefix.substr(2) : `b${blankNodePrefix++}_`;
+        this._prefixCallback = onPrefix || noop;
+        this._versionCallback = onVersion || noop;
+        this._inversePredicate = false;
+        this._quantified = /* @__PURE__ */ Object.create(null);
+        if (!onQuad) {
+          const quads = [];
+          let error;
+          this._callback = (e5, t4) => {
+            e5 ? error = e5 : t4 && quads.push(t4);
+          };
+          this._lexer.tokenize(input).every((token) => {
+            return this._readCallback = this._readCallback(token);
+          });
+          if (error) throw error;
+          return quads;
+        }
+        let processNextToken = (error, token) => {
+          if (error !== null)
+            this._callback(error), this._callback = noop;
+          else if (this._readCallback)
+            this._readCallback = this._readCallback(token);
+        };
+        if (onComment) {
+          this._lexer.comments = true;
+          processNextToken = (error, token) => {
+            if (error !== null)
+              this._callback(error), this._callback = noop;
+            else if (this._readCallback) {
+              if (token.type === "comment")
+                onComment(token.value);
+              else
+                this._readCallback = this._readCallback(token);
+            }
+          };
+        }
+        this._callback = onQuad;
+        this._lexer.tokenize(input, processNextToken);
+      }
+    };
+    N3Parser.SUPPORTED_VERSIONS = [
+      "1.2",
+      "1.2-basic",
+      "1.1"
+    ];
+    initDataFactory(N3Parser.prototype, N3DataFactory_default);
+  }
+});
+
 // node_modules/readable-stream/lib/ours/primordials.js
 var require_primordials = __commonJS({
   "node_modules/readable-stream/lib/ours/primordials.js"(exports, module) {
@@ -8093,6 +9927,15 @@ var require_browser3 = __commonJS({
     });
     module.exports.Stream = CustomStream.Stream;
     module.exports.default = module.exports;
+  }
+});
+
+// node_modules/n3/src/index.js
+var init_src = __esm({
+  "node_modules/n3/src/index.js"() {
+    "use strict";
+    init_N3Parser();
+    init_N3DataFactory();
   }
 });
 
@@ -20636,7 +22479,7 @@ var require_rdfa_streaming_parser = __commonJS({
 });
 
 // node_modules/wrx/src/core/constants.ts
-var RDF_MIMES, RDF_ACCEPT, RDF_MIME_SET, DEFAULT_USER_AGENT;
+var RDF_MIMES, RDF_ACCEPT, RDF_MIME_SET, DEFAULT_USER_AGENT, RT_SITE_URL, RT_SPEC_URL, RTWL_NS, RTWL_CONTEXT_URL, RT_PATTERNS, WRX_REPO_URL, WRX_STRATEGIES;
 var init_constants = __esm({
   "node_modules/wrx/src/core/constants.ts"() {
     "use strict";
@@ -20651,7 +22494,333 @@ var init_constants = __esm({
     ];
     RDF_ACCEPT = RDF_MIMES.join(", ");
     RDF_MIME_SET = new Set(RDF_MIMES.map((m2) => m2.toLowerCase()));
-    DEFAULT_USER_AGENT = "uri-gator/0.0";
+    DEFAULT_USER_AGENT = "wrx/0.1";
+    RT_SITE_URL = "https://radical-transparency.net/#/";
+    RT_SPEC_URL = "https://radical-transparency.net/spec-linkset-usage-patterns/";
+    RTWL_NS = "https://w3id.org/rt/ns/weblink#";
+    RTWL_CONTEXT_URL = "https://w3id.org/rt/ns/weblink.context.jsonld";
+    RT_PATTERNS = {
+      P01: `${RT_SPEC_URL}#rt-p01`,
+      P02: `${RT_SPEC_URL}#rt-p02`,
+      P03: `${RT_SPEC_URL}#rt-p03`,
+      P04: `${RT_SPEC_URL}#rt-p04`,
+      P05: `${RT_SPEC_URL}#rt-p05`,
+      P06: `${RT_SPEC_URL}#rt-p06`,
+      P07: `${RT_SPEC_URL}#rt-p07`,
+      P08: `${RT_SPEC_URL}#rt-p08`,
+      P09: `${RT_SPEC_URL}#rt-p09`,
+      P10: `${RT_SPEC_URL}#rt-p10`,
+      MAPPING_RDF: `${RT_SPEC_URL}#mapping-linksets-to-rdf-triples`
+    };
+    WRX_REPO_URL = "https://github.com/radical-transparency-net/wrx";
+    WRX_STRATEGIES = {
+      STEP_1_CONNEG: {
+        uri: `${WRX_REPO_URL}#step-1-conneg`,
+        label: "Step 1: Direct Content Negotiation"
+      },
+      STEP_2_LINK_HEADER: {
+        uri: `${WRX_REPO_URL}#step-2-link-header`,
+        label: "Step 2: HTTP Link Header & Linkset Discovery"
+      },
+      STEP_3_HTML: {
+        uri: `${WRX_REPO_URL}#step-3-html`,
+        label: "Step 3: HTML Signposting & Embedded RDF"
+      },
+      STEP_4_SITEMAP: {
+        uri: `${WRX_REPO_URL}#step-4-sitemap`,
+        label: "Step 4: Domain robots.txt & Sitemap Discovery"
+      },
+      STEP_5_PROFILE: {
+        uri: `${WRX_REPO_URL}#step-5-profile`,
+        label: "Step 5: Recursive Profile Harvesting"
+      }
+    };
+  }
+});
+
+// node_modules/wrx/src/core/rtwl.ts
+function createDeterministicUuidUrn(seed) {
+  let h1 = 2166136261;
+  let h22 = 3735928559;
+  let h3 = 2654435769;
+  let h4 = 305419896;
+  for (let i5 = 0; i5 < seed.length; i5++) {
+    const ch = seed.charCodeAt(i5);
+    h1 = Math.imul(h1 ^ ch, 16777619) >>> 0;
+    h22 = Math.imul(h22 ^ ch + i5, 2246822507) >>> 0;
+    h3 = Math.imul(h3 ^ ch * 31, 3266489909) >>> 0;
+    h4 = Math.imul(h4 ^ ch + 17, 668265263) >>> 0;
+  }
+  const hex = h1.toString(16).padStart(8, "0") + h22.toString(16).padStart(8, "0") + h3.toString(16).padStart(8, "0") + h4.toString(16).padStart(8, "0");
+  return `urn:uuid:${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+function isAbsoluteUri(value) {
+  return /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(value.trim());
+}
+function escapeTurtleLiteral(value) {
+  return value.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n").replace(/\r/g, "\\r");
+}
+function renderRelForTurtle(rel) {
+  return isAbsoluteUri(rel) ? `<${rel.trim()}>` : `"${escapeTurtleLiteral(rel.trim())}"`;
+}
+function renderAttrValueForTurtle(_key, value) {
+  const trimmed = value.trim();
+  if (isAbsoluteUri(trimmed)) {
+    return `<${trimmed}>`;
+  }
+  return `"${escapeTurtleLiteral(trimmed)}"`;
+}
+function collectTargetAttributes(relation) {
+  const attrs = [];
+  const seen = /* @__PURE__ */ new Set();
+  function pushAttr(rawKey, rawVal) {
+    const key = (rawKey ?? "").trim();
+    const value = (rawVal ?? "").trim();
+    if (!key || !value) return;
+    const dedupeKey = `${key.toLowerCase()}::${value}`;
+    if (seen.has(dedupeKey)) return;
+    seen.add(dedupeKey);
+    attrs.push({ key, value });
+  }
+  for (const opt of relation.options ?? []) {
+    pushAttr(opt.name, opt.value);
+  }
+  pushAttr("title", relation.title);
+  pushAttr("hreflang", relation.hreflang);
+  pushAttr("media", relation.media);
+  return attrs;
+}
+function renderLinkRelationsRtwlTurtle(relations, options) {
+  if (!relations || relations.length === 0) {
+    return "";
+  }
+  const includeProvenance = options?.includeProvenance === true;
+  const lines = [`@prefix rtwl: <${RTWL_NS}> .`];
+  if (includeProvenance) {
+    lines.push(`@prefix prov: <${PROV_NS}> .`);
+    lines.push(`@prefix rdfs: <${RDFS_NS}> .`);
+  }
+  lines.push("");
+  const linksetGroups = /* @__PURE__ */ new Map();
+  for (const rel of relations) {
+    const anchor = (rel.anchor ?? rel.href).trim();
+    const attrs = collectTargetAttributes(rel);
+    const subject = includeProvenance && rel.id ? `<${rel.id}>` : "[]";
+    const rdfTypes = includeProvenance && rel.id ? "rtwl:WebLink, prov:Entity" : "rtwl:WebLink";
+    lines.push(`${subject} a ${rdfTypes} ;`);
+    lines.push(`   rtwl:anchor <${anchor}> ;`);
+    lines.push(`   rtwl:rel ${renderRelForTurtle(rel.rel)} ;`);
+    const extraStatements = [];
+    if (includeProvenance && rel.id) {
+      if (rel.activityId) {
+        extraStatements.push(`   prov:wasGeneratedBy <urn:uuid:${rel.activityId}>`);
+      }
+      if (rel.origin?.sourceUri) {
+        extraStatements.push(`   prov:wasDerivedFrom <${rel.origin.sourceUri}>`);
+      }
+      if (rel.activityId && rel.origin?.sourceUri && rel.style !== "transport") {
+        const originType = rel.origin.type ?? "link-header";
+        const groupKey = `${rel.activityId}::${originType}::${rel.origin.sourceUri}`;
+        let group = linksetGroups.get(groupKey);
+        if (!group) {
+          group = {
+            uri: createDeterministicUuidUrn(`linkset::${groupKey}`),
+            sourceUri: rel.origin.sourceUri,
+            activityId: rel.activityId,
+            originType,
+            linkIds: []
+          };
+          linksetGroups.set(groupKey, group);
+        }
+        if (!group.linkIds.includes(rel.id)) {
+          group.linkIds.push(rel.id);
+        }
+      }
+    }
+    if (attrs.length === 0 && extraStatements.length === 0) {
+      lines.push(`   rtwl:href <${rel.href.trim()}> .`);
+    } else {
+      lines.push(`   rtwl:href <${rel.href.trim()}> ;`);
+      for (let i5 = 0; i5 < extraStatements.length; i5++) {
+        const isLast = i5 === extraStatements.length - 1 && attrs.length === 0;
+        lines.push(`${extraStatements[i5]}${isLast ? " ." : " ;"}`);
+      }
+      if (attrs.length > 0) {
+        const attrBlocks = attrs.map(({ key, value }) => {
+          return [
+            "       a rtwl:TargetAttribute ;",
+            `       rtwl:key "${escapeTurtleLiteral(key)}" ;`,
+            `       rtwl:value ${renderAttrValueForTurtle(key, value)}`
+          ].join("\n");
+        });
+        lines.push(`   rtwl:attribute [
+${attrBlocks.join("\n   ] , [\n")}
+   ] .`);
+      }
+    }
+    lines.push("");
+  }
+  for (const group of linksetGroups.values()) {
+    lines.push(`<${group.uri}> a rtwl:Linkset, prov:Entity, prov:Collection ;`);
+    lines.push(`   rdfs:label "Observed Linkset (${escapeTurtleLiteral(group.originType)})" ;`);
+    lines.push(`   prov:wasGeneratedBy <urn:uuid:${group.activityId}> ;`);
+    lines.push(`   prov:wasDerivedFrom <${group.sourceUri}> ;`);
+    for (let i5 = 0; i5 < group.linkIds.length; i5++) {
+      const linkId = group.linkIds[i5];
+      lines.push(`   rtwl:link <${linkId}> ;`);
+      const isLast = i5 === group.linkIds.length - 1;
+      lines.push(`   prov:hadMember <${linkId}>${isLast ? " ." : " ;"}`);
+    }
+    lines.push("");
+  }
+  return lines.join("\n").trimEnd();
+}
+var PROV_NS, RDFS_NS;
+var init_rtwl = __esm({
+  "node_modules/wrx/src/core/rtwl.ts"() {
+    "use strict";
+    init_constants();
+    PROV_NS = "http://www.w3.org/ns/prov#";
+    RDFS_NS = "http://www.w3.org/2000/01/rdf-schema#";
+  }
+});
+
+// node_modules/wrx/src/core/rtwl-quads.ts
+function relationToRtwlQuads(relation, options) {
+  const includeProvenance = options?.includeProvenance === true;
+  const linkNode = includeProvenance && relation.id ? N3DataFactory_default.namedNode(relation.id) : N3DataFactory_default.blankNode();
+  const anchorUri = (relation.anchor ?? relation.href).trim();
+  const relValue = relation.rel.trim();
+  const hrefUri = relation.href.trim();
+  const quads = [
+    N3DataFactory_default.quad(
+      linkNode,
+      N3DataFactory_default.namedNode(RDF_TYPE),
+      N3DataFactory_default.namedNode(`${RTWL_NS}WebLink`)
+    ),
+    N3DataFactory_default.quad(
+      linkNode,
+      N3DataFactory_default.namedNode(`${RTWL_NS}anchor`),
+      N3DataFactory_default.namedNode(anchorUri)
+    ),
+    N3DataFactory_default.quad(
+      linkNode,
+      N3DataFactory_default.namedNode(`${RTWL_NS}rel`),
+      isAbsoluteUri(relValue) ? N3DataFactory_default.namedNode(relValue) : N3DataFactory_default.literal(relValue)
+    ),
+    N3DataFactory_default.quad(
+      linkNode,
+      N3DataFactory_default.namedNode(`${RTWL_NS}href`),
+      N3DataFactory_default.namedNode(hrefUri)
+    )
+  ];
+  if (includeProvenance && relation.id) {
+    quads.push(
+      N3DataFactory_default.quad(
+        linkNode,
+        N3DataFactory_default.namedNode(RDF_TYPE),
+        N3DataFactory_default.namedNode(`${PROV_NS2}Entity`)
+      )
+    );
+    if (relation.activityId) {
+      quads.push(
+        N3DataFactory_default.quad(
+          linkNode,
+          N3DataFactory_default.namedNode(`${PROV_NS2}wasGeneratedBy`),
+          N3DataFactory_default.namedNode(`urn:uuid:${relation.activityId}`)
+        )
+      );
+    }
+    if (relation.origin?.sourceUri) {
+      quads.push(
+        N3DataFactory_default.quad(
+          linkNode,
+          N3DataFactory_default.namedNode(`${PROV_NS2}wasDerivedFrom`),
+          N3DataFactory_default.namedNode(relation.origin.sourceUri)
+        )
+      );
+    }
+  }
+  const attrs = collectTargetAttributes(relation);
+  for (const { key, value } of attrs) {
+    const attrNode = N3DataFactory_default.blankNode();
+    quads.push(
+      N3DataFactory_default.quad(linkNode, N3DataFactory_default.namedNode(`${RTWL_NS}attribute`), attrNode),
+      N3DataFactory_default.quad(
+        attrNode,
+        N3DataFactory_default.namedNode(RDF_TYPE),
+        N3DataFactory_default.namedNode(`${RTWL_NS}TargetAttribute`)
+      ),
+      N3DataFactory_default.quad(
+        attrNode,
+        N3DataFactory_default.namedNode(`${RTWL_NS}key`),
+        N3DataFactory_default.literal(key)
+      ),
+      N3DataFactory_default.quad(
+        attrNode,
+        N3DataFactory_default.namedNode(`${RTWL_NS}value`),
+        isAbsoluteUri(value) ? N3DataFactory_default.namedNode(value) : N3DataFactory_default.literal(value)
+      )
+    );
+  }
+  return quads;
+}
+function relationsToProvLinksetQuads(relations) {
+  const groups = /* @__PURE__ */ new Map();
+  for (const rel of relations) {
+    if (!rel.id || !rel.activityId || !rel.origin?.sourceUri || rel.style === "transport") {
+      continue;
+    }
+    const originType = rel.origin.type ?? "link-header";
+    const key = `${rel.activityId}::${originType}::${rel.origin.sourceUri}`;
+    let group = groups.get(key);
+    if (!group) {
+      group = {
+        uri: createDeterministicUuidUrn(`linkset::${key}`),
+        sourceUri: rel.origin.sourceUri,
+        activityId: rel.activityId,
+        originType,
+        linkIds: []
+      };
+      groups.set(key, group);
+    }
+    if (!group.linkIds.includes(rel.id)) {
+      group.linkIds.push(rel.id);
+    }
+  }
+  const quads = [];
+  for (const group of groups.values()) {
+    const linksetNode = N3DataFactory_default.namedNode(group.uri);
+    const activityNode = N3DataFactory_default.namedNode(`urn:uuid:${group.activityId}`);
+    const sourceNode = N3DataFactory_default.namedNode(group.sourceUri);
+    quads.push(
+      N3DataFactory_default.quad(linksetNode, N3DataFactory_default.namedNode(RDF_TYPE), N3DataFactory_default.namedNode(`${RTWL_NS}Linkset`)),
+      N3DataFactory_default.quad(linksetNode, N3DataFactory_default.namedNode(RDF_TYPE), N3DataFactory_default.namedNode(`${PROV_NS2}Entity`)),
+      N3DataFactory_default.quad(linksetNode, N3DataFactory_default.namedNode(RDF_TYPE), N3DataFactory_default.namedNode(`${PROV_NS2}Collection`)),
+      N3DataFactory_default.quad(linksetNode, N3DataFactory_default.namedNode(RDFS_LABEL), N3DataFactory_default.literal(`Observed Linkset (${group.originType})`)),
+      N3DataFactory_default.quad(linksetNode, N3DataFactory_default.namedNode(`${PROV_NS2}wasGeneratedBy`), activityNode),
+      N3DataFactory_default.quad(linksetNode, N3DataFactory_default.namedNode(`${PROV_NS2}wasDerivedFrom`), sourceNode)
+    );
+    for (const linkId of group.linkIds) {
+      const linkNode = N3DataFactory_default.namedNode(linkId);
+      quads.push(
+        N3DataFactory_default.quad(linksetNode, N3DataFactory_default.namedNode(`${RTWL_NS}link`), linkNode),
+        N3DataFactory_default.quad(linksetNode, N3DataFactory_default.namedNode(`${PROV_NS2}hadMember`), linkNode)
+      );
+    }
+  }
+  return quads;
+}
+var RDF_TYPE, RDFS_LABEL, PROV_NS2;
+var init_rtwl_quads = __esm({
+  "node_modules/wrx/src/core/rtwl-quads.ts"() {
+    "use strict";
+    init_src();
+    init_constants();
+    init_rtwl();
+    RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
+    RDFS_LABEL = "http://www.w3.org/2000/01/rdf-schema#label";
+    PROV_NS2 = "http://www.w3.org/ns/prov#";
   }
 });
 
@@ -20987,14 +23156,19 @@ var init_uri = __esm({
 });
 
 // node_modules/wrx/src/provenance/serializer.ts
-function escapeTurtleLiteral(value) {
+function escapeTurtleLiteral2(value) {
   return value.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n").replace(/\r/g, "\\r");
 }
 function serializeProvModelToTurtle(model) {
   let ttl = `@prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
-
+`;
+  if (model.linksets.size > 0) {
+    ttl += `@prefix rtwl: <${RTWL_NS}> .
+`;
+  }
+  ttl += `
 `;
   ttl += `# Target Resource
 `;
@@ -21007,7 +23181,7 @@ function serializeProvModelToTurtle(model) {
 `;
   ttl += `<urn:uuid:${model.agentId}> a prov:SoftwareAgent ;
 `;
-  ttl += `    rdfs:label "${escapeTurtleLiteral(model.agentLabel)}" .
+  ttl += `    rdfs:label "${escapeTurtleLiteral2(model.agentLabel)}" .
 
 `;
   if (model.plans.size > 0) {
@@ -21016,7 +23190,7 @@ function serializeProvModelToTurtle(model) {
     for (const [planUri, label] of model.plans.entries()) {
       ttl += `<${planUri}> a prov:Plan ;
 `;
-      ttl += `    rdfs:label "${escapeTurtleLiteral(label)}" .
+      ttl += `    rdfs:label "${escapeTurtleLiteral2(label)}" .
 
 `;
     }
@@ -21027,7 +23201,7 @@ function serializeProvModelToTurtle(model) {
     for (const act of model.activities.values()) {
       ttl += `<urn:uuid:${act.id}> a prov:Activity ;
 `;
-      ttl += `    rdfs:label "${escapeTurtleLiteral(act.label)}" ;
+      ttl += `    rdfs:label "${escapeTurtleLiteral2(act.label)}" ;
 `;
       ttl += `    prov:startedAtTime "${act.startedAtTime}"^^xsd:dateTime ;
 `;
@@ -21059,6 +23233,27 @@ function serializeProvModelToTurtle(model) {
 `;
     }
   }
+  if (model.linksets.size > 0) {
+    ttl += `# Linkset Containers
+`;
+    for (const linkset of model.linksets.values()) {
+      ttl += `<${linkset.uri}> a rtwl:Linkset, prov:Entity, prov:Collection ;
+`;
+      ttl += `    rdfs:label "Observed Linkset (${escapeTurtleLiteral2(linkset.originType)})" ;
+`;
+      ttl += `    prov:wasGeneratedBy <urn:uuid:${linkset.activityId}> ;
+`;
+      ttl += `    prov:wasDerivedFrom <${linkset.sourceUri}>`;
+      for (const linkId of linkset.linkIds) {
+        ttl += ` ;
+    rtwl:link <${linkId}> ;
+    prov:hadMember <${linkId}>`;
+      }
+      ttl += ` .
+
+`;
+    }
+  }
   if (model.entities.size > 0) {
     ttl += `# Intermediary and Extracted Entities
 `;
@@ -21066,7 +23261,7 @@ function serializeProvModelToTurtle(model) {
       ttl += `<${ent.uri}> a prov:Entity`;
       if (ent.label) {
         ttl += ` ;
-    rdfs:label "${escapeTurtleLiteral(ent.label)}"`;
+    rdfs:label "${escapeTurtleLiteral2(ent.label)}"`;
       }
       if (ent.generatedAtTime) {
         ttl += ` ;
@@ -21078,28 +23273,22 @@ function serializeProvModelToTurtle(model) {
       }
       if (ent.value !== void 0) {
         ttl += ` ;
-    prov:value "${escapeTurtleLiteral(ent.value)}"`;
+    prov:value "${escapeTurtleLiteral2(ent.value)}"`;
       }
       for (const deriv of ent.derivations) {
         ttl += ` ;
     prov:wasDerivedFrom <${deriv.sourceUri}>`;
-        if (deriv.activityId || deriv.planUri) {
+        if (deriv.activityId) {
           ttl += ` ;
     prov:qualifiedDerivation [
 `;
           ttl += `        a prov:Derivation ;
 `;
-          ttl += `        prov:entity <${deriv.sourceUri}>`;
-          if (deriv.activityId) {
-            ttl += ` ;
-        prov:hadActivity <urn:uuid:${deriv.activityId}>`;
-          }
-          if (deriv.planUri) {
-            ttl += ` ;
-        prov:hadPlan <${deriv.planUri}>`;
-          }
-          ttl += `
-    ]`;
+          ttl += `        prov:entity <${deriv.sourceUri}> ;
+`;
+          ttl += `        prov:hadActivity <urn:uuid:${deriv.activityId}>
+`;
+          ttl += `    ]`;
         }
       }
       ttl += ` .
@@ -21112,6 +23301,7 @@ function serializeProvModelToTurtle(model) {
 var init_serializer = __esm({
   "node_modules/wrx/src/provenance/serializer.ts"() {
     "use strict";
+    init_constants();
   }
 });
 
@@ -21120,6 +23310,7 @@ var ProvenanceTracker;
 var init_tracker = __esm({
   "node_modules/wrx/src/provenance/tracker.ts"() {
     "use strict";
+    init_rtwl();
     init_serializer();
     ProvenanceTracker = class {
       constructor(targetUri, agentLabel = "wrx v1.0.0") {
@@ -21130,13 +23321,17 @@ var init_tracker = __esm({
           agentLabel,
           activities: /* @__PURE__ */ new Map(),
           entities: /* @__PURE__ */ new Map(),
-          plans: /* @__PURE__ */ new Map()
+          plans: /* @__PURE__ */ new Map(),
+          linksets: /* @__PURE__ */ new Map()
         };
+      }
+      getLastActivityId() {
+        return this.lastActivityId;
       }
       /**
        * Registers and begins an activity.
        */
-      startActivity(label, planUri) {
+      startActivity(label, planUri, planLabel) {
         const id = globalThis.crypto ? globalThis.crypto.randomUUID() : Math.random().toString(36).slice(2);
         const startedAtTime = (/* @__PURE__ */ new Date()).toISOString();
         const activity = {
@@ -21148,8 +23343,13 @@ var init_tracker = __esm({
           informedBy: /* @__PURE__ */ new Set()
         };
         this.model.activities.set(id, activity);
+        this.lastActivityId = id;
         if (!this.model.plans.has(planUri)) {
-          this.model.plans.set(planUri, label + " Specification");
+          const effectivePlanLabel = planLabel ?? label;
+          this.model.plans.set(
+            planUri,
+            effectivePlanLabel.endsWith("Specification") ? effectivePlanLabel : `${effectivePlanLabel} Specification`
+          );
         }
         return id;
       }
@@ -21181,6 +23381,28 @@ var init_tracker = __esm({
         }
       }
       /**
+       * Records an observed `rtwl:WebLink` inside an `rtwl:Linkset` container
+       * linked via `prov:wasGeneratedBy` and `prov:wasDerivedFrom`.
+       */
+      recordWebLinkObservation(obs) {
+        const key = `${obs.activityId}::${obs.originType}::${obs.sourceUri}`;
+        let linkset = this.model.linksets.get(key);
+        if (!linkset) {
+          linkset = {
+            uri: createDeterministicUuidUrn(`linkset::${key}`),
+            sourceUri: obs.sourceUri,
+            activityId: obs.activityId,
+            originType: obs.originType,
+            linkIds: []
+          };
+          this.model.linksets.set(key, linkset);
+        }
+        if (!linkset.linkIds.includes(obs.linkId)) {
+          linkset.linkIds.push(obs.linkId);
+        }
+        return linkset.uri;
+      }
+      /**
        * Records that an entity was derived from another entity.
        */
       recordDerivation(targetEntityUri, derivedFromUri, activityId, planUri) {
@@ -21192,33 +23414,38 @@ var init_tracker = __esm({
           };
           this.model.entities.set(targetEntityUri, entity);
         }
-        entity.derivations.push({
-          sourceUri: derivedFromUri,
-          activityId,
-          planUri
-        });
+        const exists = entity.derivations.some(
+          (d3) => d3.sourceUri === derivedFromUri && d3.activityId === activityId
+        );
+        if (!exists) {
+          entity.derivations.push({
+            sourceUri: derivedFromUri,
+            activityId,
+            planUri
+          });
+        }
       }
       /**
        * Records a successfully extracted metadata entity output.
        */
-      recordOutput(outputUri, payload, activityId, planUri, derivedFromUri) {
+      recordOutput(outputUri, payload, activityId, planUri, derivedFromUri, extraDerivedFromUris = []) {
         const generatedAtTime = (/* @__PURE__ */ new Date()).toISOString();
         const source = derivedFromUri || this.model.targetUri;
+        const existing = this.model.entities.get(outputUri);
         const entity = {
           uri: outputUri,
           label: "Extracted RDF Metadata",
           generatedByActivityId: activityId,
           generatedAtTime,
           value: payload,
-          derivations: [
-            {
-              sourceUri: source,
-              activityId,
-              planUri
-            }
-          ]
+          derivations: existing ? [...existing.derivations] : []
         };
         this.model.entities.set(outputUri, entity);
+        for (const derivSource of [source, ...extraDerivedFromUris]) {
+          if (derivSource) {
+            this.recordDerivation(outputUri, derivSource, activityId, planUri);
+          }
+        }
       }
       /**
        * Serializes the entire provenance graph to pure W3C PROV-O RDF Turtle.
@@ -21231,9 +23458,74 @@ var init_tracker = __esm({
 });
 
 // node_modules/wrx/src/harvesters/types.ts
+function addObservedLink(ctx, obs) {
+  const anchor = (obs.anchor ?? obs.href).trim();
+  const rel = obs.rel.trim();
+  const href = obs.href.trim();
+  const style = obs.style ?? "declared";
+  if (!href || !rel) return void 0;
+  const sourceUri = obs.origin?.sourceUri ?? anchor;
+  const originType = obs.origin?.type ?? "link-header";
+  const id = obs.id ?? createDeterministicUuidUrn(`weblink::${anchor}::${rel}::${href}::${style}`);
+  const observedAt = obs.observedAt ?? (/* @__PURE__ */ new Date()).toISOString();
+  const normalized = {
+    ...obs,
+    id,
+    anchor,
+    rel,
+    href,
+    style,
+    observedAt,
+    origin: obs.origin ?? { type: originType, sourceUri }
+  };
+  if (ctx.tracker && obs.activityId && style !== "transport") {
+    ctx.tracker.recordWebLinkObservation({
+      linkId: id,
+      sourceUri,
+      activityId: obs.activityId,
+      originType
+    });
+  }
+  if (ctx.recordLinkRelation) {
+    ctx.recordLinkRelation(normalized);
+    return normalized;
+  }
+  if (!ctx.linkRelations) {
+    ctx.linkRelations = [];
+  }
+  const existing = ctx.linkRelations.find(
+    (item) => (item.anchor ?? item.href).trim() === anchor && item.rel.trim() === rel && item.href.trim() === href && (item.style ?? "declared") === style
+  );
+  if (existing) {
+    if (!existing.id) existing.id = id;
+    if (!existing.activityId && obs.activityId) existing.activityId = obs.activityId;
+    if (!existing.observedAt) existing.observedAt = observedAt;
+    if (!existing.title && obs.title) existing.title = obs.title;
+    if (!existing.hreflang && obs.hreflang) existing.hreflang = obs.hreflang;
+    if (!existing.media && obs.media) existing.media = obs.media;
+    if (obs.options && obs.options.length > 0) {
+      const mergedOpts = [...existing.options ?? []];
+      const seenOpts = new Set(
+        mergedOpts.map((o6) => `${o6.name.toLowerCase()}::${o6.value ?? ""}`)
+      );
+      for (const opt of obs.options) {
+        const key = `${opt.name.toLowerCase()}::${opt.value ?? ""}`;
+        if (!seenOpts.has(key)) {
+          seenOpts.add(key);
+          mergedOpts.push(opt);
+        }
+      }
+      existing.options = mergedOpts;
+    }
+    return existing;
+  }
+  ctx.linkRelations.push(normalized);
+  return normalized;
+}
 var init_types = __esm({
   "node_modules/wrx/src/harvesters/types.ts"() {
     "use strict";
+    init_rtwl();
   }
 });
 
@@ -21260,13 +23552,18 @@ var init_utils = __esm({
 // node_modules/wrx/src/harvesters/conneg-harvester.ts
 async function harvestConneg(ctx) {
   const hits = [];
-  const actId = ctx.tracker.startActivity("Direct Content Negotiation", CONNEG_PLAN_URI);
+  const actId = ctx.tracker.startActivity(CONNEG_PLAN_LABEL, CONNEG_PLAN_URI, CONNEG_PLAN_LABEL);
+  if (ctx.lastActivityId) {
+    ctx.tracker.recordInformedBy(actId, ctx.lastActivityId);
+  }
+  ctx.lastActivityId = actId;
   ctx.tracker.recordUsage(actId, ctx.targetUri);
   try {
     if (ctx.all) {
       const seenMimes = /* @__PURE__ */ new Set();
       for (const mime of RDF_MIMES) {
         try {
+          logger.info({ uri: ctx.targetUri, mime, stage: 1 }, "Stage 1: Fetching %s (Accept: %s)", ctx.targetUri, mime);
           const controller = new AbortController();
           const timer = setTimeout(() => controller.abort(), ctx.timeout);
           const res = await fetch(ctx.targetUri, {
@@ -21277,6 +23574,16 @@ async function harvestConneg(ctx) {
             signal: controller.signal
           });
           clearTimeout(timer);
+          if (res.url && res.url !== ctx.targetUri) {
+            addObservedLink(ctx, {
+              anchor: ctx.targetUri,
+              rel: "redirect",
+              href: res.url,
+              style: "transport",
+              origin: { type: "transport", sourceUri: ctx.targetUri },
+              activityId: actId
+            });
+          }
           if (res.ok) {
             const resCt = baseMime(res.headers.get("content-type") || "");
             const body = await res.text();
@@ -21287,11 +23594,12 @@ async function harvestConneg(ctx) {
             }
             if (isRDFMime(resCt) && body.trim().length > 0 && !seenMimes.has(resCt)) {
               seenMimes.add(resCt);
+              logger.info({ uri: ctx.targetUri, mime: resCt, chars: body.length, stage: 1 }, "Stage 1: Retrieved %s (%d chars)", resCt, body.length);
               const outputUri = `${ctx.targetUri}#metadata-${resCt}`;
               ctx.tracker.recordOutput(outputUri, body, actId, CONNEG_PLAN_URI, ctx.targetUri);
               hits.push({
                 uri: ctx.targetUri,
-                url: ctx.targetUri,
+                url: res.url || ctx.targetUri,
                 content: body,
                 mime: resCt,
                 format: resCt,
@@ -21305,6 +23613,7 @@ async function harvestConneg(ctx) {
     } else {
       let res = ctx.initialResponse;
       if (!res) {
+        logger.info({ uri: ctx.targetUri, accept: RDF_ACCEPT, stage: 1 }, "Stage 1: Fetching %s (Accept: RDF)", ctx.targetUri);
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), ctx.timeout);
         res = await fetch(ctx.targetUri, {
@@ -21317,6 +23626,16 @@ async function harvestConneg(ctx) {
         clearTimeout(timer);
         ctx.initialResponse = res;
       }
+      if (res.url && res.url !== ctx.targetUri) {
+        addObservedLink(ctx, {
+          anchor: ctx.targetUri,
+          rel: "redirect",
+          href: res.url,
+          style: "transport",
+          origin: { type: "transport", sourceUri: ctx.targetUri },
+          activityId: actId
+        });
+      }
       const contentType = res.headers.get("content-type") || "";
       const mime = baseMime(contentType);
       ctx.initialMime = mime;
@@ -21327,7 +23646,7 @@ async function harvestConneg(ctx) {
         ctx.tracker.recordOutput(outputUri, bodyText, actId, CONNEG_PLAN_URI, ctx.targetUri);
         hits.push({
           uri: ctx.targetUri,
-          url: ctx.targetUri,
+          url: res.url || ctx.targetUri,
           content: bodyText,
           mime,
           format: mime,
@@ -21341,13 +23660,16 @@ async function harvestConneg(ctx) {
   }
   return hits;
 }
-var CONNEG_PLAN_URI;
+var CONNEG_PLAN_URI, CONNEG_PLAN_LABEL;
 var init_conneg_harvester = __esm({
   "node_modules/wrx/src/harvesters/conneg-harvester.ts"() {
     "use strict";
+    init_types();
     init_constants();
+    init_logger();
     init_utils();
-    CONNEG_PLAN_URI = "https://www.rfc-editor.org/rfc/rfc9110#section-12";
+    CONNEG_PLAN_URI = WRX_STRATEGIES.STEP_1_CONNEG.uri;
+    CONNEG_PLAN_LABEL = WRX_STRATEGIES.STEP_1_CONNEG.label;
   }
 });
 
@@ -21370,17 +23692,6 @@ function resolveRdfFormat(responseCt, declaredType, body) {
     return declaredType;
   }
   return null;
-}
-function formatFromMime(mime) {
-  const m2 = (mime || "").toLowerCase().trim();
-  if (m2 === "text/turtle" || m2 === "application/turtle") return "turtle";
-  if (m2 === "application/ld+json") return "jsonld";
-  if (m2 === "application/n-triples") return "ntriples";
-  if (m2 === "application/n-quads") return "nquads";
-  if (m2 === "application/rdf+xml") return "rdfxml";
-  if (m2 === "application/trig") return "trig";
-  if (m2 === "text/n3") return "n3";
-  return "unknown";
 }
 var init_mime = __esm({
   "node_modules/wrx/src/core/mime.ts"() {
@@ -21442,6 +23753,13 @@ function parseParameters(paramString) {
   }
   return params;
 }
+function normalizeRelToken(token) {
+  const trimmed = token.trim();
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) {
+    return trimmed;
+  }
+  return trimmed.toLowerCase();
+}
 function parseRfc8288LinkHeader(headerValue, baseUri) {
   if (!headerValue || typeof headerValue !== "string") {
     return [];
@@ -21455,7 +23773,7 @@ function parseRfc8288LinkHeader(headerValue, baseUri) {
     const resolvedUri = baseUri ? resolveRelativeUrl(rawUri, baseUri) : rawUri;
     const paramStr = match[2] || "";
     const params = parseParameters(paramStr);
-    const relTokens = (params.rel || "").toLowerCase().split(/\s+/).map((r5) => r5.trim()).filter(Boolean);
+    const relTokens = (params.rel || "").split(/\s+/).map(normalizeRelToken).filter(Boolean);
     const link = {
       uri: resolvedUri,
       rel: relTokens
@@ -21476,8 +23794,10 @@ function parseRfc8288LinkHeader(headerValue, baseUri) {
   return results;
 }
 function findLinkRelations(links, rel) {
-  const targetRel = rel.toLowerCase().trim();
-  return links.filter((link) => link.rel.includes(targetRel));
+  const target = normalizeRelToken(rel);
+  return links.filter(
+    (link) => link.rel.some((r5) => r5 === target || r5.toLowerCase() === target.toLowerCase())
+  );
 }
 function getSelfConceptualUri(links, fallbackBaseUri) {
   const selfLinks = findLinkRelations(links, "self");
@@ -21494,6 +23814,13 @@ var init_rfc8288_link = __esm({
 });
 
 // node_modules/wrx/src/parsers/rfc9264-linkset.ts
+function normalizeRelToken2(token) {
+  const trimmed = token.trim();
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) {
+    return trimmed;
+  }
+  return trimmed.toLowerCase();
+}
 function parseLinksetJson(jsonContent, baseUri) {
   let doc;
   if (typeof jsonContent === "string") {
@@ -21522,7 +23849,7 @@ function parseLinksetJson(jsonContent, baseUri) {
           continue;
         }
         const resolvedHref = resolveRelativeUrl(target.href, baseUri);
-        const relTokens = key.toLowerCase().split(/\s+/).filter(Boolean);
+        const relTokens = key.split(/\s+/).map(normalizeRelToken2).filter(Boolean);
         const entry = {
           anchor: resolvedAnchor,
           href: resolvedHref,
@@ -21546,7 +23873,7 @@ function parseLinksetText(textContent, baseUri) {
   const webLinks = parseRfc8288LinkHeader(textContent, baseUri);
   return webLinks.map((link) => {
     const anchor = link.anchor ? resolveRelativeUrl(link.anchor, baseUri) : baseUri;
-    return {
+    const entry = {
       anchor,
       href: link.uri,
       rel: link.rel,
@@ -21554,6 +23881,12 @@ function parseLinksetText(textContent, baseUri) {
       profile: link.profile,
       title: link.title
     };
+    for (const [k2, v2] of Object.entries(link)) {
+      if (!["uri", "rel", "type", "profile", "anchor", "title"].includes(k2)) {
+        entry[k2] = v2;
+      }
+    }
+    return entry;
   });
 }
 function filterLinksetForTarget(entries, targetUri, conceptualUri) {
@@ -21573,11 +23906,86 @@ var init_rfc9264_linkset = __esm({
 });
 
 // node_modules/wrx/src/harvesters/link-header-harvester.ts
-async function fetchMetadataTarget(targetUrl, ctx, actId, planUri, derivedFromUri, sourceLabel, declaredType) {
+function buildLinkOptions(item) {
+  const skip = /* @__PURE__ */ new Set(["uri", "href", "rel", "anchor", "title", "hreflang", "media"]);
+  const opts = [];
+  for (const [k2, v2] of Object.entries(item)) {
+    if (skip.has(k2) || v2 === void 0 || v2 === null) continue;
+    if (typeof v2 === "string" || typeof v2 === "number" || typeof v2 === "boolean") {
+      const val = String(v2).trim();
+      if (val) opts.push({ name: k2, value: val });
+    }
+  }
+  return opts.length > 0 ? opts : void 0;
+}
+function recordParsedWebLinks(links, defaultAnchor, originType, sourceUri, ctx, activityId) {
+  const idsByHref = /* @__PURE__ */ new Map();
+  for (const link of links) {
+    const opts = buildLinkOptions(link);
+    for (const relToken of link.rel) {
+      const obs = addObservedLink(ctx, {
+        anchor: link.anchor || defaultAnchor,
+        rel: relToken,
+        href: link.uri,
+        title: link.title,
+        hreflang: typeof link.hreflang === "string" ? link.hreflang : void 0,
+        media: typeof link.media === "string" ? link.media : void 0,
+        options: opts,
+        style: "declared",
+        origin: { type: originType, sourceUri },
+        activityId
+      });
+      if (obs?.id) {
+        if (!idsByHref.has(link.uri)) {
+          idsByHref.set(link.uri, obs.id);
+        }
+        idsByHref.set(`${relToken}::${link.uri}`, obs.id);
+      }
+    }
+  }
+  return idsByHref;
+}
+function recordLinksetEntries(entries, sourceUri, ctx, activityId) {
+  const idsByHref = /* @__PURE__ */ new Map();
+  for (const entry of entries) {
+    const opts = buildLinkOptions(entry);
+    for (const relToken of entry.rel) {
+      const obs = addObservedLink(ctx, {
+        anchor: entry.anchor || sourceUri,
+        rel: relToken,
+        href: entry.href,
+        title: entry.title,
+        hreflang: typeof entry.hreflang === "string" ? entry.hreflang : void 0,
+        media: typeof entry.media === "string" ? entry.media : void 0,
+        options: opts,
+        style: "declared",
+        origin: { type: "linkset", sourceUri },
+        activityId
+      });
+      if (obs?.id) {
+        if (!idsByHref.has(entry.href)) {
+          idsByHref.set(entry.href, obs.id);
+        }
+        idsByHref.set(`${relToken}::${entry.href}`, obs.id);
+      }
+    }
+  }
+  return idsByHref;
+}
+function looksLikeChildLinkset(entry) {
+  if (!entry.rel.includes("item")) return false;
+  if (entry.type && (isLinksetMime(entry.type) || entry.type.includes("linkset"))) {
+    return true;
+  }
+  const lowerHref = entry.href.toLowerCase();
+  return lowerHref.endsWith(".ls.json") || lowerHref.endsWith(".linkset.json") || lowerHref.includes("linkset");
+}
+async function fetchMetadataTarget(targetUrl, ctx, actId, planUri, derivedFromUri, sourceLabel, declaredType, triggerLinkId) {
   const visitedKey = `${targetUrl}#rdf:${declaredType || ""}`;
   if (ctx.visitedUrls.has(visitedKey)) return null;
   ctx.visitedUrls.add(visitedKey);
   try {
+    logger.info({ url: targetUrl, source: sourceLabel, stage: 2 }, "Stage 2: Fetching metadata target %s", targetUrl);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), ctx.timeout);
     const acceptHeader = declaredType ? `${declaredType}, ${RDF_ACCEPT}` : RDF_ACCEPT;
@@ -21598,10 +24006,20 @@ async function fetchMetadataTarget(targetUrl, ctx, actId, planUri, derivedFromUr
       const finalFormat = format || mime;
       const outputUri = `${ctx.targetUri}#metadata`;
       ctx.tracker.recordDerivation(targetUrl, derivedFromUri, actId, planUri);
-      ctx.tracker.recordOutput(outputUri, body, actId, planUri, targetUrl);
+      if (triggerLinkId) {
+        ctx.tracker.recordDerivation(targetUrl, triggerLinkId, actId, planUri);
+      }
+      ctx.tracker.recordOutput(
+        outputUri,
+        body,
+        actId,
+        planUri,
+        targetUrl,
+        triggerLinkId ? [triggerLinkId] : []
+      );
       return {
         uri: ctx.targetUri,
-        url: targetUrl,
+        url: res.url || targetUrl,
         content: body,
         mime: finalFormat,
         format: finalFormat,
@@ -21612,17 +24030,225 @@ async function fetchMetadataTarget(targetUrl, ctx, actId, planUri, derivedFromUr
   }
   return null;
 }
+async function harvestLinksetRecursive(linksetUrl, ctx, parentActId, depth = 0, state = {
+  count: 0,
+  maxDepth: DEFAULT_MAX_LINKSET_DEPTH,
+  maxLinksets: DEFAULT_MAX_LINKSETS
+}) {
+  const hits = [];
+  const citeAsUris = [];
+  if (depth > state.maxDepth || state.count >= state.maxLinksets) {
+    return { hits, citeAsUris };
+  }
+  const visitedKey = `${linksetUrl}#linkset`;
+  if (ctx.visitedUrls.has(visitedKey)) {
+    return { hits, citeAsUris };
+  }
+  ctx.visitedUrls.add(visitedKey);
+  state.count += 1;
+  const planUri = STEP_2_PLAN_URI;
+  const actLabel = depth > 0 ? `Step 2: Split Linkset Fragment (depth ${depth})` : "Step 2: RFC 9264 Linkset Resolution";
+  const linksetActId = ctx.tracker.startActivity(actLabel, planUri, STEP_2_PLAN_LABEL);
+  ctx.tracker.recordUsage(linksetActId, linksetUrl);
+  ctx.tracker.recordInformedBy(linksetActId, parentActId);
+  ctx.lastActivityId = linksetActId;
+  if (linksetUrl !== ctx.targetUri) {
+    ctx.tracker.recordDerivation(linksetUrl, ctx.targetUri, linksetActId, planUri);
+  }
+  try {
+    logger.info({ url: linksetUrl, depth, stage: 2 }, "Stage 2: Resolving RFC 9264 linkset %s", linksetUrl);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ctx.timeout);
+    const res = await fetch(linksetUrl, {
+      headers: {
+        "Accept": "application/linkset+json, application/linkset;q=0.9, text/plain;q=0.5",
+        "User-Agent": ctx.userAgent || DEFAULT_USER_AGENT
+      },
+      signal: controller.signal
+    });
+    clearTimeout(timer);
+    if (!res.ok) {
+      return { hits, citeAsUris };
+    }
+    const contentType = (res.headers.get("content-type") || "").toLowerCase();
+    const bodyText = await res.text();
+    const isLinkset = contentType.includes("application/linkset") || contentType.includes("application/ld+json") || bodyText.trim().startsWith("{") && bodyText.includes("linkset");
+    if (!isLinkset) {
+      return { hits, citeAsUris };
+    }
+    const entries = contentType.includes("application/linkset+json") || contentType.includes("application/ld+json") || bodyText.trim().startsWith("{") ? parseLinksetJson(bodyText, linksetUrl) : parseLinksetText(bodyText, linksetUrl);
+    const matched = filterLinksetForTarget(entries, ctx.targetUri, ctx.conceptualUri);
+    const activeEntries = matched.length > 0 ? matched : entries;
+    let linksetLinkIds;
+    if (ctx.all) {
+      linksetLinkIds = recordLinksetEntries(entries, linksetUrl, ctx, linksetActId);
+    } else {
+      linksetLinkIds = recordLinksetEntries(activeEntries, linksetUrl, ctx, linksetActId);
+      const structuralEntries = entries.filter(
+        (e5) => (e5.rel.includes("item") || e5.rel.includes("collection")) && !activeEntries.includes(e5)
+      );
+      if (structuralEntries.length > 0) {
+        const extraIds = recordLinksetEntries(structuralEntries, linksetUrl, ctx, linksetActId);
+        for (const [k2, v2] of extraIds) {
+          if (!linksetLinkIds.has(k2)) linksetLinkIds.set(k2, v2);
+        }
+      }
+    }
+    for (const item of activeEntries) {
+      if (item.rel.includes("cite-as") && !citeAsUris.includes(item.href)) {
+        citeAsUris.push(item.href);
+      }
+      if (looksLikeChildLinkset(item)) {
+        const childRes = await harvestLinksetRecursive(
+          item.href,
+          ctx,
+          linksetActId,
+          depth + 1,
+          state
+        );
+        hits.push(...childRes.hits);
+        for (const c4 of childRes.citeAsUris) {
+          if (!citeAsUris.includes(c4)) citeAsUris.push(c4);
+        }
+        continue;
+      }
+      if (item.rel.includes("describedby") || item.rel.includes("alternate") || item.rel.includes("item")) {
+        const hit = await fetchMetadataTarget(
+          item.href,
+          ctx,
+          linksetActId,
+          planUri,
+          linksetUrl,
+          "linkset",
+          item.type,
+          linksetLinkIds.get(item.href)
+        );
+        if (hit) hits.push(hit);
+      }
+    }
+  } catch {
+  } finally {
+    ctx.tracker.endActivity(linksetActId);
+  }
+  return { hits, citeAsUris };
+}
+async function tryCiteAsFallback(citeAsUris, ctx, parentActId, citeAsLinkIds) {
+  const hits = [];
+  const uniquePids = Array.from(new Set(citeAsUris.map((u3) => u3.trim()).filter(Boolean)));
+  if (uniquePids.length === 0) return hits;
+  const citeActId = ctx.tracker.startActivity("Step 2: Cite-As PID Fallback", STEP_2_PLAN_URI, STEP_2_PLAN_LABEL);
+  ctx.tracker.recordInformedBy(citeActId, parentActId);
+  ctx.lastActivityId = citeActId;
+  try {
+    for (const pidUri of uniquePids) {
+      const visitedKey = `${pidUri}#citeas`;
+      if (ctx.visitedUrls.has(visitedKey)) continue;
+      ctx.visitedUrls.add(visitedKey);
+      const citeLinkId = citeAsLinkIds?.get(`cite-as::${pidUri}`) ?? citeAsLinkIds?.get(pidUri);
+      ctx.tracker.recordUsage(citeActId, pidUri);
+      ctx.tracker.recordDerivation(pidUri, ctx.targetUri, citeActId, STEP_2_PLAN_URI);
+      if (citeLinkId) {
+        ctx.tracker.recordDerivation(pidUri, citeLinkId, citeActId, STEP_2_PLAN_URI);
+      }
+      try {
+        logger.info({ url: pidUri, stage: 2 }, "Stage 2: Dereferencing cite-as PID %s", pidUri);
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), ctx.timeout);
+        const res = await fetch(pidUri, {
+          headers: {
+            "Accept": `${RDF_ACCEPT}, text/html;q=0.8, */*;q=0.1`,
+            "User-Agent": ctx.userAgent || DEFAULT_USER_AGENT
+          },
+          signal: controller.signal
+        });
+        clearTimeout(timer);
+        if (res.url && res.url !== pidUri) {
+          addObservedLink(ctx, {
+            anchor: pidUri,
+            rel: "redirect",
+            href: res.url,
+            style: "transport",
+            origin: { type: "transport", sourceUri: pidUri },
+            activityId: citeActId
+          });
+        }
+        if (!res.ok) continue;
+        const mime = baseMime(res.headers.get("content-type") || "");
+        const linkHdr = res.headers.get("link");
+        const body = await res.text();
+        const format = resolveRdfFormat(mime, void 0, body);
+        if ((isRDFMime(mime) || format) && body.trim().length > 0) {
+          const finalFormat = format || mime;
+          ctx.tracker.recordOutput(
+            `${ctx.targetUri}#metadata-citeas`,
+            body,
+            citeActId,
+            STEP_2_PLAN_URI,
+            pidUri,
+            citeLinkId ? [citeLinkId] : []
+          );
+          hits.push({
+            uri: ctx.targetUri,
+            url: res.url || pidUri,
+            content: body,
+            mime: finalFormat,
+            format: finalFormat,
+            source: "cite-as-pid"
+          });
+          if (!ctx.all) return hits;
+        }
+        if (linkHdr) {
+          const pidLinks = parseRfc8288LinkHeader(linkHdr, res.url || pidUri);
+          const pidLinkIds = recordParsedWebLinks(
+            pidLinks,
+            res.url || pidUri,
+            "link-header",
+            pidUri,
+            ctx,
+            citeActId
+          );
+          for (const d3 of findLinkRelations(pidLinks, "describedby")) {
+            const metaHit = await fetchMetadataTarget(
+              d3.uri,
+              ctx,
+              citeActId,
+              STEP_2_PLAN_URI,
+              pidUri,
+              "cite-as-pid",
+              d3.type,
+              pidLinkIds.get(`describedby::${d3.uri}`) ?? pidLinkIds.get(d3.uri)
+            );
+            if (metaHit) {
+              hits.push(metaHit);
+              if (!ctx.all) return hits;
+            }
+          }
+        }
+      } catch {
+      }
+    }
+  } finally {
+    ctx.tracker.endActivity(citeActId);
+  }
+  return hits;
+}
 async function harvestLinkHeaders(ctx) {
   const hits = [];
   const linkHeader = ctx.initialResponse?.headers.get("link");
-  const actId = ctx.tracker.startActivity("HTTP Link Header Inspection", RFC8288_PLAN_URI);
+  const actId = ctx.tracker.startActivity(STEP_2_PLAN_LABEL, STEP_2_PLAN_URI, STEP_2_PLAN_LABEL);
+  if (ctx.lastActivityId) {
+    ctx.tracker.recordInformedBy(actId, ctx.lastActivityId);
+  }
+  ctx.lastActivityId = actId;
   ctx.tracker.recordUsage(actId, ctx.targetUri);
   try {
     const parsedLinks = linkHeader ? parseRfc8288LinkHeader(linkHeader, ctx.targetUri) : [];
+    const headerLinkIds = recordParsedWebLinks(parsedLinks, ctx.targetUri, "link-header", ctx.targetUri, ctx, actId);
     const selfUri = getSelfConceptualUri(parsedLinks, ctx.targetUri);
     if (selfUri) {
       ctx.conceptualUri = selfUri;
     }
+    const citeAsUris = findLinkRelations(parsedLinks, "cite-as").map((l3) => l3.uri);
     const describedByLinks = findLinkRelations(parsedLinks, "describedby");
     for (const p3 of findLinkRelations(parsedLinks, "profile")) {
       if (p3.type && isRDFMime(p3.type)) {
@@ -21634,10 +24260,11 @@ async function harvestLinkHeaders(ctx) {
         link.uri,
         ctx,
         actId,
-        RFC8288_PLAN_URI,
+        STEP_2_PLAN_URI,
         ctx.targetUri,
         "signposting-link-header",
-        link.type
+        link.type,
+        headerLinkIds.get(link.uri)
       );
       if (hit) {
         hits.push(hit);
@@ -21659,69 +24286,45 @@ async function harvestLinkHeaders(ctx) {
     if (linksetCandidates.size === 0 || ctx.all) {
       linksetCandidates.add(ctx.targetUri);
     }
+    const linksetState = {
+      count: 0,
+      maxDepth: ctx.all ? DEFAULT_MAX_LINKSET_DEPTH : 2,
+      maxLinksets: DEFAULT_MAX_LINKSETS
+    };
     for (const linksetUrl of linksetCandidates) {
-      const visitedKey = `${linksetUrl}#linkset`;
-      if (ctx.visitedUrls.has(visitedKey)) continue;
-      ctx.visitedUrls.add(visitedKey);
-      const linksetActId = ctx.tracker.startActivity("RFC 9264 Linkset Resolution", RFC9264_PLAN_URI);
-      ctx.tracker.recordUsage(linksetActId, linksetUrl);
-      ctx.tracker.recordInformedBy(linksetActId, actId);
-      ctx.tracker.recordDerivation(linksetUrl, ctx.targetUri, linksetActId, RFC9264_PLAN_URI);
-      try {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), ctx.timeout);
-        const res = await fetch(linksetUrl, {
-          headers: {
-            "Accept": "application/linkset+json, application/linkset;q=0.9, text/plain;q=0.5",
-            "User-Agent": ctx.userAgent || DEFAULT_USER_AGENT
-          },
-          signal: controller.signal
-        });
-        clearTimeout(timer);
-        if (res.ok) {
-          const contentType = (res.headers.get("content-type") || "").toLowerCase();
-          const bodyText = await res.text();
-          const isLinkset = contentType.includes("application/linkset") || contentType.includes("application/ld+json") || bodyText.trim().startsWith("{") && bodyText.includes("linkset");
-          if (isLinkset) {
-            let entries = contentType.includes("application/linkset+json") || contentType.includes("application/ld+json") || bodyText.trim().startsWith("{") ? parseLinksetJson(bodyText, linksetUrl) : parseLinksetText(bodyText, linksetUrl);
-            const matched = filterLinksetForTarget(entries, ctx.targetUri, ctx.conceptualUri);
-            for (const item of matched) {
-              if (item.rel.includes("describedby") || item.rel.includes("alternate") || item.rel.includes("item")) {
-                const hit = await fetchMetadataTarget(
-                  item.href,
-                  ctx,
-                  linksetActId,
-                  RFC9264_PLAN_URI,
-                  linksetUrl,
-                  "linkset",
-                  item.type
-                );
-                if (hit) hits.push(hit);
-              }
-            }
-          }
-        }
-      } catch {
-      } finally {
-        ctx.tracker.endActivity(linksetActId);
+      const res = await harvestLinksetRecursive(linksetUrl, ctx, actId, 0, linksetState);
+      hits.push(...res.hits);
+      for (const c4 of res.citeAsUris) {
+        if (!citeAsUris.includes(c4)) citeAsUris.push(c4);
       }
+      if (hits.length > 0 && !ctx.all) {
+        return hits;
+      }
+    }
+    if ((hits.length === 0 || ctx.all) && citeAsUris.length > 0) {
+      const citeHits = await tryCiteAsFallback(citeAsUris, ctx, actId, headerLinkIds);
+      hits.push(...citeHits);
     }
   } finally {
     ctx.tracker.endActivity(actId);
   }
   return hits;
 }
-var RFC8288_PLAN_URI, RFC9264_PLAN_URI;
+var STEP_2_PLAN_URI, STEP_2_PLAN_LABEL, DEFAULT_MAX_LINKSET_DEPTH, DEFAULT_MAX_LINKSETS;
 var init_link_header_harvester = __esm({
   "node_modules/wrx/src/harvesters/link-header-harvester.ts"() {
     "use strict";
+    init_types();
     init_constants();
+    init_logger();
     init_utils();
     init_mime();
     init_rfc8288_link();
     init_rfc9264_linkset();
-    RFC8288_PLAN_URI = "https://www.rfc-editor.org/rfc/rfc8288";
-    RFC9264_PLAN_URI = "https://www.rfc-editor.org/rfc/rfc9264";
+    STEP_2_PLAN_URI = WRX_STRATEGIES.STEP_2_LINK_HEADER.uri;
+    STEP_2_PLAN_LABEL = WRX_STRATEGIES.STEP_2_LINK_HEADER.label;
+    DEFAULT_MAX_LINKSET_DEPTH = 3;
+    DEFAULT_MAX_LINKSETS = 15;
   }
 });
 
@@ -21749,7 +24352,7 @@ function parseHtmlDiscovery(htmlContent, baseUri) {
     const rawHref = (hrefMatch ? hrefMatch[1] ?? hrefMatch[2] ?? hrefMatch[3] : "")?.trim();
     if (!rawHref) continue;
     const rawRel = (relMatch ? relMatch[1] ?? relMatch[2] ?? relMatch[3] : "")?.trim() || "";
-    const relTokens = rawRel.toLowerCase().split(/\s+/).filter(Boolean);
+    const relTokens = rawRel.split(/\s+/).map((t4) => /^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(t4.trim()) ? t4.trim() : t4.trim().toLowerCase()).filter(Boolean);
     const resolvedHref = resolveRelativeUrl(rawHref, baseUri);
     const linkItem = {
       rel: relTokens,
@@ -21826,6 +24429,7 @@ async function harvestHtmlSignposting(ctx) {
     if (ctx.visitedUrls.has(targetUrl + "#html")) return hits;
     ctx.visitedUrls.add(targetUrl + "#html");
     try {
+      logger.info({ url: targetUrl, stage: 3 }, "Stage 3: Fetching HTML for signposting %s", targetUrl);
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), ctx.timeout);
       const res = await fetch(targetUrl, {
@@ -21847,12 +24451,37 @@ async function harvestHtmlSignposting(ctx) {
     }
   }
   if (!htmlText) return hits;
-  const actId = ctx.tracker.startActivity("HTML Signposting & Embedded Discovery", HTML_PLAN_URI);
+  const actId = ctx.tracker.startActivity(HTML_PLAN_LABEL, HTML_PLAN_URI, HTML_PLAN_LABEL);
+  if (ctx.lastActivityId) {
+    ctx.tracker.recordInformedBy(actId, ctx.lastActivityId);
+  }
+  ctx.lastActivityId = actId;
   ctx.tracker.recordUsage(actId, ctx.targetUri);
   try {
     const discovery = parseHtmlDiscovery(htmlText, ctx.targetUri);
     if (discovery.selfConceptualUri) {
       ctx.conceptualUri = discovery.selfConceptualUri;
+    }
+    const observedLinkByHref = /* @__PURE__ */ new Map();
+    for (const link of discovery.links) {
+      const opts = [];
+      if (link.type) opts.push({ name: "type", value: link.type });
+      if (link.profile) opts.push({ name: "profile", value: link.profile });
+      for (const relToken of link.rel) {
+        const obs = addObservedLink(ctx, {
+          anchor: ctx.targetUri,
+          rel: relToken,
+          href: link.href,
+          title: link.title,
+          options: opts.length > 0 ? opts : void 0,
+          style: "declared",
+          origin: { type: "html", sourceUri: ctx.targetUri },
+          activityId: actId
+        });
+        if (obs?.id && !observedLinkByHref.has(link.href)) {
+          observedLinkByHref.set(link.href, obs.id);
+        }
+      }
     }
     for (const embedded of discovery.embeddedRdf) {
       const outputUri = `${ctx.targetUri}#metadata-embedded-${hits.length + 1}`;
@@ -21867,6 +24496,12 @@ async function harvestHtmlSignposting(ctx) {
       });
     }
     for (const link of discovery.links) {
+      if (link.rel.includes("linkset")) {
+        const linksetRes = await harvestLinksetRecursive(link.href, ctx, actId, 0);
+        hits.push(...linksetRes.hits);
+        if (hits.length > 0 && !ctx.all) return hits;
+        continue;
+      }
       if (!link.rel.includes("describedby") && !link.rel.includes("alternate")) {
         continue;
       }
@@ -21874,6 +24509,7 @@ async function harvestHtmlSignposting(ctx) {
       if (ctx.visitedUrls.has(linkTarget)) continue;
       ctx.visitedUrls.add(linkTarget);
       try {
+        logger.info({ url: linkTarget, stage: 3 }, "Stage 3: Fetching HTML signposting target %s", linkTarget);
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), ctx.timeout);
         const res = await fetch(linkTarget, {
@@ -21889,16 +24525,28 @@ async function harvestHtmlSignposting(ctx) {
           const body = await res.text();
           if (isRDFMime(mime) && body.trim().length > 0) {
             const outputUri = `${ctx.targetUri}#metadata`;
+            const triggerLinkId = observedLinkByHref.get(linkTarget);
             ctx.tracker.recordDerivation(linkTarget, ctx.targetUri, actId, HTML_PLAN_URI);
-            ctx.tracker.recordOutput(outputUri, body, actId, HTML_PLAN_URI, linkTarget);
+            if (triggerLinkId) {
+              ctx.tracker.recordDerivation(linkTarget, triggerLinkId, actId, HTML_PLAN_URI);
+            }
+            ctx.tracker.recordOutput(
+              outputUri,
+              body,
+              actId,
+              HTML_PLAN_URI,
+              linkTarget,
+              triggerLinkId ? [triggerLinkId] : []
+            );
             hits.push({
               uri: ctx.targetUri,
-              url: linkTarget,
+              url: res.url || linkTarget,
               content: body,
               mime,
               format: mime,
               source: "signposting-html-link"
             });
+            if (!ctx.all) return hits;
           }
         }
       } catch {
@@ -21909,14 +24557,18 @@ async function harvestHtmlSignposting(ctx) {
   }
   return hits;
 }
-var HTML_PLAN_URI;
+var HTML_PLAN_URI, HTML_PLAN_LABEL;
 var init_html_signposting_harvester = __esm({
   "node_modules/wrx/src/harvesters/html-signposting-harvester.ts"() {
     "use strict";
+    init_types();
     init_constants();
+    init_logger();
     init_utils();
     init_html_link();
-    HTML_PLAN_URI = "https://www.w3.org/TR/html5/";
+    init_link_header_harvester();
+    HTML_PLAN_URI = WRX_STRATEGIES.STEP_3_HTML.uri;
+    HTML_PLAN_LABEL = WRX_STRATEGIES.STEP_3_HTML.label;
   }
 });
 
@@ -21950,6 +24602,13 @@ var init_robots_txt = __esm({
 });
 
 // node_modules/wrx/src/parsers/sitemap-xml.ts
+function normalizeRelToken3(token) {
+  const trimmed = token.trim();
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) {
+    return trimmed;
+  }
+  return trimmed.toLowerCase();
+}
 function extractLinksFromUrlBlock(urlBlock, baseUri) {
   const links = [];
   const linkRegex = /<(?:(?:xhtml:)?link|rs:ln)\b([^>]*)\/?>/gi;
@@ -21963,7 +24622,7 @@ function extractLinksFromUrlBlock(urlBlock, baseUri) {
     const rawHref = (hrefMatch ? hrefMatch[1] ?? hrefMatch[2] ?? hrefMatch[3] : "")?.trim();
     if (!rawHref) continue;
     const rawRel = (relMatch ? relMatch[1] ?? relMatch[2] ?? relMatch[3] : "")?.trim() || "";
-    const relTokens = rawRel.toLowerCase().split(/\s+/).filter(Boolean);
+    const relTokens = rawRel.split(/\s+/).map(normalizeRelToken3).filter(Boolean);
     const link = {
       rel: relTokens,
       href: resolveRelativeUrl(rawHref, baseUri)
@@ -21990,6 +24649,7 @@ function parseSitemapXml(xmlContent, baseUri, targetUris = []) {
   const normalizedTargets = new Set(targetUris.map((u3) => u3.trim()).filter(Boolean));
   if (/<sitemapindex\b/i.test(cleanXml)) {
     const sitemapUrls = [];
+    const sitemapEntries = [];
     const sitemapBlockRegex = /<sitemap\b[^>]*>([\s\S]*?)<\/sitemap>/gi;
     let sitemapMatch;
     while ((sitemapMatch = sitemapBlockRegex.exec(cleanXml)) !== null) {
@@ -21998,13 +24658,19 @@ function parseSitemapXml(xmlContent, baseUri, targetUris = []) {
       if (locMatch && locMatch[1]) {
         const rawLoc = locMatch[1].trim();
         if (rawLoc) {
-          sitemapUrls.push(resolveRelativeUrl(rawLoc, baseUri));
+          const resolvedLoc = resolveRelativeUrl(rawLoc, baseUri);
+          sitemapUrls.push(resolvedLoc);
+          sitemapEntries.push({
+            loc: resolvedLoc,
+            links: extractLinksFromUrlBlock(block, baseUri)
+          });
         }
       }
     }
     return {
       isIndex: true,
       sitemapUrls,
+      sitemapEntries,
       matchedUrls: []
     };
   }
@@ -22040,6 +24706,82 @@ var init_sitemap_xml = __esm({
 });
 
 // node_modules/wrx/src/harvesters/domain-sitemap-harvester.ts
+function recordSitemapLinks(anchor, links, sourceUri, ctx, activityId) {
+  const apiCatalogUris = [];
+  const linkIdsByHref = /* @__PURE__ */ new Map();
+  for (const link of links) {
+    const opts = [];
+    if (link.type) opts.push({ name: "type", value: link.type });
+    if (link.profile) opts.push({ name: "profile", value: link.profile });
+    for (const relToken of link.rel) {
+      const obs = addObservedLink(ctx, {
+        anchor,
+        rel: relToken,
+        href: link.href,
+        options: opts.length > 0 ? opts : void 0,
+        style: "declared",
+        origin: { type: "sitemap", sourceUri },
+        activityId
+      });
+      if (obs?.id && !linkIdsByHref.has(link.href)) {
+        linkIdsByHref.set(link.href, obs.id);
+      }
+      if (relToken === "api-catalog" && !apiCatalogUris.includes(link.href)) {
+        apiCatalogUris.push(link.href);
+      }
+    }
+  }
+  return { apiCatalogUris, linkIdsByHref };
+}
+async function inspectApiCatalog(catalogUrl, ctx, parentActId) {
+  const visitedKey = `${catalogUrl}#api-catalog`;
+  if (ctx.visitedUrls.has(visitedKey)) return;
+  ctx.visitedUrls.add(visitedKey);
+  const actId = ctx.tracker.startActivity("Step 4: API Catalog Inspection", SITEMAP_PLAN_URI, SITEMAP_PLAN_LABEL);
+  ctx.tracker.recordUsage(actId, catalogUrl);
+  ctx.tracker.recordInformedBy(actId, parentActId);
+  ctx.lastActivityId = actId;
+  try {
+    logger.info({ url: catalogUrl, stage: 4 }, "Stage 4: Inspecting api-catalog %s", catalogUrl);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), Math.min(ctx.timeout, 4e3));
+    const res = await fetch(catalogUrl, {
+      headers: {
+        "Accept": "application/linkset+json, application/linkset;q=0.9, application/json;q=0.5",
+        "User-Agent": ctx.userAgent || DEFAULT_USER_AGENT
+      },
+      signal: controller.signal
+    });
+    clearTimeout(timer);
+    if (!res.ok) return;
+    const ct = (res.headers.get("content-type") || "").toLowerCase();
+    const body = await res.text();
+    const isLinkset = ct.includes("linkset") || body.trim().startsWith("{") && body.includes("linkset");
+    if (!isLinkset) return;
+    ctx.tracker.recordDerivation(catalogUrl, ctx.targetUri, actId, SITEMAP_PLAN_URI);
+    const entries = ct.includes("application/linkset+json") || body.trim().startsWith("{") ? parseLinksetJson(body, catalogUrl) : parseLinksetText(body, catalogUrl);
+    for (const entry of entries) {
+      const opts = [];
+      if (entry.type) opts.push({ name: "type", value: entry.type });
+      if (entry.profile) opts.push({ name: "profile", value: entry.profile });
+      for (const relToken of entry.rel) {
+        addObservedLink(ctx, {
+          anchor: entry.anchor || catalogUrl,
+          rel: relToken,
+          href: entry.href,
+          title: entry.title,
+          options: opts.length > 0 ? opts : void 0,
+          style: "declared",
+          origin: { type: "api-catalog", sourceUri: catalogUrl },
+          activityId: actId
+        });
+      }
+    }
+  } catch {
+  } finally {
+    ctx.tracker.endActivity(actId);
+  }
+}
 async function harvestDomainSitemap(ctx) {
   const hits = [];
   let origin;
@@ -22049,10 +24791,16 @@ async function harvestDomainSitemap(ctx) {
     return hits;
   }
   const robotsUrl = `${origin}/robots.txt`;
-  let sitemapQueue = [];
-  const robotsActId = ctx.tracker.startActivity("Interrogate Host robots.txt", ROBOTS_PLAN_URI);
+  const sitemapQueue = [];
+  const discoveredApiCatalogs = /* @__PURE__ */ new Set();
+  const robotsActId = ctx.tracker.startActivity("Step 4: Host robots.txt Interrogation", SITEMAP_PLAN_URI, SITEMAP_PLAN_LABEL);
+  if (ctx.lastActivityId) {
+    ctx.tracker.recordInformedBy(robotsActId, ctx.lastActivityId);
+  }
+  ctx.lastActivityId = robotsActId;
   ctx.tracker.recordUsage(robotsActId, ctx.targetUri);
   try {
+    logger.info({ url: robotsUrl, stage: 4 }, "Stage 4: Fetching robots.txt %s", robotsUrl);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), ctx.timeout);
     const robotsRes = await fetch(robotsUrl, {
@@ -22062,10 +24810,26 @@ async function harvestDomainSitemap(ctx) {
     clearTimeout(timer);
     if (robotsRes.ok) {
       const robotsText = await robotsRes.text();
-      ctx.tracker.recordDerivation(robotsUrl, ctx.targetUri, robotsActId, ROBOTS_PLAN_URI);
+      ctx.tracker.recordDerivation(robotsUrl, ctx.targetUri, robotsActId, SITEMAP_PLAN_URI);
+      addObservedLink(ctx, {
+        anchor: ctx.targetUri,
+        rel: "robots",
+        href: robotsUrl,
+        style: "transport",
+        origin: { type: "transport", sourceUri: robotsUrl },
+        activityId: robotsActId
+      });
       const sitemaps = parseRobotsTxtSitemaps(robotsText, origin);
       for (const s4 of sitemaps) {
         sitemapQueue.push({ url: s4, depth: 1 });
+        addObservedLink(ctx, {
+          anchor: robotsUrl,
+          rel: "loc",
+          href: s4,
+          style: "transport",
+          origin: { type: "transport", sourceUri: robotsUrl },
+          activityId: robotsActId
+        });
       }
     }
   } catch {
@@ -22076,15 +24840,17 @@ async function harvestDomainSitemap(ctx) {
     sitemapQueue.push({ url: `${origin}/sitemap.xml`, depth: 1 });
   }
   const visitedSitemaps = /* @__PURE__ */ new Set();
-  const sitemapActId = ctx.tracker.startActivity("Harvest Sitemaps & ResourceSync Links", SITEMAP_PLAN_URI);
+  const sitemapActId = ctx.tracker.startActivity(SITEMAP_PLAN_LABEL, SITEMAP_PLAN_URI, SITEMAP_PLAN_LABEL);
   ctx.tracker.recordUsage(sitemapActId, robotsUrl);
   ctx.tracker.recordInformedBy(sitemapActId, robotsActId);
+  ctx.lastActivityId = sitemapActId;
   try {
     while (sitemapQueue.length > 0 && visitedSitemaps.size < 50) {
       const item = sitemapQueue.shift();
       if (visitedSitemaps.has(item.url)) continue;
       visitedSitemaps.add(item.url);
       try {
+        logger.info({ url: item.url, depth: item.depth, stage: 4 }, "Stage 4: Fetching sitemap %s", item.url);
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), ctx.timeout);
         const res = await fetch(item.url, {
@@ -22099,19 +24865,50 @@ async function harvestDomainSitemap(ctx) {
         const xmlText = await res.text();
         ctx.tracker.recordDerivation(item.url, robotsUrl, sitemapActId, SITEMAP_PLAN_URI);
         const parsed = parseSitemapXml(xmlText, item.url, [ctx.targetUri, ctx.conceptualUri]);
-        if (parsed.isIndex && item.depth < 2) {
-          for (const sub of parsed.sitemapUrls) {
-            if (!visitedSitemaps.has(sub)) {
-              sitemapQueue.push({ url: sub, depth: item.depth + 1 });
+        if (parsed.isIndex) {
+          for (const entry of parsed.sitemapEntries ?? []) {
+            const { apiCatalogUris } = recordSitemapLinks(entry.loc, entry.links, item.url, ctx, sitemapActId);
+            for (const c4 of apiCatalogUris) discoveredApiCatalogs.add(c4);
+          }
+          if (item.depth < 2) {
+            for (const sub of parsed.sitemapUrls) {
+              if (!visitedSitemaps.has(sub)) {
+                sitemapQueue.push({ url: sub, depth: item.depth + 1 });
+                addObservedLink(ctx, {
+                  anchor: item.url,
+                  rel: "loc",
+                  href: sub,
+                  style: "transport",
+                  origin: { type: "transport", sourceUri: item.url },
+                  activityId: sitemapActId
+                });
+              }
             }
           }
           continue;
         }
         for (const urlEntry of parsed.matchedUrls) {
+          addObservedLink(ctx, {
+            anchor: item.url,
+            rel: "loc",
+            href: urlEntry.loc,
+            style: "transport",
+            origin: { type: "transport", sourceUri: item.url },
+            activityId: sitemapActId
+          });
+          const { apiCatalogUris, linkIdsByHref } = recordSitemapLinks(
+            urlEntry.loc,
+            urlEntry.links,
+            item.url,
+            ctx,
+            sitemapActId
+          );
+          for (const c4 of apiCatalogUris) discoveredApiCatalogs.add(c4);
           for (const link of urlEntry.links) {
             if (ctx.visitedUrls.has(link.href)) continue;
             ctx.visitedUrls.add(link.href);
             try {
+              logger.info({ url: link.href, stage: 4 }, "Stage 4: Fetching sitemap link target %s", link.href);
               const linkController = new AbortController();
               const linkTimer = setTimeout(() => linkController.abort(), ctx.timeout);
               const metaRes = await fetch(link.href, {
@@ -22126,13 +24923,23 @@ async function harvestDomainSitemap(ctx) {
                 const mime = baseMime(metaRes.headers.get("content-type") || "");
                 const body = await metaRes.text();
                 if (isRDFMime(mime) && body.trim().length > 0) {
-                  const format = formatFromMime(mime);
                   const outputUri = `${ctx.targetUri}#metadata`;
+                  const triggerLinkId = linkIdsByHref.get(link.href);
                   ctx.tracker.recordDerivation(link.href, item.url, sitemapActId, SITEMAP_PLAN_URI);
-                  ctx.tracker.recordOutput(outputUri, body, sitemapActId, SITEMAP_PLAN_URI, link.href);
+                  if (triggerLinkId) {
+                    ctx.tracker.recordDerivation(link.href, triggerLinkId, sitemapActId, SITEMAP_PLAN_URI);
+                  }
+                  ctx.tracker.recordOutput(
+                    outputUri,
+                    body,
+                    sitemapActId,
+                    SITEMAP_PLAN_URI,
+                    link.href,
+                    triggerLinkId ? [triggerLinkId] : []
+                  );
                   hits.push({
                     uri: ctx.targetUri,
-                    url: link.href,
+                    url: metaRes.url || link.href,
                     content: body,
                     mime,
                     format: mime,
@@ -22147,22 +24954,632 @@ async function harvestDomainSitemap(ctx) {
       } catch {
       }
     }
+    if (ctx.all) {
+      discoveredApiCatalogs.add(`${origin}/.well-known/api-catalog`);
+    }
+    for (const catalogUrl of discoveredApiCatalogs) {
+      await inspectApiCatalog(catalogUrl, ctx, sitemapActId);
+    }
   } finally {
     ctx.tracker.endActivity(sitemapActId);
   }
   return hits;
 }
-var ROBOTS_PLAN_URI, SITEMAP_PLAN_URI;
+var SITEMAP_PLAN_URI, SITEMAP_PLAN_LABEL;
 var init_domain_sitemap_harvester = __esm({
   "node_modules/wrx/src/harvesters/domain-sitemap-harvester.ts"() {
     "use strict";
+    init_types();
     init_constants();
+    init_logger();
     init_utils();
-    init_mime();
     init_robots_txt();
     init_sitemap_xml();
-    ROBOTS_PLAN_URI = "https://www.rfc-editor.org/rfc/rfc9309";
-    SITEMAP_PLAN_URI = "http://www.openarchives.org/rs/1.1/resourcesync";
+    init_rfc9264_linkset();
+    SITEMAP_PLAN_URI = WRX_STRATEGIES.STEP_4_SITEMAP.uri;
+    SITEMAP_PLAN_LABEL = WRX_STRATEGIES.STEP_4_SITEMAP.label;
+  }
+});
+
+// node_modules/wrx/src/harvesters/profile-composition.ts
+function tryResolveUrl(raw, baseUri) {
+  const cleaned = raw.trim();
+  if (!cleaned || cleaned.startsWith("_:")) return null;
+  try {
+    return new URL(cleaned, baseUri).toString();
+  } catch {
+    return null;
+  }
+}
+function extractComposedProfileUrisFromRdf(content, mime, baseUri) {
+  const results = /* @__PURE__ */ new Set();
+  const trimmed = content.trim();
+  if (!trimmed) return [];
+  const lowerMime = (mime || "").toLowerCase();
+  if (lowerMime.includes("json") || trimmed.startsWith("{") || trimmed.startsWith("[")) {
+    try {
+      const json = JSON.parse(trimmed);
+      const targetKeys = /* @__PURE__ */ new Set([
+        "hasPart",
+        "schema:hasPart",
+        "http://schema.org/hasPart",
+        "https://schema.org/hasPart",
+        "isProfileOf",
+        "prof:isProfileOf",
+        "http://www.w3.org/ns/dx/prof/isProfileOf"
+      ]);
+      const visit = (node) => {
+        if (!node || typeof node !== "object") return;
+        if (Array.isArray(node)) {
+          for (const item of node) visit(item);
+          return;
+        }
+        const rec = node;
+        for (const [key, val] of Object.entries(rec)) {
+          if (targetKeys.has(key)) {
+            const items = Array.isArray(val) ? val : [val];
+            for (const entry of items) {
+              if (typeof entry === "string") {
+                const resolved = tryResolveUrl(entry, baseUri);
+                if (resolved) results.add(resolved);
+              } else if (entry && typeof entry === "object") {
+                const idVal = entry["@id"] ?? entry.id;
+                if (typeof idVal === "string") {
+                  const resolved = tryResolveUrl(idVal, baseUri);
+                  if (resolved) results.add(resolved);
+                }
+              }
+            }
+          }
+          visit(val);
+        }
+      };
+      visit(json);
+      return [...results];
+    } catch {
+    }
+  }
+  if (lowerMime.includes("rdf+xml") || trimmed.startsWith("<") && trimmed.includes("rdf:RDF")) {
+    const xmlRegex = /<(?:[\w-]+:)?(?:hasPart|isProfileOf)\b[^>]*rdf:resource=["']([^"']+)["']/gi;
+    let m2;
+    while ((m2 = xmlRegex.exec(trimmed)) !== null) {
+      const resolved = tryResolveUrl(m2[1], baseUri);
+      if (resolved) results.add(resolved);
+    }
+    return [...results];
+  }
+  const schemaPrefixes = /* @__PURE__ */ new Set(["schema"]);
+  const profPrefixes = /* @__PURE__ */ new Set(["prof"]);
+  const prefixRegex = /(?:@prefix|PREFIX)\s+([a-zA-Z0-9_-]*):\s*<([^>]+)>/gi;
+  let pm;
+  while ((pm = prefixRegex.exec(trimmed)) !== null) {
+    const pfx = pm[1];
+    const ns = pm[2].toLowerCase();
+    if (ns === "http://schema.org/" || ns === "https://schema.org/") {
+      schemaPrefixes.add(pfx);
+    } else if (ns === "http://www.w3.org/ns/dx/prof/" || ns === "http://www.w3.org/ns/dx/prof#") {
+      profPrefixes.add(pfx);
+    }
+  }
+  const predVariants = [
+    "<https?://schema\\.org/hasPart>",
+    "<http://www\\.w3\\.org/ns/dx/prof/isProfileOf>"
+  ];
+  for (const p3 of schemaPrefixes) {
+    predVariants.push(`${p3.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}:hasPart`);
+  }
+  for (const p3 of profPrefixes) {
+    predVariants.push(`${p3.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}:isProfileOf`);
+  }
+  const stmtRegex = new RegExp(
+    `(?:${predVariants.join("|")})\\s+((?:<[^>]+>|[a-zA-Z0-9_-]+:[^\\s,;.]+|\\s|,)+)`,
+    "g"
+  );
+  let sm;
+  while ((sm = stmtRegex.exec(trimmed)) !== null) {
+    const objectSegment = sm[1];
+    const uriRegex = /<([^>\s]+)>/g;
+    let um;
+    while ((um = uriRegex.exec(objectSegment)) !== null) {
+      const resolved = tryResolveUrl(um[1], baseUri);
+      if (resolved) results.add(resolved);
+    }
+  }
+  return [...results];
+}
+function extractSeedProfilesFromRdf(content, mime, baseUri) {
+  const results = /* @__PURE__ */ new Set();
+  const trimmed = content.trim();
+  if (!trimmed) return [];
+  const lowerMime = (mime || "").toLowerCase();
+  if (lowerMime.includes("json") || trimmed.startsWith("{") || trimmed.startsWith("[")) {
+    try {
+      const json = JSON.parse(trimmed);
+      const keys = /* @__PURE__ */ new Set([
+        "conformsTo",
+        "dct:conformsTo",
+        "dcterms:conformsTo",
+        "dcat:conformsTo",
+        "http://purl.org/dc/terms/conformsTo",
+        "http://www.w3.org/ns/dx/prof/hasProfile",
+        "prof:hasProfile",
+        "hasProfile"
+      ]);
+      const visit = (node) => {
+        if (!node || typeof node !== "object") return;
+        if (Array.isArray(node)) {
+          for (const item of node) visit(item);
+          return;
+        }
+        for (const [k2, v2] of Object.entries(node)) {
+          if (keys.has(k2)) {
+            const items = Array.isArray(v2) ? v2 : [v2];
+            for (const entry of items) {
+              if (typeof entry === "string") {
+                const resolved = tryResolveUrl(entry, baseUri);
+                if (resolved) results.add(resolved);
+              } else if (entry && typeof entry === "object") {
+                const idVal = entry["@id"] ?? entry.id;
+                if (typeof idVal === "string") {
+                  const resolved = tryResolveUrl(idVal, baseUri);
+                  if (resolved) results.add(resolved);
+                }
+              }
+            }
+          }
+          visit(v2);
+        }
+      };
+      visit(json);
+      return [...results];
+    } catch {
+    }
+  }
+  const predRegex = /(?:(?:dct|dcterms|dcat):conformsTo|prof:hasProfile|<http:\/\/purl\.org\/dc\/terms\/conformsTo>|<http:\/\/www\.w3\.org\/ns\/dx\/prof\/hasProfile>)\s+((?:<[^>]+>|[a-zA-Z0-9_-]+:[^\s,;.]+|\s|,)+)/g;
+  let m2;
+  while ((m2 = predRegex.exec(trimmed)) !== null) {
+    const uriRegex = /<([^>\s]+)>/g;
+    let um;
+    while ((um = uriRegex.exec(m2[1])) !== null) {
+      const resolved = tryResolveUrl(um[1], baseUri);
+      if (resolved) results.add(resolved);
+    }
+  }
+  return [...results];
+}
+function isHasPartRel(rel) {
+  return HAS_PART_REL_URIS.has(rel.trim().toLowerCase());
+}
+function buildOptionsFromParams(item) {
+  const opts = [];
+  if (item.type) opts.push({ name: "type", value: item.type });
+  if (item.profile) opts.push({ name: "profile", value: item.profile });
+  if (item.hreflang) opts.push({ name: "hreflang", value: item.hreflang });
+  if (item.media) opts.push({ name: "media", value: item.media });
+  if (item.title) opts.push({ name: "title", value: item.title });
+  return opts.length > 0 ? opts : void 0;
+}
+async function fetchProfileLinks(profileUri, timeout, userAgent, preferRdf = false) {
+  const headers = {
+    Accept: preferRdf ? `${RDF_ACCEPT}, application/linkset+json;q=0.8, application/linkset;q=0.7, text/html;q=0.5, */*;q=0.1` : "application/linkset+json, application/linkset;q=0.9, text/turtle;q=0.8, text/html;q=0.7, */*;q=0.1",
+    "User-Agent": userAgent || DEFAULT_USER_AGENT
+  };
+  let res = null;
+  if (!preferRdf) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), Math.min(timeout, 4e3));
+      res = await fetch(profileUri, { method: "HEAD", headers, signal: controller.signal });
+      clearTimeout(timer);
+    } catch {
+      res = null;
+    }
+  }
+  let linkHeader = res?.headers.get("link") || "";
+  if (preferRdf || !res || !res.ok || !linkHeader) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeout);
+      const getRes = await fetch(profileUri, { method: "GET", headers, signal: controller.signal });
+      clearTimeout(timer);
+      if (getRes.ok) {
+        res = getRes;
+        const getLinkHdr = getRes.headers.get("link");
+        if (getLinkHdr) {
+          linkHeader = getLinkHdr;
+        }
+      }
+    } catch {
+      return { links: [], linksetEntries: [] };
+    }
+  }
+  const parsedHeaderLinks = linkHeader ? parseRfc8288LinkHeader(linkHeader, profileUri) : [];
+  let linksetEntries = [];
+  let directRdf;
+  let htmlBody;
+  if (res && res.bodyUsed === false) {
+    try {
+      const ct = baseMime(res.headers.get("content-type") || "");
+      const body = await res.text();
+      if (ct.includes("linkset")) {
+        if (ct.includes("application/linkset+json") || body.trim().startsWith("{") && body.includes("linkset")) {
+          const allEntries = parseLinksetJson(body, profileUri);
+          linksetEntries = filterLinksetForTarget(allEntries, profileUri);
+          if (linksetEntries.length === 0) linksetEntries = allEntries;
+        } else if (ct === "application/linkset") {
+          linksetEntries = parseLinksetText(body, profileUri);
+        }
+      } else if (ct === "application/json" && body.trim().startsWith("{") && body.includes('"linkset"')) {
+        const allEntries = parseLinksetJson(body, profileUri);
+        linksetEntries = filterLinksetForTarget(allEntries, profileUri);
+        if (linksetEntries.length === 0) linksetEntries = allEntries;
+      } else if (ct === "text/html" || ct === "application/xhtml+xml") {
+        htmlBody = body;
+      } else if (body.trim().length > 0) {
+        const format = resolveRdfFormat(ct, void 0, body);
+        if (isRDFMime(ct) || format) {
+          const finalFormat = format || ct;
+          directRdf = {
+            uri: profileUri,
+            url: res.url || profileUri,
+            content: body,
+            mime: finalFormat,
+            format: finalFormat,
+            source: "profile-composition"
+          };
+        }
+      }
+    } catch {
+    }
+  }
+  return { links: parsedHeaderLinks, linksetEntries, directRdf, htmlBody };
+}
+async function fetchProfileTargetRdf(targetUrl, profileUri, timeout, userAgent, declaredType) {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeout);
+    const accept = declaredType ? `${declaredType}, ${RDF_ACCEPT}` : RDF_ACCEPT;
+    const res = await fetch(targetUrl, {
+      headers: {
+        Accept: accept,
+        "User-Agent": userAgent || DEFAULT_USER_AGENT
+      },
+      signal: controller.signal
+    });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const ct = baseMime(res.headers.get("content-type") || "");
+    const body = await res.text();
+    const format = resolveRdfFormat(ct, declaredType, body);
+    if ((isRDFMime(ct) || format) && body.trim().length > 0) {
+      const finalFormat = format || ct;
+      return {
+        uri: profileUri,
+        url: res.url || targetUrl,
+        content: body,
+        mime: finalFormat,
+        format: finalFormat,
+        source: "profile-composition"
+      };
+    }
+  } catch {
+  }
+  return null;
+}
+async function resolveProfileComposition(seedProfiles, targetAnchor, ctx, options) {
+  const uniqueSeeds = Array.from(
+    new Set(seedProfiles.map((p3) => p3.trim()).filter(Boolean))
+  );
+  if (uniqueSeeds.length === 0) {
+    return { declared: [], inferred: [], all: [], nodes: [], relations: [], profileRdf: [] };
+  }
+  const maxDepth = options?.maxDepth ?? 4;
+  const maxProfiles = options?.maxProfiles ?? 20;
+  const harvestRdf = options?.harvestRdf === true;
+  const declaredSet = new Set(uniqueSeeds);
+  const inferredSet = /* @__PURE__ */ new Set();
+  const visitedProfiles = /* @__PURE__ */ new Set();
+  const queue = uniqueSeeds.map((uri) => ({
+    uri,
+    depth: 0,
+    parentUri: targetAnchor,
+    viaLinkId: options?.seedLinkIds?.get(uri)
+  }));
+  const nodes = [];
+  const localRelations = [];
+  const profileRdf = [];
+  const seenPayloads = /* @__PURE__ */ new Set();
+  const actId = ctx.tracker.startActivity(STEP_5_PLAN_LABEL, STEP_5_PLAN_URI, STEP_5_PLAN_LABEL);
+  if (ctx.lastActivityId) {
+    ctx.tracker.recordInformedBy(actId, ctx.lastActivityId);
+  }
+  ctx.lastActivityId = actId;
+  ctx.tracker.recordUsage(actId, targetAnchor);
+  function pushObservation(obs) {
+    const recorded = addObservedLink(ctx, { ...obs, activityId: actId });
+    if (recorded) {
+      localRelations.push(recorded);
+    }
+    return recorded;
+  }
+  function recordProfileRdfHit(doc, currentUri, hasParts, viaLinkId) {
+    const hashKey = `${doc.format || ""}::${doc.content.trim()}`;
+    if (seenPayloads.has(hashKey)) return;
+    seenPayloads.add(hashKey);
+    profileRdf.push(doc);
+    const outputUri = `${currentUri}#profile-metadata-${profileRdf.length}`;
+    ctx.tracker.recordOutput(
+      outputUri,
+      doc.content,
+      actId,
+      STEP_5_PLAN_URI,
+      doc.url || currentUri,
+      viaLinkId ? [viaLinkId] : []
+    );
+    const rdfParts = extractComposedProfileUrisFromRdf(doc.content, doc.mime, doc.url || currentUri);
+    for (const partUri of rdfParts) {
+      if (!hasParts.includes(partUri)) {
+        hasParts.push(partUri);
+      }
+      const partObs = pushObservation({
+        anchor: currentUri,
+        rel: "http://schema.org/hasPart",
+        href: partUri,
+        style: "declared",
+        origin: { type: "profile-composition", sourceUri: doc.url || currentUri }
+      });
+      if (!declaredSet.has(partUri)) {
+        inferredSet.add(partUri);
+        pushObservation({
+          anchor: targetAnchor,
+          rel: "profile",
+          href: partUri,
+          style: "inferred",
+          origin: { type: "profile-composition", sourceUri: currentUri }
+        });
+      }
+      ctx.tracker.recordDerivation(partUri, currentUri, actId, STEP_5_PLAN_URI);
+      if (partObs?.id) {
+        ctx.tracker.recordDerivation(partUri, partObs.id, actId, STEP_5_PLAN_URI);
+      }
+      if (!visitedProfiles.has(partUri)) {
+        const currentDepth = nodes.find((n5) => n5.uri === currentUri)?.depth ?? 0;
+        queue.push({
+          uri: partUri,
+          depth: currentDepth + 1,
+          parentUri: currentUri,
+          viaLinkId: partObs?.id
+        });
+      }
+    }
+  }
+  try {
+    while (queue.length > 0 && visitedProfiles.size < maxProfiles) {
+      const current = queue.shift();
+      if (visitedProfiles.has(current.uri)) continue;
+      if (current.depth > maxDepth) continue;
+      visitedProfiles.add(current.uri);
+      ctx.tracker.recordUsage(actId, current.uri);
+      if (current.parentUri) {
+        ctx.tracker.recordDerivation(current.uri, current.parentUri, actId, STEP_5_PLAN_URI);
+      }
+      if (current.viaLinkId) {
+        ctx.tracker.recordDerivation(current.uri, current.viaLinkId, actId, STEP_5_PLAN_URI);
+      }
+      logger.info(
+        { uri: current.uri, depth: current.depth, stage: 5 },
+        "Step 5: Inspecting profile composition (depth %d): %s",
+        current.depth,
+        current.uri
+      );
+      const { links, linksetEntries, directRdf, htmlBody } = await fetchProfileLinks(
+        current.uri,
+        ctx.timeout,
+        ctx.userAgent,
+        harvestRdf
+      );
+      let isTypedProfile = false;
+      const hasParts = [];
+      const describedBy = [];
+      const rdfTargets = [];
+      const normalizedItems = [];
+      for (const l3 of links) {
+        normalizedItems.push({
+          anchor: l3.anchor || current.uri,
+          rel: l3.rel,
+          href: l3.uri,
+          options: buildOptionsFromParams(l3),
+          originType: "link-header"
+        });
+      }
+      for (const e5 of linksetEntries) {
+        normalizedItems.push({
+          anchor: e5.anchor || current.uri,
+          rel: e5.rel,
+          href: e5.href,
+          options: buildOptionsFromParams(e5),
+          originType: "linkset"
+        });
+      }
+      if (htmlBody) {
+        const htmlDiscovery = parseHtmlDiscovery(htmlBody, current.uri);
+        if (harvestRdf) {
+          for (const emb of htmlDiscovery.embeddedRdf) {
+            recordProfileRdfHit(
+              {
+                uri: current.uri,
+                url: current.uri,
+                content: emb.content,
+                mime: emb.mime,
+                format: emb.mime,
+                source: "profile-composition"
+              },
+              current.uri,
+              hasParts,
+              current.viaLinkId
+            );
+          }
+        }
+        for (const hl of htmlDiscovery.links) {
+          const opts = [];
+          if (hl.type) opts.push({ name: "type", value: hl.type });
+          if (hl.profile) opts.push({ name: "profile", value: hl.profile });
+          normalizedItems.push({
+            anchor: current.uri,
+            rel: hl.rel,
+            href: hl.href,
+            options: opts.length > 0 ? opts : void 0,
+            originType: "html"
+          });
+        }
+      }
+      for (const lsLink of findLinkRelations(links, "linkset")) {
+        const lsKey = `${lsLink.uri}#profile-linkset`;
+        if (ctx.visitedUrls.has(lsKey)) continue;
+        ctx.visitedUrls.add(lsKey);
+        const sub = await fetchProfileLinks(lsLink.uri, ctx.timeout, ctx.userAgent, false);
+        for (const e5 of sub.linksetEntries) {
+          normalizedItems.push({
+            anchor: e5.anchor || current.uri,
+            rel: e5.rel,
+            href: e5.href,
+            options: buildOptionsFromParams(e5),
+            originType: "linkset"
+          });
+        }
+      }
+      for (const item of normalizedItems) {
+        const declaredType = item.options?.find((o6) => o6.name.toLowerCase() === "type")?.value;
+        for (const relToken of item.rel) {
+          if (relToken === "type" && item.href === DX_PROF_PROFILE_URI) {
+            isTypedProfile = true;
+            pushObservation({
+              anchor: item.anchor,
+              rel: "type",
+              href: item.href,
+              options: item.options,
+              style: "declared",
+              origin: { type: "profile-composition", sourceUri: current.uri }
+            });
+          } else if (isHasPartRel(relToken)) {
+            if (!hasParts.includes(item.href)) {
+              hasParts.push(item.href);
+            }
+            const partObs = pushObservation({
+              anchor: current.uri,
+              rel: relToken,
+              href: item.href,
+              options: item.options,
+              style: "declared",
+              origin: { type: "profile-composition", sourceUri: current.uri }
+            });
+            if (!declaredSet.has(item.href)) {
+              inferredSet.add(item.href);
+              pushObservation({
+                anchor: targetAnchor,
+                rel: "profile",
+                href: item.href,
+                style: "inferred",
+                origin: { type: "profile-composition", sourceUri: current.uri }
+              });
+            }
+            ctx.tracker.recordDerivation(item.href, current.uri, actId, STEP_5_PLAN_URI);
+            if (partObs?.id) {
+              ctx.tracker.recordDerivation(item.href, partObs.id, actId, STEP_5_PLAN_URI);
+            }
+            if (current.depth < maxDepth && !visitedProfiles.has(item.href)) {
+              queue.push({
+                uri: item.href,
+                depth: current.depth + 1,
+                parentUri: current.uri,
+                viaLinkId: partObs?.id
+              });
+            }
+          } else if (relToken === "describedby" || relToken === "alternate" && declaredType && isRDFMime(declaredType)) {
+            if (relToken === "describedby" && !describedBy.includes(item.href)) {
+              describedBy.push(item.href);
+            }
+            const descObs = pushObservation({
+              anchor: current.uri,
+              rel: relToken,
+              href: item.href,
+              options: item.options,
+              style: "declared",
+              origin: { type: "profile-composition", sourceUri: current.uri }
+            });
+            if (harvestRdf) {
+              rdfTargets.push({ href: item.href, type: declaredType, linkId: descObs?.id });
+            }
+          }
+        }
+      }
+      nodes.push({
+        uri: current.uri,
+        depth: current.depth,
+        declaredDirectly: declaredSet.has(current.uri),
+        isTypedProfile,
+        hasParts,
+        describedBy
+      });
+      if (harvestRdf) {
+        if (directRdf) {
+          recordProfileRdfHit(directRdf, current.uri, hasParts, current.viaLinkId);
+        }
+        for (const target of rdfTargets) {
+          const targetVisitedKey = `${target.href}#profile-rdf`;
+          if (ctx.visitedUrls.has(targetVisitedKey)) continue;
+          ctx.visitedUrls.add(targetVisitedKey);
+          const fetched = await fetchProfileTargetRdf(
+            target.href,
+            current.uri,
+            ctx.timeout,
+            ctx.userAgent,
+            target.type
+          );
+          if (fetched) {
+            ctx.tracker.recordDerivation(target.href, current.uri, actId, STEP_5_PLAN_URI);
+            if (target.linkId) {
+              ctx.tracker.recordDerivation(target.href, target.linkId, actId, STEP_5_PLAN_URI);
+            }
+            recordProfileRdfHit(fetched, current.uri, hasParts, target.linkId);
+          }
+        }
+      }
+    }
+  } finally {
+    ctx.tracker.endActivity(actId);
+  }
+  const declared = Array.from(declaredSet);
+  const inferred = Array.from(inferredSet);
+  const all = Array.from(/* @__PURE__ */ new Set([...declared, ...inferred]));
+  return {
+    declared,
+    inferred,
+    all,
+    nodes,
+    relations: localRelations,
+    profileRdf: harvestRdf ? profileRdf : void 0
+  };
+}
+var STEP_5_PLAN_URI, STEP_5_PLAN_LABEL, DX_PROF_PROFILE_URI, HAS_PART_REL_URIS;
+var init_profile_composition = __esm({
+  "node_modules/wrx/src/harvesters/profile-composition.ts"() {
+    "use strict";
+    init_constants();
+    init_logger();
+    init_mime();
+    init_utils();
+    init_html_link();
+    init_rfc8288_link();
+    init_rfc9264_linkset();
+    init_types();
+    STEP_5_PLAN_URI = WRX_STRATEGIES.STEP_5_PROFILE.uri;
+    STEP_5_PLAN_LABEL = WRX_STRATEGIES.STEP_5_PROFILE.label;
+    DX_PROF_PROFILE_URI = "http://www.w3.org/ns/dx/prof/Profile";
+    HAS_PART_REL_URIS = /* @__PURE__ */ new Set([
+      "http://schema.org/haspart",
+      "https://schema.org/haspart"
+    ]);
   }
 });
 
@@ -22175,10 +25592,38 @@ var init_harvesters = __esm({
     init_link_header_harvester();
     init_html_signposting_harvester();
     init_domain_sitemap_harvester();
+    init_profile_composition();
   }
 });
 
 // node_modules/wrx/src/pipeline.ts
+function collectSeedProfiles(relations, rdfDocs = [], baseUri = "") {
+  const profiles = /* @__PURE__ */ new Set();
+  const seedLinkIds = /* @__PURE__ */ new Map();
+  for (const rel of relations) {
+    if (rel.rel === "profile" && rel.href) {
+      profiles.add(rel.href);
+      if (rel.id && !seedLinkIds.has(rel.href)) {
+        seedLinkIds.set(rel.href, rel.id);
+      }
+    }
+    for (const opt of rel.options ?? []) {
+      if (opt.name.toLowerCase() === "profile" && opt.value?.trim()) {
+        const val = opt.value.trim();
+        profiles.add(val);
+        if (rel.id && !seedLinkIds.has(val)) {
+          seedLinkIds.set(val, rel.id);
+        }
+      }
+    }
+  }
+  for (const doc of rdfDocs) {
+    for (const foundProfile of extractSeedProfilesFromRdf(doc.content, doc.mime, doc.url || baseUri)) {
+      profiles.add(foundProfile);
+    }
+  }
+  return { seeds: [...profiles], seedLinkIds };
+}
 async function extractRDF(uri, options) {
   logger.info({ uri }, "Starting RDF discovery cascade");
   const tracker = new ProvenanceTracker(uri);
@@ -22190,7 +25635,8 @@ async function extractRDF(uri, options) {
     tracker,
     visitedUrls: /* @__PURE__ */ new Set(),
     timeout,
-    userAgent: options?.userAgent
+    userAgent: options?.userAgent,
+    linkRelations: []
   };
   try {
     const headController = new AbortController();
@@ -22212,6 +25658,7 @@ async function extractRDF(uri, options) {
         if (preflightHits.length > 0) {
           const firstHit = preflightHits[0];
           firstHit.provenance = tracker.toTurtle();
+          firstHit.linkRelations = ctx.linkRelations;
           return firstHit;
         }
       }
@@ -22231,6 +25678,7 @@ async function extractRDF(uri, options) {
           );
         }
         firstHit.provenance = tracker.toTurtle();
+        firstHit.linkRelations = ctx.linkRelations;
         return firstHit;
       }
     } catch {
@@ -22238,8 +25686,7 @@ async function extractRDF(uri, options) {
   }
   return null;
 }
-async function extractAllRDF(uri, options) {
-  logger.info({ uri }, "Starting RDF discovery cascade (exhaustive mode) for URI: %s", uri);
+async function runExhaustiveStages(uri, options) {
   const tracker = new ProvenanceTracker(uri);
   const conceptualUri = deriveConceptualUri(uri);
   const timeout = options?.timeout ?? 8e3;
@@ -22250,7 +25697,8 @@ async function extractAllRDF(uri, options) {
     visitedUrls: /* @__PURE__ */ new Set(),
     timeout,
     all: true,
-    userAgent: options?.userAgent
+    userAgent: options?.userAgent,
+    linkRelations: []
   };
   const found = [];
   const notFound = [];
@@ -22289,12 +25737,64 @@ async function extractAllRDF(uri, options) {
       }))
     });
   }
+  return { ctx, tracker, found, notFound, trace };
+}
+async function extractAllRDF(uri, options) {
+  logger.info({ uri }, "Starting RDF discovery cascade (exhaustive mode) for URI: %s", uri);
+  const { ctx, tracker, found, notFound, trace } = await runExhaustiveStages(uri, options);
+  let profileComposition;
+  const { seeds, seedLinkIds } = collectSeedProfiles(ctx.linkRelations ?? [], found, uri);
+  if (options?.resolveProfiles !== false && seeds.length > 0) {
+    try {
+      profileComposition = await resolveProfileComposition(
+        seeds,
+        ctx.conceptualUri || uri,
+        ctx,
+        { maxDepth: options?.maxRecursionDepth, seedLinkIds }
+      );
+    } catch {
+    }
+  }
   const provenance = tracker.toTurtle();
   return {
     found,
     notFound,
     trace,
-    provenance
+    provenance,
+    linkRelations: ctx.linkRelations,
+    profileComposition
+  };
+}
+async function extractProfileRDF(uri, options) {
+  logger.info({ uri }, "Starting recursive profile RDF discovery for URI: %s", uri);
+  const { ctx, tracker, found, notFound, trace } = await runExhaustiveStages(uri, options);
+  let profileComposition;
+  const { seeds, seedLinkIds } = collectSeedProfiles(ctx.linkRelations ?? [], found, uri);
+  if (seeds.length > 0) {
+    try {
+      profileComposition = await resolveProfileComposition(
+        seeds,
+        ctx.conceptualUri || uri,
+        ctx,
+        {
+          maxDepth: options?.maxRecursionDepth,
+          harvestRdf: true,
+          seedLinkIds
+        }
+      );
+    } catch {
+    }
+  }
+  const profileRdf = profileComposition?.profileRdf ?? [];
+  const provenance = tracker.toTurtle();
+  return {
+    found: profileRdf,
+    notFound,
+    trace,
+    provenance,
+    linkRelations: ctx.linkRelations,
+    profileComposition,
+    profileRdf
   };
 }
 var STAGE_CONFIGS;
@@ -22310,32 +25810,190 @@ var init_pipeline = __esm({
       {
         stage: 1,
         source: "content-negotiation",
-        label: "Direct Content Negotiation",
-        standard: "RFC 9110",
+        label: WRX_STRATEGIES.STEP_1_CONNEG.label,
+        standard: "Step 1 (Direct Content Negotiation)",
         fn: harvestConneg
       },
       {
         stage: 2,
         source: "signposting-link-header",
-        label: "HTTP Link Headers & Linkset",
-        standard: "RFC 8288 / RFC 9264",
+        label: WRX_STRATEGIES.STEP_2_LINK_HEADER.label,
+        standard: "Step 2 (HTTP Link Header & Linkset)",
         fn: harvestLinkHeaders
       },
       {
         stage: 3,
         source: "signposting-html-link",
-        label: "FAIR HTML Signposting & Embedded Scripts",
-        standard: "W3C HTML5 / FAIR Signposting",
+        label: WRX_STRATEGIES.STEP_3_HTML.label,
+        standard: "Step 3 (HTML Signposting & Embedded RDF)",
         fn: harvestHtmlSignposting
       },
       {
         stage: 4,
         source: "sitemap-signposting",
-        label: "Domain & Sitemap Discovery",
-        standard: "RFC 9309 / ResourceSync (RT-P06)",
+        label: WRX_STRATEGIES.STEP_4_SITEMAP.label,
+        standard: "Step 4 (Domain robots.txt & Sitemap)",
         fn: harvestDomainSitemap
       }
     ];
+  }
+});
+
+// node_modules/wrx/src/cli/link-relations.ts
+function extractAllOptions(record) {
+  const skip = /* @__PURE__ */ new Set(["uri", "href", "rel", "anchor", "title", "hreflang", "media"]);
+  const opts = [];
+  for (const [k2, v2] of Object.entries(record)) {
+    if (skip.has(k2) || v2 === void 0 || v2 === null) continue;
+    if (typeof v2 === "string" || typeof v2 === "number" || typeof v2 === "boolean") {
+      const val = String(v2).trim();
+      if (val) opts.push({ name: k2, value: val });
+    }
+  }
+  return opts.length > 0 ? opts : void 0;
+}
+function isChildLinksetItem(entry) {
+  if (!entry.rel.includes("item")) return false;
+  if (entry.type && (isLinksetMime(entry.type) || entry.type.includes("linkset"))) {
+    return true;
+  }
+  const lower = entry.href.toLowerCase();
+  return lower.endsWith(".ls.json") || lower.endsWith(".linkset.json") || lower.includes("linkset");
+}
+async function collectLinkRelationsForUri(uri) {
+  const relations = [];
+  const seen = /* @__PURE__ */ new Set();
+  const visitedLinksets = /* @__PURE__ */ new Set();
+  function addRel(anchor, rel, href, originType, originUri, extras) {
+    const key = `${anchor}::${rel}::${href}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    relations.push({
+      anchor,
+      rel,
+      href,
+      title: extras?.title,
+      hreflang: extras?.hreflang,
+      media: extras?.media,
+      options: extras?.options,
+      style: "declared",
+      origin: { type: originType, sourceUri: originUri }
+    });
+  }
+  async function followLinkset(linksetUrl, depth) {
+    if (depth > MAX_LINKSET_DEPTH || visitedLinksets.size >= MAX_LINKSETS) return;
+    if (visitedLinksets.has(linksetUrl)) return;
+    visitedLinksets.add(linksetUrl);
+    try {
+      const res = await fetch(linksetUrl, {
+        headers: {
+          Accept: "application/linkset+json, application/linkset;q=0.9, text/plain;q=0.5",
+          "User-Agent": DEFAULT_USER_AGENT
+        }
+      });
+      if (!res.ok) return;
+      const ct = baseMime(res.headers.get("content-type") || "");
+      const body = await res.text();
+      const isJson = ct.includes("application/linkset+json") || ct.includes("application/ld+json") || body.trim().startsWith("{");
+      if (!ct.includes("linkset") && !isJson) return;
+      const entries = isJson ? parseLinksetJson(body, linksetUrl) : parseLinksetText(body, linksetUrl);
+      for (const e5 of entries) {
+        const opts = extractAllOptions(e5);
+        for (const r5 of e5.rel) {
+          addRel(e5.anchor || linksetUrl, r5, e5.href, "linkset", linksetUrl, {
+            title: e5.title,
+            hreflang: typeof e5.hreflang === "string" ? e5.hreflang : void 0,
+            media: typeof e5.media === "string" ? e5.media : void 0,
+            options: opts
+          });
+        }
+        if (isChildLinksetItem(e5)) {
+          await followLinkset(e5.href, depth + 1);
+        }
+      }
+    } catch {
+    }
+  }
+  try {
+    const res = await fetch(uri, {
+      headers: {
+        "User-Agent": DEFAULT_USER_AGENT
+      }
+    });
+    if (!res.ok) return relations;
+    const linksetQueue = [];
+    const linkHeader = res.headers.get("link");
+    if (linkHeader) {
+      const parsed = parseRfc8288LinkHeader(linkHeader, uri);
+      for (const l3 of parsed) {
+        const opts = extractAllOptions(l3);
+        for (const r5 of l3.rel) {
+          addRel(l3.anchor || uri, r5, l3.uri, "link-header", uri, {
+            title: l3.title,
+            hreflang: typeof l3.hreflang === "string" ? l3.hreflang : void 0,
+            media: typeof l3.media === "string" ? l3.media : void 0,
+            options: opts
+          });
+          if (r5 === "linkset") {
+            linksetQueue.push(l3.uri);
+          }
+        }
+      }
+    }
+    const contentType = baseMime(res.headers.get("content-type") || "");
+    const body = await res.text();
+    if (contentType === "text/html" || contentType === "application/xhtml+xml") {
+      const htmlDiscovery = parseHtmlDiscovery(body, uri);
+      for (const l3 of htmlDiscovery.links) {
+        const opts = [];
+        if (l3.type) opts.push({ name: "type", value: l3.type });
+        if (l3.profile) opts.push({ name: "profile", value: l3.profile });
+        for (const r5 of l3.rel) {
+          addRel(uri, r5, l3.href, "html", uri, {
+            title: l3.title,
+            options: opts.length > 0 ? opts : void 0
+          });
+          if (r5 === "linkset") {
+            linksetQueue.push(l3.href);
+          }
+        }
+      }
+    } else if (contentType.includes("linkset") || body.trim().startsWith("{") && body.includes("linkset")) {
+      visitedLinksets.add(uri);
+      const entries = contentType.includes("application/linkset+json") || body.trim().startsWith("{") ? parseLinksetJson(body, uri) : parseLinksetText(body, uri);
+      for (const e5 of entries) {
+        const opts = extractAllOptions(e5);
+        for (const r5 of e5.rel) {
+          addRel(e5.anchor || uri, r5, e5.href, "linkset", uri, {
+            title: e5.title,
+            hreflang: typeof e5.hreflang === "string" ? e5.hreflang : void 0,
+            media: typeof e5.media === "string" ? e5.media : void 0,
+            options: opts
+          });
+        }
+        if (isChildLinksetItem(e5)) {
+          linksetQueue.push(e5.href);
+        }
+      }
+    }
+    for (const lsUrl of linksetQueue) {
+      await followLinkset(lsUrl, 0);
+    }
+  } catch {
+  }
+  return relations;
+}
+var MAX_LINKSET_DEPTH, MAX_LINKSETS;
+var init_link_relations = __esm({
+  "node_modules/wrx/src/cli/link-relations.ts"() {
+    "use strict";
+    init_constants();
+    init_rfc8288_link();
+    init_html_link();
+    init_rfc9264_linkset();
+    init_utils();
+    MAX_LINKSET_DEPTH = 3;
+    MAX_LINKSETS = 15;
   }
 });
 
@@ -22356,7 +26014,12 @@ var init_wrx_cli_stub = __esm({
 var init_wrx = __esm({
   "node_modules/wrx/wrx.ts"() {
     "use strict";
+    init_constants();
+    init_rtwl();
+    init_rtwl_quads();
     init_pipeline();
+    init_link_relations();
+    init_profile_composition();
     init_uri();
     init_tracker();
     init_rfc8288_link();
@@ -22383,9 +26046,20 @@ var init_wrx = __esm({
 var wrx_exports = {};
 __export(wrx_exports, {
   ProvenanceTracker: () => ProvenanceTracker,
+  RTWL_CONTEXT_URL: () => RTWL_CONTEXT_URL,
+  RTWL_NS: () => RTWL_NS,
+  RT_PATTERNS: () => RT_PATTERNS,
+  RT_SITE_URL: () => RT_SITE_URL,
+  RT_SPEC_URL: () => RT_SPEC_URL,
+  WRX_REPO_URL: () => WRX_REPO_URL,
+  WRX_STRATEGIES: () => WRX_STRATEGIES,
   addLogListener: () => addLogListener,
+  collectLinkRelationsForUri: () => collectLinkRelationsForUri,
+  collectTargetAttributes: () => collectTargetAttributes,
   deriveConceptualUri: () => deriveConceptualUri,
   extractAllRDF: () => extractAllRDF,
+  extractLinkRelations: () => collectLinkRelationsForUri,
+  extractProfileRDF: () => extractProfileRDF,
   extractRDF: () => extractRDF,
   filterLinksetForTarget: () => filterLinksetForTarget,
   findLinkRelations: () => findLinkRelations,
@@ -22396,7 +26070,11 @@ __export(wrx_exports, {
   parseRobotsTxtSitemaps: () => parseRobotsTxtSitemaps,
   parseSitemapXml: () => parseSitemapXml,
   parseUriInfo: () => parseUriInfo,
+  relationToRtwlQuads: () => relationToRtwlQuads,
+  relationsToProvLinksetQuads: () => relationsToProvLinksetQuads,
   removeLogListener: () => removeLogListener,
+  renderLinkRelationsRtwlTurtle: () => renderLinkRelationsRtwlTurtle,
+  resolveProfileComposition: () => resolveProfileComposition,
   resolveRelativeUrl: () => resolveRelativeUrl,
   runWrxCli: () => runWrxCli,
   setLogLevel: () => setLogLevel,
@@ -23001,1815 +26679,8 @@ function n4(t4) {
   })(t4, e5, o6);
 }
 
-// node_modules/n3/src/N3Lexer.js
-var import_buffer = __toESM(require_buffer());
-
-// node_modules/n3/src/IRIs.js
-var RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
-var XSD = "http://www.w3.org/2001/XMLSchema#";
-var SWAP = "http://www.w3.org/2000/10/swap/";
-var IRIs_default = {
-  xsd: {
-    decimal: `${XSD}decimal`,
-    boolean: `${XSD}boolean`,
-    double: `${XSD}double`,
-    integer: `${XSD}integer`,
-    string: `${XSD}string`
-  },
-  rdf: {
-    type: `${RDF}type`,
-    nil: `${RDF}nil`,
-    first: `${RDF}first`,
-    rest: `${RDF}rest`,
-    langString: `${RDF}langString`,
-    dirLangString: `${RDF}dirLangString`,
-    reifies: `${RDF}reifies`
-  },
-  owl: {
-    sameAs: "http://www.w3.org/2002/07/owl#sameAs"
-  },
-  r: {
-    forSome: `${SWAP}reify#forSome`,
-    forAll: `${SWAP}reify#forAll`
-  },
-  log: {
-    implies: `${SWAP}log#implies`,
-    isImpliedBy: `${SWAP}log#isImpliedBy`
-  }
-};
-
-// node_modules/n3/src/N3Lexer.js
-var { xsd } = IRIs_default;
-var escapeSequence = /\\u([a-fA-F0-9]{4})|\\U([a-fA-F0-9]{8})|\\([^])/g;
-var escapeReplacements = {
-  "\\": "\\",
-  "'": "'",
-  '"': '"',
-  "n": "\n",
-  "r": "\r",
-  "t": "	",
-  "f": "\f",
-  "b": "\b",
-  "_": "_",
-  "~": "~",
-  ".": ".",
-  "-": "-",
-  "!": "!",
-  "$": "$",
-  "&": "&",
-  "(": "(",
-  ")": ")",
-  "*": "*",
-  "+": "+",
-  ",": ",",
-  ";": ";",
-  "=": "=",
-  "/": "/",
-  "?": "?",
-  "#": "#",
-  "@": "@",
-  "%": "%"
-};
-var illegalIriChars = /[\x00-\x20<>\\"\{\}\|\^\`]/;
-var lineModeRegExps = {
-  _iri: true,
-  _unescapedIri: true,
-  _simpleQuotedString: true,
-  _langcode: true,
-  _dircode: true,
-  _blank: true,
-  _newline: true,
-  _comment: true,
-  _whitespace: true,
-  _endOfFile: true
-};
-var invalidRegExp = /$0^/;
-var N3Lexer = class {
-  constructor(options) {
-    this._iri = /^<((?:[^ <>{}\\]|\\[uU])+)>[ \t]*/;
-    this._unescapedIri = /^<([^\x00-\x20<>\\"\{\}\|\^\`]*)>[ \t]*/;
-    this._simpleQuotedString = /^"([^"\\\r\n]*)"(?=[^"])/;
-    this._simpleApostropheString = /^'([^'\\\r\n]*)'(?=[^'])/;
-    this._langcode = /^@([a-z]+(?:-[a-z0-9]+)*)(?=[^a-z0-9])/i;
-    this._dircode = /^--(ltr)|(rtl)/;
-    this._prefix = /^((?:[A-Za-z\xc0-\xd6\xd8-\xf6\xf8-\u02ff\u0370-\u037d\u037f-\u1fff\u200c\u200d\u2070-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf\ufdf0-\ufffd]|[\ud800-\udb7f][\udc00-\udfff])(?:\.?[\-0-9A-Z_a-z\xb7\xc0-\xd6\xd8-\xf6\xf8-\u037d\u037f-\u1fff\u200c\u200d\u203f\u2040\u2070-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf\ufdf0-\ufffd]|[\ud800-\udb7f][\udc00-\udfff])*)?:(?=[#\s<])/;
-    this._prefixed = /^((?:[A-Za-z\xc0-\xd6\xd8-\xf6\xf8-\u02ff\u0370-\u037d\u037f-\u1fff\u200c\u200d\u2070-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf\ufdf0-\ufffd]|[\ud800-\udb7f][\udc00-\udfff])(?:\.?[\-0-9A-Z_a-z\xb7\xc0-\xd6\xd8-\xf6\xf8-\u037d\u037f-\u1fff\u200c\u200d\u203f\u2040\u2070-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf\ufdf0-\ufffd]|[\ud800-\udb7f][\udc00-\udfff])*)?:((?:(?:[0-:A-Z_a-z\xc0-\xd6\xd8-\xf6\xf8-\u02ff\u0370-\u037d\u037f-\u1fff\u200c\u200d\u2070-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf\ufdf0-\ufffd]|[\ud800-\udb7f][\udc00-\udfff]|%[0-9a-fA-F]{2}|\\[!#-\/;=?\-@_~])(?:(?:[\.\-0-:A-Z_a-z\xb7\xc0-\xd6\xd8-\xf6\xf8-\u037d\u037f-\u1fff\u200c\u200d\u203f\u2040\u2070-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf\ufdf0-\ufffd]|[\ud800-\udb7f][\udc00-\udfff]|%[0-9a-fA-F]{2}|\\[!#-\/;=?\-@_~])*(?:[\-0-:A-Z_a-z\xb7\xc0-\xd6\xd8-\xf6\xf8-\u037d\u037f-\u1fff\u200c\u200d\u203f\u2040\u2070-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf\ufdf0-\ufffd]|[\ud800-\udb7f][\udc00-\udfff]|%[0-9a-fA-F]{2}|\\[!#-\/;=?\-@_~]))?)?)(?:[ \t]+|(?=\.?[,;!\^\s#()\[\]\{\}"'<>]))/;
-    this._variable = /^\?(?:(?:[A-Z_a-z\xc0-\xd6\xd8-\xf6\xf8-\u02ff\u0370-\u037d\u037f-\u1fff\u200c\u200d\u2070-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf\ufdf0-\ufffd]|[\ud800-\udb7f][\udc00-\udfff])(?:[\-0-:A-Z_a-z\xb7\xc0-\xd6\xd8-\xf6\xf8-\u037d\u037f-\u1fff\u200c\u200d\u203f\u2040\u2070-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf\ufdf0-\ufffd]|[\ud800-\udb7f][\udc00-\udfff])*)(?=[.,;!\^\s#()\[\]\{\}"'<>])/;
-    this._blank = /^_:((?:[0-9A-Z_a-z\xc0-\xd6\xd8-\xf6\xf8-\u02ff\u0370-\u037d\u037f-\u1fff\u200c\u200d\u2070-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf\ufdf0-\ufffd]|[\ud800-\udb7f][\udc00-\udfff])(?:\.?[\-0-9A-Z_a-z\xb7\xc0-\xd6\xd8-\xf6\xf8-\u037d\u037f-\u1fff\u200c\u200d\u203f\u2040\u2070-\u218f\u2c00-\u2fef\u3001-\ud7ff\uf900-\ufdcf\ufdf0-\ufffd]|[\ud800-\udb7f][\udc00-\udfff])*)(?:[ \t]+|(?=\.?[,;:\s#()\[\]\{\}"'<>]))/;
-    this._number = /^[\-+]?(?:(\d+\.\d*|\.?\d+)[eE][\-+]?|\d*(\.)?)\d+(?=\.?[,;:\s#()\[\]\{\}"'<>])/;
-    this._boolean = /^(?:true|false)(?=[.,;\s#()\[\]\{\}"'<>])/;
-    this._atKeyword = /^@[a-z]+(?=[\s#<:])/i;
-    this._keyword = /^(?:PREFIX|BASE|VERSION|GRAPH)(?=[\s#<])/i;
-    this._shortPredicates = /^a(?=[\s#()\[\]\{\}"'<>])/;
-    this._newline = /^[ \t]*(?:#[^\n\r]*)?(?:\r\n|\n|\r)[ \t]*/;
-    this._comment = /#([^\n\r]*)/;
-    this._whitespace = /^[ \t]+/;
-    this._endOfFile = /^(?:#[^\n\r]*)?$/;
-    options = options || {};
-    this._isImpliedBy = options.isImpliedBy;
-    if (this._lineMode = !!options.lineMode) {
-      this._n3Mode = false;
-      for (const key in this) {
-        if (!(key in lineModeRegExps) && this[key] instanceof RegExp)
-          this[key] = invalidRegExp;
-      }
-    } else {
-      this._n3Mode = options.n3 !== false;
-    }
-    this.comments = !!options.comments;
-    this._literalClosingPos = 0;
-  }
-  // ## Private methods
-  // ### `_tokenizeToEnd` tokenizes as for as possible, emitting tokens through the callback
-  _tokenizeToEnd(callback, inputFinished) {
-    let input = this._input;
-    let currentLineLength = input.length;
-    while (true) {
-      let whiteSpaceMatch, comment;
-      while (whiteSpaceMatch = this._newline.exec(input)) {
-        if (this.comments && (comment = this._comment.exec(whiteSpaceMatch[0])))
-          emitToken("comment", comment[1], "", this._line, whiteSpaceMatch[0].length);
-        input = input.substr(whiteSpaceMatch[0].length, input.length);
-        currentLineLength = input.length;
-        this._line++;
-      }
-      if (!whiteSpaceMatch && (whiteSpaceMatch = this._whitespace.exec(input)))
-        input = input.substr(whiteSpaceMatch[0].length, input.length);
-      if (this._endOfFile.test(input)) {
-        if (inputFinished) {
-          if (this.comments && (comment = this._comment.exec(input)))
-            emitToken("comment", comment[1], "", this._line, input.length);
-          input = null;
-          emitToken("eof", "", "", this._line, 0);
-        }
-        return this._input = input;
-      }
-      const line = this._line, firstChar = input[0];
-      let type = "", value = "", prefix = "", match = null, matchLength = 0, inconclusive = false;
-      switch (firstChar) {
-        case "^":
-          if (input.length < 3)
-            break;
-          else if (input[1] === "^") {
-            this._previousMarker = "^^";
-            input = input.substr(2);
-            if (input[0] !== "<") {
-              inconclusive = true;
-              break;
-            }
-          } else {
-            if (this._n3Mode) {
-              matchLength = 1;
-              type = "^";
-            }
-            break;
-          }
-        // Fall through in case the type is an IRI
-        case "<":
-          if (match = this._unescapedIri.exec(input))
-            type = "IRI", value = match[1];
-          else if (match = this._iri.exec(input)) {
-            value = this._unescape(match[1]);
-            if (value === null || illegalIriChars.test(value))
-              return reportSyntaxError(this);
-            type = "IRI";
-          } else if (input.length > 2 && input[1] === "<" && input[2] === "(")
-            type = "<<(", matchLength = 3;
-          else if (!this._lineMode && input.length > (inputFinished ? 1 : 2) && input[1] === "<")
-            type = "<<", matchLength = 2;
-          else if (this._n3Mode && input.length > 1 && input[1] === "=") {
-            matchLength = 2;
-            if (this._isImpliedBy) type = "abbreviation", value = "<";
-            else type = "inverse", value = ">";
-          }
-          break;
-        case ">":
-          if (input.length > 1 && input[1] === ">")
-            type = ">>", matchLength = 2;
-          break;
-        case "_":
-          if ((match = this._blank.exec(input)) || inputFinished && (match = this._blank.exec(`${input} `)))
-            type = "blank", prefix = "_", value = match[1];
-          break;
-        case '"':
-          if (match = this._simpleQuotedString.exec(input))
-            value = match[1];
-          else {
-            ({ value, matchLength } = this._parseLiteral(input));
-            if (value === null)
-              return reportSyntaxError(this);
-          }
-          if (match !== null || matchLength !== 0) {
-            type = "literal";
-            this._literalClosingPos = 0;
-          }
-          break;
-        case "'":
-          if (!this._lineMode) {
-            if (match = this._simpleApostropheString.exec(input))
-              value = match[1];
-            else {
-              ({ value, matchLength } = this._parseLiteral(input));
-              if (value === null)
-                return reportSyntaxError(this);
-            }
-            if (match !== null || matchLength !== 0) {
-              type = "literal";
-              this._literalClosingPos = 0;
-            }
-          }
-          break;
-        case "?":
-          if (this._n3Mode && (match = this._variable.exec(input)))
-            type = "var", value = match[0];
-          break;
-        case "@":
-          if (this._previousMarker === "literal" && (match = this._langcode.exec(input)) && match[1] !== "version")
-            type = "langcode", value = match[1];
-          else if (match = this._atKeyword.exec(input))
-            type = match[0];
-          break;
-        case ".":
-          if (input.length === 1 ? inputFinished : input[1] < "0" || input[1] > "9") {
-            type = ".";
-            matchLength = 1;
-            break;
-          }
-        // Fall through to numerical case (could be a decimal dot)
-        case "0":
-        case "1":
-        case "2":
-        case "3":
-        case "4":
-        case "5":
-        case "6":
-        case "7":
-        case "8":
-        case "9":
-        case "+":
-        case "-":
-          if (input[1] === "-") {
-            if (this._previousMarker === "langcode" && (match = this._dircode.exec(input)))
-              type = "dircode", matchLength = 2, value = match[1] || match[2], matchLength = value.length + 2;
-            break;
-          }
-          if (match = this._number.exec(input) || inputFinished && (match = this._number.exec(`${input} `))) {
-            type = "literal", value = match[0];
-            prefix = typeof match[1] === "string" ? xsd.double : typeof match[2] === "string" ? xsd.decimal : xsd.integer;
-          }
-          break;
-        case "B":
-        case "b":
-        case "p":
-        case "P":
-        case "G":
-        case "g":
-        case "V":
-        case "v":
-          if (match = this._keyword.exec(input))
-            type = match[0].toUpperCase();
-          else
-            inconclusive = true;
-          break;
-        case "f":
-        case "t":
-          if (match = this._boolean.exec(input))
-            type = "literal", value = match[0], prefix = xsd.boolean;
-          else
-            inconclusive = true;
-          break;
-        case "a":
-          if (match = this._shortPredicates.exec(input))
-            type = "abbreviation", value = "a";
-          else
-            inconclusive = true;
-          break;
-        case "=":
-          if (this._n3Mode && input.length > 1) {
-            type = "abbreviation";
-            if (input[1] !== ">")
-              matchLength = 1, value = "=";
-            else
-              matchLength = 2, value = ">";
-          }
-          break;
-        case "!":
-          if (!this._n3Mode)
-            break;
-        case ")":
-          if (!inputFinished && (input.length === 1 || input.length === 2 && input[1] === ">")) {
-            break;
-          }
-          if (input.length > 2 && input[1] === ">" && input[2] === ">") {
-            type = ")>>", matchLength = 3;
-            break;
-          }
-        case ",":
-        case ";":
-        case "[":
-        case "]":
-        case "(":
-        case "}":
-        case "~":
-          if (!this._lineMode) {
-            matchLength = 1;
-            type = firstChar;
-          }
-          break;
-        case "{":
-          if (!this._lineMode && input.length >= 2) {
-            if (input[1] === "|")
-              type = "{|", matchLength = 2;
-            else
-              type = firstChar, matchLength = 1;
-          }
-          break;
-        case "|":
-          if (input.length >= 2 && input[1] === "}")
-            type = "|}", matchLength = 2;
-          break;
-        default:
-          inconclusive = true;
-      }
-      if (inconclusive) {
-        if ((this._previousMarker === "@prefix" || this._previousMarker === "PREFIX") && (match = this._prefix.exec(input)))
-          type = "prefix", value = match[1] || "";
-        else if ((match = this._prefixed.exec(input)) || inputFinished && (match = this._prefixed.exec(`${input} `)))
-          type = "prefixed", prefix = match[1] || "", value = this._unescape(match[2]);
-      }
-      if (this._previousMarker === "^^") {
-        switch (type) {
-          case "prefixed":
-            type = "type";
-            break;
-          case "IRI":
-            type = "typeIRI";
-            break;
-          default:
-            type = "";
-        }
-      }
-      if (!type) {
-        if (inputFinished || !/^'''|^"""/.test(input) && /\n|\r/.test(input))
-          return reportSyntaxError(this);
-        else
-          return this._input = input;
-      }
-      const length = matchLength || match[0].length;
-      const token = emitToken(type, value, prefix, line, length);
-      this.previousToken = token;
-      this._previousMarker = type;
-      input = input.substr(length, input.length);
-    }
-    function emitToken(type, value, prefix, line, length) {
-      const start = input ? currentLineLength - input.length : currentLineLength;
-      const end = start + length;
-      const token = { type, value, prefix, line, start, end };
-      callback(null, token);
-      return token;
-    }
-    function reportSyntaxError(self2) {
-      callback(self2._syntaxError(/^\S*/.exec(input)[0]));
-    }
-  }
-  // ### `_unescape` replaces N3 escape codes by their corresponding characters
-  _unescape(item) {
-    let invalid = false;
-    const replaced = item.replace(escapeSequence, (sequence, unicode4, unicode8, escapedChar) => {
-      if (typeof unicode4 === "string")
-        return String.fromCharCode(Number.parseInt(unicode4, 16));
-      if (typeof unicode8 === "string") {
-        let charCode = Number.parseInt(unicode8, 16);
-        return charCode <= 65535 ? String.fromCharCode(Number.parseInt(unicode8, 16)) : String.fromCharCode(55296 + ((charCode -= 65536) >> 10), 56320 + (charCode & 1023));
-      }
-      if (escapedChar in escapeReplacements)
-        return escapeReplacements[escapedChar];
-      invalid = true;
-      return "";
-    });
-    return invalid ? null : replaced;
-  }
-  // ### `_parseLiteral` parses a literal into an unescaped value
-  _parseLiteral(input) {
-    if (input.length >= 3) {
-      const opening = input.match(/^(?:"""|"|'''|'|)/)[0];
-      const openingLength = opening.length;
-      let closingPos = Math.max(this._literalClosingPos, openingLength);
-      while ((closingPos = input.indexOf(opening, closingPos)) > 0) {
-        let backslashCount = 0;
-        while (input[closingPos - backslashCount - 1] === "\\")
-          backslashCount++;
-        if (backslashCount % 2 === 0) {
-          const raw = input.substring(openingLength, closingPos);
-          const lines = raw.split(/\r\n|\r|\n/).length - 1;
-          const matchLength = closingPos + openingLength;
-          if (openingLength === 1 && lines !== 0 || openingLength === 3 && this._lineMode)
-            break;
-          this._line += lines;
-          return { value: this._unescape(raw), matchLength };
-        }
-        closingPos++;
-      }
-      this._literalClosingPos = input.length - openingLength + 1;
-    }
-    return { value: "", matchLength: 0 };
-  }
-  // ### `_syntaxError` creates a syntax error for the given issue
-  _syntaxError(issue) {
-    this._input = null;
-    const err = new Error(`Unexpected "${issue}" on line ${this._line}.`);
-    err.context = {
-      token: void 0,
-      line: this._line,
-      previousToken: this.previousToken
-    };
-    return err;
-  }
-  // ### Strips off any starting UTF BOM mark.
-  _readStartingBom(input) {
-    return input.startsWith("\uFEFF") ? input.substr(1) : input;
-  }
-  // ## Public methods
-  // ### `tokenize` starts the transformation of an N3 document into an array of tokens.
-  // The input can be a string or a stream.
-  tokenize(input, callback) {
-    this._line = 1;
-    if (typeof input === "string") {
-      this._input = this._readStartingBom(input);
-      if (typeof callback === "function")
-        queueMicrotask(() => this._tokenizeToEnd(callback, true));
-      else {
-        const tokens = [];
-        let error;
-        this._tokenizeToEnd((e5, t4) => e5 ? error = e5 : tokens.push(t4), true);
-        if (error) throw error;
-        return tokens;
-      }
-    } else {
-      this._pendingBuffer = null;
-      if (typeof input.setEncoding === "function")
-        input.setEncoding("utf8");
-      input.on("data", (data) => {
-        if (this._input !== null && data.length !== 0) {
-          if (this._pendingBuffer) {
-            data = import_buffer.Buffer.concat([this._pendingBuffer, data]);
-            this._pendingBuffer = null;
-          }
-          if (data[data.length - 1] & 128) {
-            this._pendingBuffer = data;
-          } else {
-            if (typeof this._input === "undefined")
-              this._input = this._readStartingBom(typeof data === "string" ? data : data.toString());
-            else
-              this._input += data;
-            this._tokenizeToEnd(callback, false);
-          }
-        }
-      });
-      input.on("end", () => {
-        if (typeof this._input === "string")
-          this._tokenizeToEnd(callback, true);
-      });
-      input.on("error", callback);
-    }
-  }
-};
-
-// node_modules/n3/src/N3DataFactory.js
-var { rdf, xsd: xsd2 } = IRIs_default;
-var DEFAULTGRAPH;
-var _blankNodeCounter = 0;
-var DataFactory = {
-  namedNode,
-  blankNode,
-  variable,
-  literal,
-  defaultGraph,
-  quad,
-  triple: quad,
-  fromTerm,
-  fromQuad
-};
-var N3DataFactory_default = DataFactory;
-var Term = class _Term {
-  constructor(id) {
-    this.id = id;
-  }
-  // ### The value of this term
-  get value() {
-    return this.id;
-  }
-  // ### Returns whether this object represents the same term as the other
-  equals(other) {
-    if (other instanceof _Term)
-      return this.id === other.id;
-    return !!other && this.termType === other.termType && this.value === other.value;
-  }
-  // ### Implement hashCode for Immutable.js, since we implement `equals`
-  // https://immutable-js.com/docs/v4.0.0/ValueObject/#hashCode()
-  hashCode() {
-    return 0;
-  }
-  // ### Returns a plain object representation of this term
-  toJSON() {
-    return {
-      termType: this.termType,
-      value: this.value
-    };
-  }
-};
-var NamedNode = class extends Term {
-  // ### The term type of this term
-  get termType() {
-    return "NamedNode";
-  }
-};
-var Literal = class _Literal extends Term {
-  // ### The term type of this term
-  get termType() {
-    return "Literal";
-  }
-  // ### The text value of this literal
-  get value() {
-    return this.id.substring(1, this.id.lastIndexOf('"'));
-  }
-  // ### The language of this literal
-  get language() {
-    const id = this.id;
-    let atPos = id.lastIndexOf('"') + 1;
-    const dirPos = id.lastIndexOf("--");
-    return atPos < id.length && id[atPos++] === "@" ? (dirPos > atPos ? id.substr(0, dirPos) : id).substr(atPos).toLowerCase() : "";
-  }
-  // ### The direction of this literal
-  get direction() {
-    const id = this.id;
-    const endPos = id.lastIndexOf('"');
-    const dirPos = id.lastIndexOf("--");
-    return dirPos > endPos && dirPos + 2 < id.length ? id.substr(dirPos + 2).toLowerCase() : "";
-  }
-  // ### The datatype IRI of this literal
-  get datatype() {
-    return new NamedNode(this.datatypeString);
-  }
-  // ### The datatype string of this literal
-  get datatypeString() {
-    const id = this.id, dtPos = id.lastIndexOf('"') + 1;
-    const char = dtPos < id.length ? id[dtPos] : "";
-    return char === "^" ? id.substr(dtPos + 2) : (
-      // If "@" follows, return rdf:langString or rdf:dirLangString; xsd:string otherwise
-      char !== "@" ? xsd2.string : id.indexOf("--", dtPos) > 0 ? rdf.dirLangString : rdf.langString
-    );
-  }
-  // ### Returns whether this object represents the same term as the other
-  equals(other) {
-    if (other instanceof _Literal)
-      return this.id === other.id;
-    return !!other && !!other.datatype && this.termType === other.termType && this.value === other.value && this.language === other.language && (this.direction === other.direction || this.direction === "" && !other.direction) && this.datatype.value === other.datatype.value;
-  }
-  toJSON() {
-    return {
-      termType: this.termType,
-      value: this.value,
-      language: this.language,
-      direction: this.direction,
-      datatype: { termType: "NamedNode", value: this.datatypeString }
-    };
-  }
-};
-var BlankNode = class extends Term {
-  constructor(name) {
-    super(`_:${name}`);
-  }
-  // ### The term type of this term
-  get termType() {
-    return "BlankNode";
-  }
-  // ### The name of this blank node
-  get value() {
-    return this.id.substr(2);
-  }
-};
-var Variable = class extends Term {
-  constructor(name) {
-    super(`?${name}`);
-  }
-  // ### The term type of this term
-  get termType() {
-    return "Variable";
-  }
-  // ### The name of this variable
-  get value() {
-    return this.id.substr(1);
-  }
-};
-var DefaultGraph = class extends Term {
-  constructor() {
-    super("");
-    return DEFAULTGRAPH || this;
-  }
-  // ### The term type of this term
-  get termType() {
-    return "DefaultGraph";
-  }
-  // ### Returns whether this object represents the same term as the other
-  equals(other) {
-    return this === other || !!other && this.termType === other.termType;
-  }
-};
-DEFAULTGRAPH = new DefaultGraph();
-var Quad = class extends Term {
-  constructor(subject, predicate, object, graph) {
-    super("");
-    this._subject = subject;
-    this._predicate = predicate;
-    this._object = object;
-    this._graph = graph || DEFAULTGRAPH;
-  }
-  // ### The term type of this term
-  get termType() {
-    return "Quad";
-  }
-  get subject() {
-    return this._subject;
-  }
-  get predicate() {
-    return this._predicate;
-  }
-  get object() {
-    return this._object;
-  }
-  get graph() {
-    return this._graph;
-  }
-  // ### Returns a plain object representation of this quad
-  toJSON() {
-    return {
-      termType: this.termType,
-      subject: this._subject.toJSON(),
-      predicate: this._predicate.toJSON(),
-      object: this._object.toJSON(),
-      graph: this._graph.toJSON()
-    };
-  }
-  // ### Returns whether this object represents the same quad as the other
-  equals(other) {
-    return !!other && this._subject.equals(other.subject) && this._predicate.equals(other.predicate) && this._object.equals(other.object) && this._graph.equals(other.graph);
-  }
-};
-function namedNode(iri) {
-  return new NamedNode(iri);
-}
-function blankNode(name) {
-  return new BlankNode(name || `n3-${_blankNodeCounter++}`);
-}
-function literal(value, languageOrDataType) {
-  if (typeof languageOrDataType === "string")
-    return new Literal(`"${value}"@${languageOrDataType.toLowerCase()}`);
-  if (languageOrDataType !== void 0 && !("termType" in languageOrDataType)) {
-    return new Literal(`"${value}"@${languageOrDataType.language.toLowerCase()}${languageOrDataType.direction ? `--${languageOrDataType.direction.toLowerCase()}` : ""}`);
-  }
-  let datatype = languageOrDataType ? languageOrDataType.value : "";
-  if (datatype === "") {
-    if (typeof value === "boolean")
-      datatype = xsd2.boolean;
-    else if (typeof value === "number") {
-      if (Number.isFinite(value))
-        datatype = Number.isInteger(value) ? xsd2.integer : xsd2.double;
-      else {
-        datatype = xsd2.double;
-        if (!Number.isNaN(value))
-          value = value > 0 ? "INF" : "-INF";
-      }
-    }
-  }
-  return datatype === "" || datatype === xsd2.string ? new Literal(`"${value}"`) : new Literal(`"${value}"^^${datatype}`);
-}
-function variable(name) {
-  return new Variable(name);
-}
-function defaultGraph() {
-  return DEFAULTGRAPH;
-}
-function quad(subject, predicate, object, graph) {
-  return new Quad(subject, predicate, object, graph);
-}
-function fromTerm(term) {
-  if (term instanceof Term)
-    return term;
-  switch (term.termType) {
-    case "NamedNode":
-      return namedNode(term.value);
-    case "BlankNode":
-      return blankNode(term.value);
-    case "Variable":
-      return variable(term.value);
-    case "DefaultGraph":
-      return DEFAULTGRAPH;
-    case "Literal":
-      return literal(term.value, term.language || term.datatype);
-    case "Quad":
-      return fromQuad(term);
-    default:
-      throw new Error(`Unexpected termType: ${term.termType}`);
-  }
-}
-function fromQuad(inQuad) {
-  if (inQuad instanceof Quad)
-    return inQuad;
-  if (inQuad.termType !== "Quad")
-    throw new Error(`Unexpected termType: ${inQuad.termType}`);
-  return quad(fromTerm(inQuad.subject), fromTerm(inQuad.predicate), fromTerm(inQuad.object), fromTerm(inQuad.graph));
-}
-
-// node_modules/n3/src/N3Parser.js
-var blankNodePrefix = 0;
-var N3Parser = class _N3Parser {
-  constructor(options) {
-    this._contextStack = [];
-    this._graph = null;
-    options = options || {};
-    this._setBase(options.baseIRI);
-    options.factory && initDataFactory(this, options.factory);
-    const format = typeof options.format === "string" ? options.format.match(/\w*$/)[0].toLowerCase() : "", isTurtle = /turtle/.test(format), isTriG = /trig/.test(format), isNTriples = /triple/.test(format), isNQuads = /quad/.test(format), isN3 = this._n3Mode = /n3/.test(format), isLineMode = isNTriples || isNQuads;
-    if (!(this._supportsNamedGraphs = !(isTurtle || isN3)))
-      this._readPredicateOrNamedGraph = this._readPredicate;
-    this._supportsQuads = !(isTurtle || isTriG || isNTriples || isN3);
-    this._isImpliedBy = options.isImpliedBy;
-    if (isLineMode)
-      this._resolveRelativeIRI = (iri) => {
-        return null;
-      };
-    this._blankNodePrefix = typeof options.blankNodePrefix !== "string" ? "" : options.blankNodePrefix.replace(/^(?!_:)/, "_:");
-    this._lexer = options.lexer || new N3Lexer({ lineMode: isLineMode, n3: isN3, isImpliedBy: this._isImpliedBy });
-    this._explicitQuantifiers = !!options.explicitQuantifiers;
-    this._parseUnsupportedVersions = !!options.parseUnsupportedVersions;
-    this._version = options.version;
-  }
-  // ## Static class methods
-  // ### `_resetBlankNodePrefix` restarts blank node prefix identification
-  static _resetBlankNodePrefix() {
-    blankNodePrefix = 0;
-  }
-  // ## Private methods
-  // ### `_setBase` sets the base IRI to resolve relative IRIs
-  _setBase(baseIRI) {
-    if (!baseIRI) {
-      this._base = "";
-      this._basePath = "";
-    } else {
-      const fragmentPos = baseIRI.indexOf("#");
-      if (fragmentPos >= 0)
-        baseIRI = baseIRI.substr(0, fragmentPos);
-      this._base = baseIRI;
-      this._basePath = baseIRI.indexOf("/") < 0 ? baseIRI : baseIRI.replace(/[^\/?]*(?:\?.*)?$/, "");
-      baseIRI = baseIRI.match(/^(?:([a-z][a-z0-9+.-]*:))?(?:\/\/[^\/]*)?/i);
-      this._baseRoot = baseIRI[0];
-      this._baseScheme = baseIRI[1];
-    }
-  }
-  // ### `_saveContext` stores the current parsing context
-  // when entering a new scope (list, blank node, formula)
-  _saveContext(type, graph, subject, predicate, object) {
-    const n3Mode = this._n3Mode;
-    this._contextStack.push({
-      type,
-      subject,
-      predicate,
-      object,
-      graph,
-      inverse: n3Mode ? this._inversePredicate : false,
-      blankPrefix: n3Mode ? this._prefixes._ : "",
-      quantified: n3Mode ? this._quantified : null
-    });
-    if (n3Mode) {
-      this._inversePredicate = false;
-      this._prefixes._ = this._graph ? `${this._graph.value}.` : ".";
-      this._quantified = Object.create(this._quantified);
-    }
-  }
-  // ### `_restoreContext` restores the parent context
-  // when leaving a scope (list, blank node, formula)
-  _restoreContext(type, token) {
-    const context = this._contextStack.pop();
-    if (!context || context.type !== type)
-      return this._error(`Unexpected ${token.type}`, token);
-    this._subject = context.subject;
-    this._predicate = context.predicate;
-    this._object = context.object;
-    this._graph = context.graph;
-    if (this._n3Mode) {
-      this._inversePredicate = context.inverse;
-      this._prefixes._ = context.blankPrefix;
-      this._quantified = context.quantified;
-    }
-  }
-  // ### `_readBeforeTopContext` is called once only at the start of parsing.
-  _readBeforeTopContext(token) {
-    if (this._version && !this._isValidVersion(this._version))
-      return this._error(`Detected unsupported version as media type parameter: "${this._version}"`, token);
-    return this._readInTopContext(token);
-  }
-  // ### `_readInTopContext` reads a token when in the top context
-  _readInTopContext(token) {
-    switch (token.type) {
-      // If an EOF token arrives in the top context, signal that we're done
-      case "eof":
-        if (this._graph !== null)
-          return this._error("Unclosed graph", token);
-        delete this._prefixes._;
-        return this._callback(null, null, this._prefixes);
-      // It could be a prefix declaration
-      case "PREFIX":
-        this._sparqlStyle = true;
-      case "@prefix":
-        return this._readPrefix;
-      // It could be a base declaration
-      case "BASE":
-        this._sparqlStyle = true;
-      case "@base":
-        return this._readBaseIRI;
-      // It could be a version declaration
-      case "VERSION":
-        this._sparqlStyle = true;
-      case "@version":
-        return this._readVersion;
-      // It could be a graph
-      case "{":
-        if (this._supportsNamedGraphs) {
-          this._graph = "";
-          this._subject = null;
-          return this._readSubject;
-        }
-      case "GRAPH":
-        if (this._supportsNamedGraphs)
-          return this._readNamedGraphLabel;
-      // Otherwise, the next token must be a subject
-      default:
-        return this._readSubject(token);
-    }
-  }
-  // ### `_readEntity` reads an IRI, prefixed name, blank node, or variable
-  _readEntity(token, quantifier) {
-    let value;
-    switch (token.type) {
-      // Read a relative or absolute IRI
-      case "IRI":
-      case "typeIRI":
-        const iri = this._resolveIRI(token.value);
-        if (iri === null)
-          return this._error("Invalid IRI", token);
-        value = this._factory.namedNode(iri);
-        break;
-      // Read a prefixed name
-      case "type":
-      case "prefixed":
-        const prefix = this._prefixes[token.prefix];
-        if (prefix === void 0)
-          return this._error(`Undefined prefix "${token.prefix}:"`, token);
-        value = this._factory.namedNode(prefix + token.value);
-        break;
-      // Read a blank node
-      case "blank":
-        value = this._factory.blankNode(this._prefixes[token.prefix] + token.value);
-        break;
-      // Read a variable
-      case "var":
-        value = this._factory.variable(token.value.substr(1));
-        break;
-      // Everything else is not an entity
-      default:
-        return this._error(`Expected entity but got ${token.type}`, token);
-    }
-    if (!quantifier && this._n3Mode && value.id in this._quantified)
-      value = this._quantified[value.id];
-    return value;
-  }
-  // ### `_readSubject` reads a quad's subject
-  _readSubject(token) {
-    this._predicate = null;
-    switch (token.type) {
-      case "[":
-        this._saveContext(
-          "blank",
-          this._graph,
-          this._subject = this._factory.blankNode(),
-          null,
-          null
-        );
-        return this._readBlankNodeHead;
-      case "(":
-        const stack = this._contextStack, parent = stack.length && stack[stack.length - 1];
-        if (parent.type === "<<") {
-          return this._error("Unexpected list in reified triple", token);
-        }
-        this._saveContext("list", this._graph, this.RDF_NIL, null, null);
-        this._subject = null;
-        return this._readListItem;
-      case "{":
-        if (!this._n3Mode)
-          return this._error("Unexpected graph", token);
-        this._saveContext(
-          "formula",
-          this._graph,
-          this._graph = this._factory.blankNode(),
-          null,
-          null
-        );
-        return this._readSubject;
-      case "}":
-        return this._readPunctuation(token);
-      case "@forSome":
-        if (!this._n3Mode)
-          return this._error('Unexpected "@forSome"', token);
-        this._subject = null;
-        this._predicate = this.N3_FORSOME;
-        this._quantifier = "blankNode";
-        return this._readQuantifierList;
-      case "@forAll":
-        if (!this._n3Mode)
-          return this._error('Unexpected "@forAll"', token);
-        this._subject = null;
-        this._predicate = this.N3_FORALL;
-        this._quantifier = "variable";
-        return this._readQuantifierList;
-      case "literal":
-        if (!this._n3Mode)
-          return this._error("Unexpected literal", token);
-        if (token.prefix.length === 0) {
-          this._literalValue = token.value;
-          return this._completeSubjectLiteral;
-        } else
-          this._subject = this._factory.literal(token.value, this._factory.namedNode(token.prefix));
-        break;
-      case "<<(":
-        if (!this._n3Mode)
-          return this._error("Disallowed triple term as subject", token);
-        this._saveContext("<<(", this._graph, null, null, null);
-        this._graph = null;
-        return this._readSubject;
-      case "<<":
-        this._saveContext("<<", this._graph, null, null, null);
-        this._graph = null;
-        return this._readSubject;
-      default:
-        if ((this._subject = this._readEntity(token)) === void 0)
-          return;
-        if (this._n3Mode)
-          return this._getPathReader(this._readPredicateOrNamedGraph);
-    }
-    return this._readPredicateOrNamedGraph;
-  }
-  // ### `_readPredicate` reads a quad's predicate
-  _readPredicate(token) {
-    const type = token.type;
-    switch (type) {
-      case "inverse":
-        this._inversePredicate = true;
-      case "abbreviation":
-        this._predicate = this.ABBREVIATIONS[token.value];
-        break;
-      case ".":
-      case "]":
-      case "}":
-      case "|}":
-        if (this._predicate === null)
-          return this._error(`Unexpected ${type}`, token);
-        this._subject = null;
-        return type === "]" ? this._readBlankNodeTail(token) : this._readPunctuation(token);
-      case ";":
-        return this._predicate !== null ? this._readPredicate : this._error("Expected predicate but got ;", token);
-      case "[":
-        if (this._n3Mode) {
-          this._saveContext(
-            "blank",
-            this._graph,
-            this._subject,
-            this._subject = this._factory.blankNode(),
-            null
-          );
-          return this._readBlankNodeHead;
-        }
-      case "blank":
-        if (!this._n3Mode)
-          return this._error("Disallowed blank node as predicate", token);
-      default:
-        if ((this._predicate = this._readEntity(token)) === void 0)
-          return;
-    }
-    this._validAnnotation = true;
-    return this._readObject;
-  }
-  // ### `_readObject` reads a quad's object
-  _readObject(token) {
-    switch (token.type) {
-      case "literal":
-        if (token.prefix.length === 0) {
-          this._literalValue = token.value;
-          return this._readDataTypeOrLang;
-        } else
-          this._object = this._factory.literal(token.value, this._factory.namedNode(token.prefix));
-        break;
-      case "[":
-        this._saveContext(
-          "blank",
-          this._graph,
-          this._subject,
-          this._predicate,
-          this._subject = this._factory.blankNode()
-        );
-        return this._readBlankNodeHead;
-      case "(":
-        const stack = this._contextStack, parent = stack.length && stack[stack.length - 1];
-        if (parent.type === "<<") {
-          return this._error("Unexpected list in reified triple", token);
-        }
-        this._saveContext("list", this._graph, this._subject, this._predicate, this.RDF_NIL);
-        this._subject = null;
-        return this._readListItem;
-      case "{":
-        if (!this._n3Mode)
-          return this._error("Unexpected graph", token);
-        this._saveContext(
-          "formula",
-          this._graph,
-          this._subject,
-          this._predicate,
-          this._graph = this._factory.blankNode()
-        );
-        return this._readSubject;
-      case "<<(":
-        this._saveContext("<<(", this._graph, this._subject, this._predicate, null);
-        this._graph = null;
-        return this._readSubject;
-      case "<<":
-        this._saveContext("<<", this._graph, this._subject, this._predicate, null);
-        this._graph = null;
-        return this._readSubject;
-      default:
-        if ((this._object = this._readEntity(token)) === void 0)
-          return;
-        if (this._n3Mode)
-          return this._getPathReader(this._getContextEndReader());
-    }
-    return this._getContextEndReader();
-  }
-  // ### `_readPredicateOrNamedGraph` reads a quad's predicate, or a named graph
-  _readPredicateOrNamedGraph(token) {
-    return token.type === "{" ? this._readGraph(token) : this._readPredicate(token);
-  }
-  // ### `_readGraph` reads a graph
-  _readGraph(token) {
-    if (token.type !== "{")
-      return this._error(`Expected graph but got ${token.type}`, token);
-    this._graph = this._subject, this._subject = null;
-    return this._readSubject;
-  }
-  // ### `_readBlankNodeHead` reads the head of a blank node
-  _readBlankNodeHead(token) {
-    if (token.type === "]") {
-      this._subject = null;
-      return this._readBlankNodeTail(token);
-    } else {
-      const stack = this._contextStack, parentParent = stack.length > 1 && stack[stack.length - 2];
-      if (parentParent.type === "<<") {
-        return this._error("Unexpected compound blank node expression in reified triple", token);
-      }
-      this._predicate = null;
-      return this._readPredicate(token);
-    }
-  }
-  // ### `_readBlankNodeTail` reads the end of a blank node
-  _readBlankNodeTail(token) {
-    if (token.type !== "]")
-      return this._readBlankNodePunctuation(token);
-    if (this._subject !== null)
-      this._emit(this._subject, this._predicate, this._object, this._graph);
-    const empty = this._predicate === null;
-    this._restoreContext("blank", token);
-    if (this._object !== null)
-      return this._getContextEndReader();
-    else if (this._predicate !== null)
-      return this._readObject;
-    else
-      return empty ? this._readPredicateOrNamedGraph : this._readPredicateAfterBlank;
-  }
-  // ### `_readPredicateAfterBlank` reads a predicate after an anonymous blank node
-  _readPredicateAfterBlank(token) {
-    switch (token.type) {
-      case ".":
-      case "}":
-        this._subject = null;
-        return this._readPunctuation(token);
-      default:
-        return this._readPredicate(token);
-    }
-  }
-  // ### `_readListItem` reads items from a list
-  _readListItem(token) {
-    let item = null, list = null, next = this._readListItem;
-    const previousList = this._subject, stack = this._contextStack, parent = stack[stack.length - 1];
-    switch (token.type) {
-      case "[":
-        this._saveContext(
-          "blank",
-          this._graph,
-          list = this._factory.blankNode(),
-          this.RDF_FIRST,
-          this._subject = item = this._factory.blankNode()
-        );
-        next = this._readBlankNodeHead;
-        break;
-      case "(":
-        this._saveContext(
-          "list",
-          this._graph,
-          list = this._factory.blankNode(),
-          this.RDF_FIRST,
-          this.RDF_NIL
-        );
-        this._subject = null;
-        break;
-      case ")":
-        this._restoreContext("list", token);
-        if (stack.length !== 0 && stack[stack.length - 1].type === "list")
-          this._emit(this._subject, this._predicate, this._object, this._graph);
-        if (this._predicate === null) {
-          next = this._readPredicate;
-          if (this._subject === this.RDF_NIL)
-            return next;
-        } else {
-          next = this._getContextEndReader();
-          if (this._object === this.RDF_NIL)
-            return next;
-        }
-        list = this.RDF_NIL;
-        break;
-      case "literal":
-        if (token.prefix.length === 0) {
-          this._literalValue = token.value;
-          next = this._readListItemDataTypeOrLang;
-        } else {
-          item = this._factory.literal(token.value, this._factory.namedNode(token.prefix));
-          next = this._getContextEndReader();
-        }
-        break;
-      case "{":
-        if (!this._n3Mode)
-          return this._error("Unexpected graph", token);
-        this._saveContext(
-          "formula",
-          this._graph,
-          this._subject,
-          this._predicate,
-          this._graph = this._factory.blankNode()
-        );
-        return this._readSubject;
-      case "<<":
-        this._saveContext("<<", this._graph, null, null, null);
-        this._graph = null;
-        next = this._readSubject;
-        break;
-      default:
-        if ((item = this._readEntity(token)) === void 0)
-          return;
-    }
-    if (list === null)
-      this._subject = list = this._factory.blankNode();
-    if (token.type === "<<")
-      stack[stack.length - 1].subject = this._subject;
-    if (previousList === null) {
-      if (parent.predicate === null)
-        parent.subject = list;
-      else
-        parent.object = list;
-    } else {
-      this._emit(previousList, this.RDF_REST, list, this._graph);
-    }
-    if (item !== null) {
-      if (this._n3Mode && (token.type === "IRI" || token.type === "prefixed")) {
-        this._saveContext("item", this._graph, list, this.RDF_FIRST, item);
-        this._subject = item, this._predicate = null;
-        return this._getPathReader(this._readListItem);
-      }
-      this._emit(list, this.RDF_FIRST, item, this._graph);
-    }
-    return next;
-  }
-  // ### `_readDataTypeOrLang` reads an _optional_ datatype or language
-  _readDataTypeOrLang(token) {
-    return this._completeObjectLiteral(token, false);
-  }
-  // ### `_readListItemDataTypeOrLang` reads an _optional_ datatype or language in a list
-  _readListItemDataTypeOrLang(token) {
-    return this._completeObjectLiteral(token, true);
-  }
-  // ### `_completeLiteral` completes a literal with an optional datatype or language
-  _completeLiteral(token, component) {
-    let literal2 = this._factory.literal(this._literalValue);
-    let readCb;
-    switch (token.type) {
-      // Create a datatyped literal
-      case "type":
-      case "typeIRI":
-        const datatype = this._readEntity(token);
-        if (datatype === void 0) return;
-        if (datatype.value === IRIs_default.rdf.langString || datatype.value === IRIs_default.rdf.dirLangString) {
-          return this._error("Detected illegal (directional) languaged-tagged string with explicit datatype", token);
-        }
-        literal2 = this._factory.literal(this._literalValue, datatype);
-        token = null;
-        break;
-      // Create a language-tagged string
-      case "langcode":
-        if (token.value.split("-").some((t4) => t4.length > 8))
-          return this._error("Detected language tag with subtag longer than 8 characters", token);
-        literal2 = this._factory.literal(this._literalValue, token.value);
-        this._literalLanguage = token.value;
-        token = null;
-        readCb = this._readDirCode.bind(this, component);
-        break;
-    }
-    return { token, literal: literal2, readCb };
-  }
-  _readDirCode(component, listItem, token) {
-    if (token.type === "dircode") {
-      const term = this._factory.literal(this._literalValue, { language: this._literalLanguage, direction: token.value });
-      if (component === "subject")
-        this._subject = term;
-      else
-        this._object = term;
-      this._literalLanguage = void 0;
-      token = null;
-    }
-    if (component === "subject")
-      return token === null ? this._readPredicateOrNamedGraph : this._readPredicateOrNamedGraph(token);
-    return this._completeObjectLiteralPost(token, listItem);
-  }
-  // Completes a literal in subject position
-  _completeSubjectLiteral(token) {
-    const completed = this._completeLiteral(token, "subject");
-    this._subject = completed.literal;
-    if (completed.readCb)
-      return completed.readCb.bind(this, false);
-    return this._readPredicateOrNamedGraph;
-  }
-  // Completes a literal in object position
-  _completeObjectLiteral(token, listItem) {
-    const completed = this._completeLiteral(token, "object");
-    if (!completed)
-      return;
-    this._object = completed.literal;
-    if (completed.readCb)
-      return completed.readCb.bind(this, listItem);
-    return this._completeObjectLiteralPost(completed.token, listItem);
-  }
-  _completeObjectLiteralPost(token, listItem) {
-    if (listItem)
-      this._emit(this._subject, this.RDF_FIRST, this._object, this._graph);
-    if (token === null)
-      return this._getContextEndReader();
-    else {
-      this._readCallback = this._getContextEndReader();
-      return this._readCallback(token);
-    }
-  }
-  // ### `_readFormulaTail` reads the end of a formula
-  _readFormulaTail(token) {
-    if (token.type !== "}")
-      return this._readPunctuation(token);
-    if (this._subject !== null)
-      this._emit(this._subject, this._predicate, this._object, this._graph);
-    this._restoreContext("formula", token);
-    return this._object === null ? this._readPredicate : this._getContextEndReader();
-  }
-  // ### `_readPunctuation` reads punctuation between quads or quad parts
-  _readPunctuation(token) {
-    let next, graph = this._graph, startingAnnotation = false;
-    const subject = this._subject, inversePredicate = this._inversePredicate;
-    switch (token.type) {
-      // A closing brace ends a graph
-      case "}":
-        if (this._graph === null)
-          return this._error("Unexpected graph closing", token);
-        if (this._n3Mode)
-          return this._readFormulaTail(token);
-        this._graph = null;
-      // A dot just ends the statement, without sharing anything with the next
-      case ".":
-        this._subject = null;
-        this._tripleTerm = null;
-        next = this._contextStack.length ? this._readSubject : this._readInTopContext;
-        if (inversePredicate) this._inversePredicate = false;
-        break;
-      // Semicolon means the subject is shared; predicate and object are different
-      case ";":
-        next = this._readPredicate;
-        break;
-      // Comma means both the subject and predicate are shared; the object is different
-      case ",":
-        next = this._readObject;
-        break;
-      // ~ is allowed in the annotation syntax
-      case "~":
-        next = this._readReifierInAnnotation;
-        startingAnnotation = true;
-        break;
-      // {| means that the current triple is annotated with predicate-object pairs.
-      case "{|":
-        this._subject = this._readTripleTerm();
-        this._validAnnotation = false;
-        startingAnnotation = true;
-        next = this._readPredicate;
-        break;
-      // |} means that the current reified triple in annotation syntax is finalized.
-      case "|}":
-        if (!this._annotation)
-          return this._error("Unexpected annotation syntax closing", token);
-        if (!this._validAnnotation)
-          return this._error("Annotation block can not be empty", token);
-        this._subject = null;
-        this._annotation = false;
-        next = this._readPunctuation;
-        break;
-      default:
-        if (this._supportsQuads && this._graph === null && (graph = this._readEntity(token)) !== void 0) {
-          next = this._readQuadPunctuation;
-          break;
-        }
-        return this._error(`Expected punctuation to follow "${this._object.id}"`, token);
-    }
-    if (subject !== null && (!startingAnnotation || startingAnnotation && !this._annotation)) {
-      const predicate = this._predicate, object = this._object;
-      if (!inversePredicate)
-        this._emit(subject, predicate, object, graph);
-      else
-        this._emit(object, predicate, subject, graph);
-    }
-    if (startingAnnotation) {
-      this._annotation = true;
-    }
-    return next;
-  }
-  // ### `_readBlankNodePunctuation` reads punctuation in a blank node
-  _readBlankNodePunctuation(token) {
-    let next;
-    switch (token.type) {
-      // Semicolon means the subject is shared; predicate and object are different
-      case ";":
-        next = this._readPredicate;
-        break;
-      // Comma means both the subject and predicate are shared; the object is different
-      case ",":
-        next = this._readObject;
-        break;
-      default:
-        return this._error(`Expected punctuation to follow "${this._object.id}"`, token);
-    }
-    this._emit(this._subject, this._predicate, this._object, this._graph);
-    return next;
-  }
-  // ### `_readQuadPunctuation` reads punctuation after a quad
-  _readQuadPunctuation(token) {
-    if (token.type !== ".")
-      return this._error("Expected dot to follow quad", token);
-    return this._readInTopContext;
-  }
-  // ### `_readPrefix` reads the prefix of a prefix declaration
-  _readPrefix(token) {
-    if (token.type !== "prefix")
-      return this._error("Expected prefix to follow @prefix", token);
-    this._prefix = token.value;
-    return this._readPrefixIRI;
-  }
-  // ### `_readPrefixIRI` reads the IRI of a prefix declaration
-  _readPrefixIRI(token) {
-    if (token.type !== "IRI")
-      return this._error(`Expected IRI to follow prefix "${this._prefix}:"`, token);
-    const prefixNode = this._readEntity(token);
-    this._prefixes[this._prefix] = prefixNode.value;
-    this._prefixCallback(this._prefix, prefixNode);
-    return this._readDeclarationPunctuation;
-  }
-  // ### `_readBaseIRI` reads the IRI of a base declaration
-  _readBaseIRI(token) {
-    const iri = token.type === "IRI" && this._resolveIRI(token.value);
-    if (!iri)
-      return this._error("Expected valid IRI to follow base declaration", token);
-    this._setBase(iri);
-    return this._readDeclarationPunctuation;
-  }
-  // ### `_isValidVersion` checks if the given version is valid for this parser to handle.
-  _isValidVersion(version) {
-    return this._parseUnsupportedVersions || _N3Parser.SUPPORTED_VERSIONS.includes(version);
-  }
-  // ### `_readVersion` reads version string declaration
-  _readVersion(token) {
-    if (token.type !== "literal")
-      return this._error("Expected literal to follow version declaration", token);
-    if (token.end - token.start !== token.value.length + 2)
-      return this._error("Version declarations must use single quotes", token);
-    this._versionCallback(token.value);
-    if (!this._isValidVersion(token.value))
-      return this._error(`Detected unsupported version: "${token.value}"`, token);
-    return this._readDeclarationPunctuation;
-  }
-  // ### `_readNamedGraphLabel` reads the label of a named graph
-  _readNamedGraphLabel(token) {
-    switch (token.type) {
-      case "IRI":
-      case "blank":
-      case "prefixed":
-        return this._readSubject(token), this._readGraph;
-      case "[":
-        return this._readNamedGraphBlankLabel;
-      default:
-        return this._error("Invalid graph label", token);
-    }
-  }
-  // ### `_readNamedGraphLabel` reads a blank node label of a named graph
-  _readNamedGraphBlankLabel(token) {
-    if (token.type !== "]")
-      return this._error("Invalid graph label", token);
-    this._subject = this._factory.blankNode();
-    return this._readGraph;
-  }
-  // ### `_readDeclarationPunctuation` reads the punctuation of a declaration
-  _readDeclarationPunctuation(token) {
-    if (this._sparqlStyle) {
-      this._sparqlStyle = false;
-      return this._readInTopContext(token);
-    }
-    if (token.type !== ".")
-      return this._error("Expected declaration to end with a dot", token);
-    return this._readInTopContext;
-  }
-  // Reads a list of quantified symbols from a @forSome or @forAll statement
-  _readQuantifierList(token) {
-    let entity;
-    switch (token.type) {
-      case "IRI":
-      case "prefixed":
-        if ((entity = this._readEntity(token, true)) !== void 0)
-          break;
-      default:
-        return this._error(`Unexpected ${token.type}`, token);
-    }
-    if (!this._explicitQuantifiers)
-      this._quantified[entity.id] = this._factory[this._quantifier](this._factory.blankNode().value);
-    else {
-      if (this._subject === null)
-        this._emit(
-          this._graph || this.DEFAULTGRAPH,
-          this._predicate,
-          this._subject = this._factory.blankNode(),
-          this.QUANTIFIERS_GRAPH
-        );
-      else
-        this._emit(
-          this._subject,
-          this.RDF_REST,
-          this._subject = this._factory.blankNode(),
-          this.QUANTIFIERS_GRAPH
-        );
-      this._emit(this._subject, this.RDF_FIRST, entity, this.QUANTIFIERS_GRAPH);
-    }
-    return this._readQuantifierPunctuation;
-  }
-  // Reads punctuation from a @forSome or @forAll statement
-  _readQuantifierPunctuation(token) {
-    if (token.type === ",")
-      return this._readQuantifierList;
-    else {
-      if (this._explicitQuantifiers) {
-        this._emit(this._subject, this.RDF_REST, this.RDF_NIL, this.QUANTIFIERS_GRAPH);
-        this._subject = null;
-      }
-      this._readCallback = this._getContextEndReader();
-      return this._readCallback(token);
-    }
-  }
-  // ### `_getPathReader` reads a potential path and then resumes with the given function
-  _getPathReader(afterPath) {
-    this._afterPath = afterPath;
-    return this._readPath;
-  }
-  // ### `_readPath` reads a potential path
-  _readPath(token) {
-    switch (token.type) {
-      // Forward path
-      case "!":
-        return this._readForwardPath;
-      // Backward path
-      case "^":
-        return this._readBackwardPath;
-      // Not a path; resume reading where we left off
-      default:
-        const stack = this._contextStack, parent = stack.length && stack[stack.length - 1];
-        if (parent && parent.type === "item") {
-          const item = this._subject;
-          this._restoreContext("item", token);
-          this._emit(this._subject, this.RDF_FIRST, item, this._graph);
-        }
-        return this._afterPath(token);
-    }
-  }
-  // ### `_readForwardPath` reads a '!' path
-  _readForwardPath(token) {
-    let subject, predicate;
-    const object = this._factory.blankNode();
-    if ((predicate = this._readEntity(token)) === void 0)
-      return;
-    if (this._predicate === null)
-      subject = this._subject, this._subject = object;
-    else
-      subject = this._object, this._object = object;
-    this._emit(subject, predicate, object, this._graph);
-    return this._readPath;
-  }
-  // ### `_readBackwardPath` reads a '^' path
-  _readBackwardPath(token) {
-    const subject = this._factory.blankNode();
-    let predicate, object;
-    if ((predicate = this._readEntity(token)) === void 0)
-      return;
-    if (this._predicate === null)
-      object = this._subject, this._subject = subject;
-    else
-      object = this._object, this._object = subject;
-    this._emit(subject, predicate, object, this._graph);
-    return this._readPath;
-  }
-  // ### `_readTripleTermTail` reads the end of a triple term
-  _readTripleTermTail(token) {
-    if (token.type !== ")>>")
-      return this._error(`Expected )>> but got ${token.type}`, token);
-    const quad2 = this._factory.quad(
-      this._subject,
-      this._predicate,
-      this._object,
-      this._graph || this.DEFAULTGRAPH
-    );
-    this._restoreContext("<<(", token);
-    if (this._subject === null) {
-      this._subject = quad2;
-      return this._readPredicate;
-    } else {
-      this._object = quad2;
-      return this._getContextEndReader();
-    }
-  }
-  // ### `_readReifiedTripleTailOrReifier` reads a reifier or the end of a nested reified triple
-  _readReifiedTripleTailOrReifier(token) {
-    if (token.type === "~") {
-      return this._readReifier;
-    }
-    return this._readReifiedTripleTail(token);
-  }
-  // ### `_readReifiedTripleTail` reads the end of a nested reified triple
-  _readReifiedTripleTail(token) {
-    if (token.type !== ">>")
-      return this._error(`Expected >> but got ${token.type}`, token);
-    this._tripleTerm = null;
-    const reifier = this._readTripleTerm();
-    this._restoreContext("<<", token);
-    const stack = this._contextStack, parent = stack.length && stack[stack.length - 1];
-    if (parent && parent.type === "list") {
-      this._emit(this._subject, this.RDF_FIRST, reifier, this._graph);
-      return this._getContextEndReader();
-    } else if (this._subject === null) {
-      this._subject = reifier;
-      return this._readPredicateOrReifierTripleEnd;
-    } else {
-      this._object = reifier;
-      return this._getContextEndReader();
-    }
-  }
-  _readPredicateOrReifierTripleEnd(token) {
-    if (token.type === ".") {
-      this._subject = null;
-      return this._readPunctuation(token);
-    }
-    return this._readPredicate(token);
-  }
-  // ### `_readReifier` reads the triple term identifier after a tilde when in a reifying triple.
-  _readReifier(token) {
-    this._reifier = this._readEntity(token);
-    return this._readReifiedTripleTail;
-  }
-  // ### `_readReifier` reads the optional triple term identifier after a tilde when in annotation syntax.
-  _readReifierInAnnotation(token) {
-    if (token.type === "IRI" || token.type === "typeIRI" || token.type === "type" || token.type === "prefixed" || token.type === "blank" || token.type === "var") {
-      this._reifier = this._readEntity(token);
-      return this._readPunctuation;
-    }
-    this._readTripleTerm();
-    this._subject = null;
-    return this._readPunctuation(token);
-  }
-  _readTripleTerm() {
-    const stack = this._contextStack, parent = stack.length && stack[stack.length - 1];
-    const parentGraph = parent ? parent.graph : void 0;
-    const reifier = this._reifier || this._factory.blankNode();
-    this._reifier = null;
-    this._tripleTerm = this._tripleTerm || this._factory.quad(this._subject, this._predicate, this._object);
-    this._emit(reifier, this.RDF_REIFIES, this._tripleTerm, parentGraph || this.DEFAULTGRAPH);
-    return reifier;
-  }
-  // ### `_getContextEndReader` gets the next reader function at the end of a context
-  _getContextEndReader() {
-    const contextStack = this._contextStack;
-    if (!contextStack.length)
-      return this._readPunctuation;
-    switch (contextStack[contextStack.length - 1].type) {
-      case "blank":
-        return this._readBlankNodeTail;
-      case "list":
-        return this._readListItem;
-      case "formula":
-        return this._readFormulaTail;
-      case "<<(":
-        return this._readTripleTermTail;
-      case "<<":
-        return this._readReifiedTripleTailOrReifier;
-    }
-  }
-  // ### `_emit` sends a quad through the callback
-  _emit(subject, predicate, object, graph) {
-    this._callback(null, this._factory.quad(subject, predicate, object, graph || this.DEFAULTGRAPH));
-  }
-  // ### `_error` emits an error message through the callback
-  _error(message, token) {
-    const err = new Error(`${message} on line ${token.line}.`);
-    err.context = {
-      token,
-      line: token.line,
-      previousToken: this._lexer.previousToken
-    };
-    this._callback(err);
-    this._callback = noop;
-  }
-  // ### `_resolveIRI` resolves an IRI against the base path
-  _resolveIRI(iri) {
-    return /^[a-z][a-z0-9+.-]*:/i.test(iri) ? iri : this._resolveRelativeIRI(iri);
-  }
-  // ### `_resolveRelativeIRI` resolves an IRI against the base path,
-  // assuming that a base path has been set and that the IRI is indeed relative
-  _resolveRelativeIRI(iri) {
-    if (!iri.length)
-      return this._base;
-    switch (iri[0]) {
-      // Resolve relative fragment IRIs against the base IRI
-      case "#":
-        return this._base + iri;
-      // Resolve relative query string IRIs by replacing the query string
-      case "?":
-        return this._base.replace(/(?:\?.*)?$/, iri);
-      // Resolve root-relative IRIs at the root of the base IRI
-      case "/":
-        return (iri[1] === "/" ? this._baseScheme : this._baseRoot) + this._removeDotSegments(iri);
-      // Resolve all other IRIs at the base IRI's path
-      default:
-        return /^[^/:]*:/.test(iri) ? null : this._removeDotSegments(this._basePath + iri);
-    }
-  }
-  // ### `_removeDotSegments` resolves './' and '../' path segments in an IRI as per RFC3986
-  _removeDotSegments(iri) {
-    if (!/(^|\/)\.\.?($|[/#?])/.test(iri))
-      return iri;
-    const length = iri.length;
-    let result = "", i5 = -1, pathStart = -1, segmentStart = 0, next = "/";
-    while (i5 < length) {
-      switch (next) {
-        // The path starts with the first slash after the authority
-        case ":":
-          if (pathStart < 0) {
-            if (iri[++i5] === "/" && iri[++i5] === "/")
-              while ((pathStart = i5 + 1) < length && iri[pathStart] !== "/")
-                i5 = pathStart;
-          }
-          break;
-        // Don't modify a query string or fragment
-        case "?":
-        case "#":
-          i5 = length;
-          break;
-        // Handle '/.' or '/..' path segments
-        case "/":
-          if (iri[i5 + 1] === ".") {
-            next = iri[++i5 + 1];
-            switch (next) {
-              // Remove a '/.' segment
-              case "/":
-                result += iri.substring(segmentStart, i5 - 1);
-                segmentStart = i5 + 1;
-                break;
-              // Remove a trailing '/.' segment
-              case void 0:
-              case "?":
-              case "#":
-                return result + iri.substring(segmentStart, i5) + iri.substr(i5 + 1);
-              // Remove a '/..' segment
-              case ".":
-                next = iri[++i5 + 1];
-                if (next === void 0 || next === "/" || next === "?" || next === "#") {
-                  result += iri.substring(segmentStart, i5 - 2);
-                  if ((segmentStart = result.lastIndexOf("/")) >= pathStart)
-                    result = result.substr(0, segmentStart);
-                  if (next !== "/")
-                    return `${result}/${iri.substr(i5 + 1)}`;
-                  segmentStart = i5 + 1;
-                }
-            }
-          }
-      }
-      next = iri[++i5];
-    }
-    return result + iri.substring(segmentStart);
-  }
-  // ## Public methods
-  // ### `parse` parses the N3 input and emits each parsed quad through the onQuad callback.
-  parse(input, quadCallback, prefixCallback, versionCallback) {
-    let onQuad, onPrefix, onComment, onVersion;
-    if (quadCallback && (quadCallback.onQuad || quadCallback.onPrefix || quadCallback.onComment || quadCallback.onVersion)) {
-      onQuad = quadCallback.onQuad;
-      onPrefix = quadCallback.onPrefix;
-      onComment = quadCallback.onComment;
-      onVersion = quadCallback.onVersion;
-    } else {
-      onQuad = quadCallback;
-      onPrefix = prefixCallback;
-      onVersion = versionCallback;
-    }
-    this._readCallback = this._readBeforeTopContext;
-    this._sparqlStyle = false;
-    this._prefixes = /* @__PURE__ */ Object.create(null);
-    this._prefixes._ = this._blankNodePrefix ? this._blankNodePrefix.substr(2) : `b${blankNodePrefix++}_`;
-    this._prefixCallback = onPrefix || noop;
-    this._versionCallback = onVersion || noop;
-    this._inversePredicate = false;
-    this._quantified = /* @__PURE__ */ Object.create(null);
-    if (!onQuad) {
-      const quads = [];
-      let error;
-      this._callback = (e5, t4) => {
-        e5 ? error = e5 : t4 && quads.push(t4);
-      };
-      this._lexer.tokenize(input).every((token) => {
-        return this._readCallback = this._readCallback(token);
-      });
-      if (error) throw error;
-      return quads;
-    }
-    let processNextToken = (error, token) => {
-      if (error !== null)
-        this._callback(error), this._callback = noop;
-      else if (this._readCallback)
-        this._readCallback = this._readCallback(token);
-    };
-    if (onComment) {
-      this._lexer.comments = true;
-      processNextToken = (error, token) => {
-        if (error !== null)
-          this._callback(error), this._callback = noop;
-        else if (this._readCallback) {
-          if (token.type === "comment")
-            onComment(token.value);
-          else
-            this._readCallback = this._readCallback(token);
-        }
-      };
-    }
-    this._callback = onQuad;
-    this._lexer.tokenize(input, processNextToken);
-  }
-};
-function noop() {
-}
-function initDataFactory(parser, factory2) {
-  parser._factory = factory2;
-  parser.DEFAULTGRAPH = factory2.defaultGraph();
-  parser.RDF_FIRST = factory2.namedNode(IRIs_default.rdf.first);
-  parser.RDF_REST = factory2.namedNode(IRIs_default.rdf.rest);
-  parser.RDF_NIL = factory2.namedNode(IRIs_default.rdf.nil);
-  parser.RDF_REIFIES = factory2.namedNode(IRIs_default.rdf.reifies);
-  parser.N3_FORALL = factory2.namedNode(IRIs_default.r.forAll);
-  parser.N3_FORSOME = factory2.namedNode(IRIs_default.r.forSome);
-  parser.ABBREVIATIONS = {
-    "a": factory2.namedNode(IRIs_default.rdf.type),
-    "=": factory2.namedNode(IRIs_default.owl.sameAs),
-    ">": factory2.namedNode(IRIs_default.log.implies),
-    "<": factory2.namedNode(IRIs_default.log.isImpliedBy)
-  };
-  parser.QUANTIFIERS_GRAPH = factory2.namedNode("urn:n3:quantifiers");
-}
-N3Parser.SUPPORTED_VERSIONS = [
-  "1.2",
-  "1.2-basic",
-  "1.1"
-];
-initDataFactory(N3Parser.prototype, N3DataFactory_default);
-
 // src/rdf-webcomponents/core/worker/parsers/index.ts
+init_src();
 var import_rdfxml_streaming_parser = __toESM(require_rdfxml_streaming_parser());
 var import_jsonld_streaming_parser = __toESM(require_jsonld_streaming_parser());
 var import_rdfa_streaming_parser = __toESM(require_rdfa_streaming_parser());
@@ -25433,7 +27304,7 @@ async function fetchRdfWithWrx(sourceUrl, headers, options) {
 
 // src/rdf-webcomponents/components/source-rdf-config.ts
 var SOURCE_RDF_NS = "https://cedricdcc.github.io/RDF-webcomponents/ns/source-rdf.ttl#";
-var RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
+var RDF_TYPE2 = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 var SOURCE_RDF_CONFIG_TYPE = `${SOURCE_RDF_NS}SourceRdfConfig`;
 var CONFIG_KEYS = /* @__PURE__ */ new Set([
   "url",
@@ -25515,7 +27386,7 @@ async function parseSourceRdfConfigRdf(content, format, source) {
   const providedKeys = /* @__PURE__ */ new Set();
   const config = {};
   const configSubjects = new Set(
-    parsed.quads.filter((quad2) => quad2.predicate.value === RDF_TYPE && quad2.object.value === SOURCE_RDF_CONFIG_TYPE).map((quad2) => quad2.subject.value)
+    parsed.quads.filter((quad2) => quad2.predicate.value === RDF_TYPE2 && quad2.object.value === SOURCE_RDF_CONFIG_TYPE).map((quad2) => quad2.subject.value)
   );
   for (const quad2 of parsed.quads) {
     if (configSubjects.size > 0 && !configSubjects.has(quad2.subject.value)) {
