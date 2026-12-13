@@ -116,6 +116,104 @@ describe('TemplateEngine', () => {
     expect(rendered).toContain('Safe');
   });
 
+  it('does not re-evaluate template expressions interpolated via ${data.field}', () => {
+    const out1 = engine.render('<div>${data.publicTitle}</div>', {
+      publicTitle: '{{internalNote}}',
+      internalNote: 'CANARY_HIDDEN_FIELD',
+    });
+    expect(out1).toBe('<div>{{internalNote}}</div>');
+    expect(out1).not.toContain('CANARY_HIDDEN_FIELD');
+
+    const out2 = engine.render('<div>${data.publicTitle}</div>', {
+      publicTitle: '{{{richField}}}',
+      richField: '<span data-canary="inert-html">CANARY_HTML</span>',
+    });
+    expect(out2).toBe('<div>{{{richField}}}</div>');
+    expect(out2).not.toContain('<span data-canary="inert-html">');
+
+    const out3 = engine.render('<div>${data.publicTitle}</div>', {
+      publicTitle: '${data.internalNote}',
+      internalNote: 'CANARY_DOLLAR_LEAK',
+    });
+    expect(out3).toBe('<div>${data.internalNote}</div>');
+    expect(out3).not.toContain('CANARY_DOLLAR_LEAK');
+  });
+
+  it('does not re-evaluate template expressions inside {{#each}} and HTML-escapes primitive {{this}}', () => {
+    const out = engine.render('<ul>{{#each tags}}<li>{{this}}</li>{{/each}}</ul>', {
+      tags: ['{{internalNote}}', '{{{rawHtml}}}', '${data.internalNote}', '<b>bold</b>'],
+      internalNote: 'CANARY_EACH_LEAK',
+      rawHtml: '<span data-canary="raw">RAW</span>',
+    });
+    expect(out).toBe(
+      '<ul><li>{{internalNote}}</li><li>{{{rawHtml}}}</li><li>${data.internalNote}</li><li>&lt;b&gt;bold&lt;/b&gt;</li></ul>',
+    );
+    expect(out).not.toContain('CANARY_EACH_LEAK');
+    expect(out).not.toContain('data-canary="raw"');
+
+    const objOut = engine.render('<ul>{{#each items}}<li>{{title}}</li>{{/each}}</ul>', {
+      items: [{ title: '{{secret}}', secret: 'CANARY_OBJ_LEAK' }],
+      secret: 'CANARY_OUTER_LEAK',
+    });
+    expect(objOut).toBe('<ul><li>{{secret}}</li></ul>');
+    expect(objOut).not.toContain('CANARY_OBJ_LEAK');
+    expect(objOut).not.toContain('CANARY_OUTER_LEAK');
+  });
+
+  it('does not re-evaluate template expressions inside {{#if}}, {{#field}}, {{^field}}, and {{{field}}}', () => {
+    const ifOut = engine.render(
+      '{{#if show}}<span>{{msg}}</span>{{else}}<span>{{fallback}}</span>{{/if}}',
+      {
+        show: true,
+        msg: '{{secret}} {{{raw}}} ${data.secret}',
+        fallback: 'none',
+        secret: 'CANARY_IF_LEAK',
+        raw: '<div data-canary="if-raw">RAW</div>',
+      },
+    );
+    expect(ifOut).toBe('<span>{{secret}} {{{raw}}} ${data.secret}</span>');
+    expect(ifOut).not.toContain('CANARY_IF_LEAK');
+    expect(ifOut).not.toContain('data-canary="if-raw"');
+
+    const sectionOut = engine.render(
+      '{{#hasNote}}<p>{{note}}</p>{{/hasNote}}{{^missing}}<p>{{fallback}}</p>{{/missing}}',
+      {
+        hasNote: true,
+        note: '{{secret}}',
+        missing: '',
+        fallback: '${data.secret}',
+        secret: 'CANARY_SECTION_LEAK',
+      },
+    );
+    expect(sectionOut).toBe('<p>{{secret}}</p><p>${data.secret}</p>');
+    expect(sectionOut).not.toContain('CANARY_SECTION_LEAK');
+
+    const tripleOut = engine.render('<div>{{{rich}}}</div>', {
+      rich: '<p>{{secret}} ${data.secret}</p>',
+      secret: 'CANARY_TRIPLE_LEAK',
+    });
+    expect(tripleOut).toBe('<div><p>{{secret}} ${data.secret}</p></div>');
+    expect(tripleOut).not.toContain('CANARY_TRIPLE_LEAK');
+  });
+
+  it('preserves literal unmatched braces in static CSS, JSON snippets, and unclosed tags', () => {
+    const template = `
+      <style>@media (min-width: 600px) { .card { color: red; }}</style>
+      <script type="application/json">{"a": {"b": 1}}</script>
+      <p>{{name}}</p>
+      <span>{{unclosed</span>
+      <span>{{{unclosedTriple</span>
+      <span>\${unclosedDollar</span>
+    `;
+    const rendered = engine.render(template, { name: '{{literal}}' });
+    expect(rendered).toContain('@media (min-width: 600px) { .card { color: red; }}');
+    expect(rendered).toContain('{"a": {"b": 1}}');
+    expect(rendered).toContain('<p>{{literal}}</p>');
+    expect(rendered).toContain('<span>{{unclosed</span>');
+    expect(rendered).toContain('<span>{{{unclosedTriple</span>');
+    expect(rendered).toContain('<span>${unclosedDollar</span>');
+  });
+
   it('escapes HTML special characters in primitive {{this}} loop interpolation', () => {
     const marker = '<b data-canary="unescaped-this">tag</b>';
     const rendered = engine.render(
