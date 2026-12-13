@@ -1,5 +1,11 @@
 import { LitElement, html, css } from 'lit';
 import { customElement } from 'lit/decorators.js';
+import {
+  serializeA2uiDisplayConfig,
+  serializeLensDisplayConfig,
+  serializeRdfLensConfig,
+  serializeSourceRdfConfig,
+} from '../core/turtle-serializer';
 
 type LinkContentType = 'text' | 'image';
 
@@ -683,43 +689,7 @@ export class LinkOrchestration extends LitElement {
   }
 
   private _buildAdapterConfigRdf(config: AdapterConfig): string {
-    const triples: string[] = [];
-
-    if (config.url) triples.push(`srdf:url ${this._iriOrString(config.url)}`);
-    if (config.format) triples.push(`srdf:format ${this._ttlString(config.format)}`);
-    if (config.strategy) triples.push(`srdf:strategy ${this._ttlString(config.strategy)}`);
-    if (config.subject) triples.push(`srdf:subject ${this._iriOrString(config.subject)}`);
-    if (config.subjectQuery) triples.push(`srdf:subjectQuery ${this._ttlString(config.subjectQuery)}`);
-    if (config.subjectClass) triples.push(`srdf:subjectClass ${this._iriOrString(config.subjectClass)}`);
-    if (typeof config.depth === 'number') triples.push(`srdf:depth ${config.depth}`);
-    if (config.cache) triples.push(`srdf:cache ${this._ttlString(config.cache)}`);
-    if (typeof config.cacheTtl === 'number') triples.push(`srdf:cacheTtl ${config.cacheTtl}`);
-    if (typeof config.shared === 'boolean') triples.push(`srdf:shared ${config.shared}`);
-    if (config.headers) triples.push(`srdf:headers ${this._ttlString(JSON.stringify(config.headers))}`);
-    if (config.discoveryMode) triples.push(`srdf:discoveryMode ${this._ttlString(config.discoveryMode)}`);
-    if (config.corsProxy) triples.push(`srdf:corsProxy ${this._ttlString(config.corsProxy)}`);
-    if (typeof config.timeout === 'number') triples.push(`srdf:timeout ${config.timeout}`);
-
-    if (triples.length === 0) {
-      return '';
-    }
-
-    return [
-      '@prefix srdf: <https://cedricdcc.github.io/RDF-webcomponents/ns/source-rdf.ttl#> .',
-      '',
-      `[] a srdf:SourceRdfConfig ;\n  ${triples.join(' ;\n  ')} .`,
-    ].join('\n');
-  }
-
-  private _ttlString(value: string): string {
-    return `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n')}"`;
-  }
-
-  private _iriOrString(value: string): string {
-    if (/^https?:\/\//i.test(value)) {
-      return `<${value}>`;
-    }
-    return this._ttlString(value);
+    return serializeSourceRdfConfig(config);
   }
 
   private _applyLensConfig(lens: HTMLElement, config?: LensConfig): void {
@@ -734,24 +704,7 @@ export class LinkOrchestration extends LitElement {
   }
 
   private _buildLensConfigRdf(config: LensConfig): string {
-    const triples: string[] = [];
-
-    if (config.shapeFile) triples.push(`lrdf:shapeFile ${this._iriOrString(config.shapeFile)}`);
-    if (config.shapeClass) triples.push(`lrdf:shapeClass ${this._iriOrString(config.shapeClass)}`);
-    if (config.shapes) triples.push(`lrdf:shapes ${this._ttlString(config.shapes)}`);
-    if (typeof config.strict === 'boolean') triples.push(`lrdf:strict ${config.strict}`);
-    if (typeof config.multiple === 'boolean') triples.push(`lrdf:multiple ${config.multiple}`);
-    if (config.subject) triples.push(`lrdf:subject ${this._iriOrString(config.subject)}`);
-
-    if (triples.length === 0) {
-      return '';
-    }
-
-    return [
-      '@prefix lrdf: <https://cedricdcc.github.io/RDF-webcomponents/ns/rdf-lens.ttl#> .',
-      '',
-      `[] a lrdf:RdfLensConfig ;\n  ${triples.join(' ;\n  ')} .`,
-    ].join('\n');
+    return serializeRdfLensConfig(config);
   }
 
   private _applyDisplayConfig(display: HTMLElement, config?: DisplayConfig): string | undefined {
@@ -793,41 +746,25 @@ export class LinkOrchestration extends LitElement {
       }
     }
 
-    const triples: string[] = [];
-    if (config.mode) triples.push(`ardf:mode ${this._ttlString(config.mode)}`);
-    if (config.theme) triples.push(`ardf:theme ${this._ttlString(config.theme)}`);
-    if (typeof config.followLinks === 'boolean') triples.push(`ardf:followLinks ${config.followLinks}`);
-    if (config.class) triples.push(`ardf:class ${this._ttlString(config.class)}`);
+    const rdfConfig = serializeA2uiDisplayConfig({
+      mode: config.mode,
+      theme: config.theme,
+      followLinks: config.followLinks,
+      class: config.class,
+    });
 
-    if (triples.length > 0) {
-      display.setAttribute(
-        'config',
-        [
-          '@prefix ardf: <https://cedricdcc.github.io/RDF-webcomponents/ns/a2ui-display.ttl#> .',
-          '',
-          `[] a ardf:A2uiDisplayConfig ;\n  ${triples.join(' ;\n  ')} .`,
-        ].join('\n'),
-      );
+    if (rdfConfig) {
+      display.setAttribute('config', rdfConfig);
     }
 
     return undefined;
   }
 
   private _buildDisplayConfigRdf(config: DisplayConfig): string {
-    const triples: string[] = [];
-
-    if (config.theme) triples.push(`drdf:theme ${this._ttlString(config.theme)}`);
-    if (config.class) triples.push(`drdf:class ${this._ttlString(config.class)}`);
-
-    if (triples.length === 0) {
-      return '';
-    }
-
-    return [
-      '@prefix drdf: <https://cedricdcc.github.io/RDF-webcomponents/ns/lens-display.ttl#> .',
-      '',
-      `[] a drdf:LensDisplayConfig ;\n  ${triples.join(' ;\n  ')} .`,
-    ].join('\n');
+    return serializeLensDisplayConfig({
+      theme: config.theme,
+      class: config.class,
+    });
   }
 
   private _awaitPipeline(display: HTMLElement): Promise<void> {

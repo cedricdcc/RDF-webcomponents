@@ -38,6 +38,7 @@ import {
 import { generateA2uiWithGemini } from '@/lib/gemini/a2ui-generator';
 import { compactUri, type RdfGraphAnalysis } from '@/rdf-webcomponents/a2ui/rdf-analyzer';
 import { validateA2uiMessagesAgainstCatalog } from '@/rdf-webcomponents/a2ui/catalog-schema';
+import { serializeRdfLensConfig } from '@/rdf-webcomponents/core/turtle-serializer';
 import type {
   A2uiDisplayMode,
   A2uiReadyEvent,
@@ -442,7 +443,11 @@ export default function WrxA2uiPlaygroundPage() {
   };
 
   const lensConfigRdf = useMemo(() => {
-    return `@prefix lrdf: <https://cedricdcc.github.io/RDF-webcomponents/ns/rdf-lens.ttl#> .\n[] a lrdf:RdfLensConfig ;\n  lrdf:shapeFile "${shapeFile}" ;\n  lrdf:shapeClass <${shapeClass}> ;\n  lrdf:multiple true .`;
+    return serializeRdfLensConfig({
+      shapeFile: shapeFile.trim(),
+      shapeClass: shapeClass.trim(),
+      multiple: true,
+    });
   }, [shapeFile, shapeClass]);
 
   const provSummary = useMemo(

@@ -105,6 +105,18 @@ export { CacheManager, LRUCache, LocalStorageCache, IndexedDBCache } from './cor
 export { WorkerMessenger, WorkerMessageHandler } from './core/protocol';
 export { parseRdf, detectFormat, getAcceptHeader } from './core/worker/parsers';
 export { SparqlClient } from './core/worker/sparql';
+export {
+  isValidTurtleIri,
+  assertValidTurtleIri,
+  safeNamedNode,
+  iriOrLiteral,
+  serializeTurtle,
+  serializeSourceRdfConfig,
+  serializeRdfLensConfig,
+  serializeLensDisplayConfig,
+  serializeA2uiDisplayConfig,
+  serializeShaclNodeShape,
+} from './core/turtle-serializer';
 
 // ============================================================================
 // Auto-Registration
