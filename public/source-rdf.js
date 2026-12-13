@@ -25436,6 +25436,31 @@ async function fetchRdfWithWrx(sourceUrl, headers, options) {
   };
 }
 
+// src/rdf-webcomponents/core/sparql-escape.ts
+var FORBIDDEN_IRI_CHARS = /[\u0000-\u0020\u007F<>"{}|^`\\]|\s/;
+var URI_SCHEME_PATTERN = /^[A-Za-z][A-Za-z0-9+.-]*:/;
+function formatSparqlIri(iri) {
+  if (typeof iri !== "string") {
+    throw new Error("Invalid SPARQL IRI: value must be a string");
+  }
+  const trimmed = iri.trim();
+  if (!trimmed) {
+    throw new Error("Invalid SPARQL IRI: value must not be empty");
+  }
+  if (FORBIDDEN_IRI_CHARS.test(trimmed)) {
+    throw new Error(`Invalid SPARQL IRI: contains forbidden characters: ${JSON.stringify(trimmed)}`);
+  }
+  if (!URI_SCHEME_PATTERN.test(trimmed)) {
+    throw new Error(`Invalid SPARQL IRI: missing or invalid URI scheme: ${JSON.stringify(trimmed)}`);
+  }
+  try {
+    new URL(trimmed);
+  } catch {
+    throw new Error(`Invalid SPARQL IRI: malformed URI: ${JSON.stringify(trimmed)}`);
+  }
+  return `<${trimmed}>`;
+}
+
 // src/rdf-webcomponents/components/source-rdf-config.ts
 var SOURCE_RDF_NS = "https://cedricdcc.github.io/RDF-webcomponents/ns/source-rdf.ttl#";
 var RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
@@ -25618,9 +25643,18 @@ function validateSourceRdfConfig(config, providedKeys) {
         throw new Error("subject-query must be a DESCRIBE or CONSTRUCT query returning triples");
       }
     }
+    if (config.subject?.trim()) {
+      formatSparqlIri(config.subject);
+    }
+    if (config.subjectClass?.trim()) {
+      formatSparqlIri(config.subjectClass);
+    }
   }
-  if (strategy === "cbd" && !config.subject?.trim()) {
-    throw new Error("cbd strategy requires subject");
+  if (strategy === "cbd") {
+    if (!config.subject?.trim()) {
+      throw new Error("cbd strategy requires subject");
+    }
+    formatSparqlIri(config.subject);
   }
   if (providedKeys.size > 0) {
     const relevant = RELEVANT_CONFIG_KEYS[strategy];
@@ -25634,20 +25668,21 @@ function validateSourceRdfConfig(config, providedKeys) {
 }
 function buildSparqlQuery(strategy, config) {
   if (strategy === "cbd") {
-    return buildCbdConstructQuery(config.subject, config.depth ?? 2);
+    return buildCbdConstructQuery(config.subject ?? "", config.depth ?? 2);
   }
   if (config.subjectQuery) {
     return config.subjectQuery;
   }
   if (config.subjectClass) {
-    return `CONSTRUCT { ?s ?p ?o } WHERE { ?s a <${config.subjectClass}> . ?s ?p ?o . }`;
+    return `CONSTRUCT { ?s ?p ?o } WHERE { ?s a ${formatSparqlIri(config.subjectClass)} . ?s ?p ?o . }`;
   }
-  return `DESCRIBE <${config.subject}>`;
+  return `DESCRIBE ${formatSparqlIri(config.subject ?? "")}`;
 }
 function buildCbdConstructQuery(subject, depth) {
+  const formattedSubject = formatSparqlIri(subject);
   const safeDepth = Number.isFinite(depth) ? Math.min(MAX_CBD_DEPTH, Math.max(MIN_CBD_DEPTH, Math.floor(depth))) : MIN_CBD_DEPTH;
-  const constructLines = [`<${subject}> ?p ?o .`];
-  const whereLines = [`<${subject}> ?p ?o .`];
+  const constructLines = [`${formattedSubject} ?p ?o .`];
+  const whereLines = [`${formattedSubject} ?p ?o .`];
   for (let i5 = 1; i5 <= safeDepth; i5++) {
     const prevVar = i5 === 1 ? "o" : `o${i5 - 1}`;
     constructLines.push(`?o${i5 - 1} ?p${i5} ?o${i5} .`);

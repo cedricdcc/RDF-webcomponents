@@ -127,6 +127,7 @@ function splitPath(path: string): string[] {
  */
 export class TemplateEngine {
   private templateCache = new Map<string, string>();
+  private inFlightTemplates = new Map<string, Promise<string>>();
 
   /**
    * Loads a template from a URL
@@ -136,19 +137,37 @@ export class TemplateEngine {
 
     // Check cache
     const cached = this.templateCache.get(url);
-    if (cached) {
+    if (cached !== undefined) {
       return cached;
     }
 
-    // Fetch template
-    const response = await fetch(url);
-    if (!response.ok) {
-      throw new Error(`Failed to load template: ${response.status} ${response.statusText}`);
+    // Deduplicate concurrent in-flight fetches for the same URL
+    const inFlight = this.inFlightTemplates.get(url);
+    if (inFlight) {
+      return inFlight;
     }
 
-    const template = await response.text();
-    this.templateCache.set(url, template);
-    return template;
+    const fetchPromise = (async () => {
+      // Fetch template
+      const response = await fetch(url);
+      if (!response.ok) {
+        throw new Error(`Failed to load template: ${response.status} ${response.statusText}`);
+      }
+
+      const template = await response.text();
+      this.templateCache.set(url, template);
+      return template;
+    })();
+
+    this.inFlightTemplates.set(url, fetchPromise);
+
+    try {
+      return await fetchPromise;
+    } finally {
+      if (this.inFlightTemplates.get(url) === fetchPromise) {
+        this.inFlightTemplates.delete(url);
+      }
+    }
   }
 
   /**
@@ -529,6 +548,7 @@ export class TemplateEngine {
    */
   clearCache(): void {
     this.templateCache.clear();
+    this.inFlightTemplates.clear();
   }
 }
 
@@ -733,6 +753,7 @@ export class LensDisplay extends LitElement implements LensDisplayProps {
   private _configError: string | null = null;
 
   private _resolvedConfig: LensDisplayConfig = {};
+  private _hasCompletedInitialUpdate = false;
 
   private _engine = new TemplateEngine();
 
@@ -776,7 +797,14 @@ export class LensDisplay extends LitElement implements LensDisplayProps {
   // ===========================================================================
 
   protected override async firstUpdated(): Promise<void> {
+    const previousConfig = this._resolvedConfig;
     await this._refreshConfiguration();
+    if (
+      previousConfig.theme !== this._resolvedConfig.theme ||
+      previousConfig.class !== this._resolvedConfig.class
+    ) {
+      this.requestUpdate();
+    }
 
     // Always initialize template content (custom template or the default template).
     await this._loadTemplate();
@@ -790,6 +818,11 @@ export class LensDisplay extends LitElement implements LensDisplayProps {
 
   protected override async updated(changedProperties: Map<string, any>): Promise<void> {
     super.updated(changedProperties);
+
+    if (!this._hasCompletedInitialUpdate) {
+      this._hasCompletedInitialUpdate = true;
+      return;
+    }
 
     if (changedProperties.has('config')) {
       await this._refreshConfiguration();

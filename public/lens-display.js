@@ -41399,6 +41399,39 @@ var removed = purify_default.removed;
 
 // src/rdf-webcomponents/components/lens-display.ts
 void registerUiSdkComponents();
+var ALLOWED_TEMPLATE_PROTOCOLS = /* @__PURE__ */ new Set(["http:", "https:", "blob:"]);
+var TEMPLATE_SANITIZE_CONFIG = {
+  ADD_TAGS: ["style"],
+  ADD_ATTR: ["target"],
+  FORBID_TAGS: ["script", "iframe", "object", "embed"],
+  FORCE_BODY: true,
+  CUSTOM_ELEMENT_HANDLING: {
+    tagNameCheck: /^ui-[a-z0-9-]+$/,
+    attributeNameCheck: /^(?!on|(?:formaction|srcdoc|dynsrc|lowsrc|ping|is)$)[a-z0-9-]+$/i,
+    allowCustomizedBuiltInElements: false
+  }
+};
+function sanitizeTemplateHtml(renderedHtml) {
+  return browser_default.sanitize(renderedHtml, TEMPLATE_SANITIZE_CONFIG);
+}
+function validateTemplateUrl(rawUrl) {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    throw new Error("Invalid template URL: URL must not be empty");
+  }
+  const base = typeof globalThis.location?.href === "string" && /^https?:/i.test(globalThis.location.href) ? globalThis.location.href : "http://localhost/";
+  let parsed2;
+  try {
+    parsed2 = new URL(trimmed, base);
+  } catch {
+    throw new Error(`Invalid template URL: "${rawUrl}"`);
+  }
+  if (!ALLOWED_TEMPLATE_PROTOCOLS.has(parsed2.protocol)) {
+    throw new Error(
+      `Disallowed template URL scheme "${parsed2.protocol}". Only http:, https:, blob:, and relative URLs are allowed.`
+    );
+  }
+}
 function splitPath(path) {
   if (!path) return [];
   return path.split(".").map((p3) => p3.trim()).filter(Boolean);
@@ -41406,169 +41439,254 @@ function splitPath(path) {
 var TemplateEngine = class {
   constructor() {
     this.templateCache = /* @__PURE__ */ new Map();
+    this.inFlightTemplates = /* @__PURE__ */ new Map();
   }
   /**
    * Loads a template from a URL
    */
   async loadTemplate(url) {
+    validateTemplateUrl(url);
     const cached = this.templateCache.get(url);
-    if (cached) {
+    if (cached !== void 0) {
       return cached;
     }
-    const response = await fetch(url);
-    if (!response.ok) {
-      throw new Error(`Failed to load template: ${response.status} ${response.statusText}`);
+    const inFlight = this.inFlightTemplates.get(url);
+    if (inFlight) {
+      return inFlight;
     }
-    const template = await response.text();
-    this.templateCache.set(url, template);
-    return template;
+    const fetchPromise = (async () => {
+      const response = await fetch(url);
+      if (!response.ok) {
+        throw new Error(`Failed to load template: ${response.status} ${response.statusText}`);
+      }
+      const template = await response.text();
+      this.templateCache.set(url, template);
+      return template;
+    })();
+    this.inFlightTemplates.set(url, fetchPromise);
+    try {
+      return await fetchPromise;
+    } finally {
+      if (this.inFlightTemplates.get(url) === fetchPromise) {
+        this.inFlightTemplates.delete(url);
+      }
+    }
   }
   /**
    * Renders a template with data
    */
   render(template, data) {
     const items = Array.isArray(data) ? data : [data];
-    return items.map((item) => this.renderItem(template, item)).join("");
+    const rendered2 = items.map((item) => this.renderItem(template, item)).join("");
+    return sanitizeTemplateHtml(rendered2);
   }
   /**
-   * Renders a single item
+   * Renders a single item using a single-pass scanner so interpolated data
+   * never re-enters template parsing.
    */
   renderItem(template, data, index = 0, count3 = 1) {
-    let result = template;
-    result = this.replaceBalancedTag(
-      result,
-      /\{\{#each\s+([a-zA-Z0-9_.-]+)\}\}/g,
-      /\{\{\/each\}\}/g,
-      (field, content) => {
-        const items = this.getNestedValue(data, field.trim());
-        if (!Array.isArray(items)) return "";
-        const itemCount = items.length;
-        return items.map((item, idx) => {
-          let itemContent = content;
-          itemContent = itemContent.replace(/\{\{@index\}\}/g, String(idx));
-          itemContent = itemContent.replace(/\{\{@count\}\}/g, String(itemCount));
-          if (typeof item !== "object" || item === null) {
-            itemContent = itemContent.replace(
-              /\{\{this\s*\|\s*([^}]+)\}\}/g,
-              (_2, pipeChain) => this.escapeHtml(applyTemplatePipes(item, pipeChain))
-            );
-            itemContent = itemContent.replace(/\{\{this\}\}/g, String(item));
-          }
-          if (typeof item === "object" && item !== null) {
-            itemContent = this.renderItem(itemContent, item, idx, itemCount);
-          }
-          return itemContent;
-        }).join("");
+    if (!template) return "";
+    const parts = [];
+    const tripleBraceRe = /\{\{\{([^}]+)\}\}\}/y;
+    const eachOpenRe = /\{\{#each\s+([a-zA-Z0-9_.-]+)\}\}/y;
+    const ifOpenRe = /\{\{#if\s+([^}]+?)\}\}/y;
+    const sectionOpenRe = /\{\{#(?!each\b|if\b)([a-zA-Z0-9_.-]+)\}\}/y;
+    const inverseOpenRe = /\{\{\^([a-zA-Z0-9_.-]+)\}\}/y;
+    const mustacheExprRe = /\{\{([^#/][^}]*)\}\}/y;
+    const dollarExprRe = /\$\{(?:data\.)?([^}]+)\}/y;
+    let cursor = 0;
+    while (cursor < template.length) {
+      const nextBrace = template.indexOf("{{", cursor);
+      const nextDollar = template.indexOf("${", cursor);
+      let nextIdx = -1;
+      if (nextBrace !== -1 && nextDollar !== -1) {
+        nextIdx = Math.min(nextBrace, nextDollar);
+      } else {
+        nextIdx = nextBrace !== -1 ? nextBrace : nextDollar;
       }
-    );
-    result = this.replaceBalancedTag(
-      result,
-      /\{\{#if\s+([^}]+?)\}\}/g,
-      /\{\{\/if\}\}/g,
-      (expr, content) => {
-        const [trueBranch, falseBranch = ""] = this.splitTopLevelElse(content);
-        const passed = evaluateIfCondition(expr, (p3) => this.getNestedValue(data, p3));
-        return this.renderItem(passed ? trueBranch : falseBranch, data, index, count3);
+      if (nextIdx === -1) {
+        parts.push(template.slice(cursor));
+        break;
       }
-    );
-    result = this.replaceBalancedTag(
-      result,
-      /\{\{#(?!each\b|if\b)([a-zA-Z0-9_.-]+)\}\}/g,
-      null,
-      (field, content) => {
-        const value = this.getNestedValue(data, field);
-        if (value && (Array.isArray(value) ? value.length > 0 : true)) {
-          return this.renderItem(content, data, index, count3);
+      if (nextIdx > cursor) {
+        parts.push(template.slice(cursor, nextIdx));
+        cursor = nextIdx;
+      }
+      if (template.startsWith("${", cursor)) {
+        dollarExprRe.lastIndex = cursor;
+        const dollarMatch = dollarExprRe.exec(template);
+        if (dollarMatch) {
+          const value = this.getNestedValue(data, dollarMatch[1]);
+          parts.push(this.escapeHtml(this.formatTemplateValue(value)));
+          cursor = dollarExprRe.lastIndex;
+          continue;
         }
-        return "";
-      },
-      (field) => new RegExp(`\\{\\{\\/${field.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\}\\}`, "g")
-    );
-    result = result.replace(/\{\{\^([a-zA-Z0-9_.-]+)\}\}([\s\S]*?)\{\{\/\1\}\}/g, (_2, field, content) => {
-      const value = this.getNestedValue(data, field);
-      if (!value || Array.isArray(value) && value.length === 0) {
-        return this.renderItem(content, data, index, count3);
+        parts.push(template[cursor]);
+        cursor += 1;
+        continue;
       }
-      return "";
-    });
-    result = result.replace(/\$\{(?:data\.)?([^}]+)\}/g, (_2, path) => {
-      const value = this.getNestedValue(data, path);
-      return this.escapeHtml(this.formatTemplateValue(value));
-    });
-    result = result.replace(/\{\{\{([^}]+)\}\}\}/g, (_2, expr) => {
-      const [rawPath, ...pipes] = expr.split("|");
-      const trimmedPath = rawPath.trim();
-      const value = trimmedPath === "this" ? data : this.getNestedValue(data, trimmedPath);
-      const rendered2 = pipes.length > 0 ? applyTemplatePipes(value, pipes.join("|")) : String(value ?? "");
-      return browser_default.sanitize(rendered2, {
-        CUSTOM_ELEMENT_HANDLING: {
-          tagNameCheck: /^ui-/,
-          attributeNameCheck: /^[a-z0-9-]+$/i,
-          allowCustomizedBuiltInElements: true
+      if (template.startsWith("{{{", cursor)) {
+        tripleBraceRe.lastIndex = cursor;
+        const tripleMatch = tripleBraceRe.exec(template);
+        if (tripleMatch) {
+          const [rawPath, ...pipes] = tripleMatch[1].split("|");
+          const trimmedPath = rawPath.trim();
+          const value = trimmedPath === "this" ? data : this.getNestedValue(data, trimmedPath);
+          const rendered2 = pipes.length > 0 ? applyTemplatePipes(value, pipes.join("|")) : String(value ?? "");
+          parts.push(this.sanitizeHtml(rendered2));
+          cursor = tripleBraceRe.lastIndex;
+          continue;
         }
-      });
-    });
-    result = result.replace(/\{\{([^#/][^}]*)\}\}/g, (_2, expr) => {
-      const [rawPath, ...pipes] = expr.split("|");
-      const trimmedPath = rawPath.trim();
-      if (trimmedPath === "@index") {
-        return String(index);
       }
-      if (trimmedPath === "@count") {
-        return String(count3);
-      }
-      const value = trimmedPath === "this" ? data : this.getNestedValue(data, trimmedPath);
-      if (pipes.length > 0) {
-        return this.escapeHtml(applyTemplatePipes(value, pipes.join("|")));
-      }
-      if (value === null || value === void 0) {
-        return "";
-      }
-      return this.escapeHtml(this.formatTemplateValue(value));
-    });
-    return result;
-  }
-  replaceBalancedTag(input, openRegex, closeRegex, handler, makeCloseRegex) {
-    let output = input;
-    let safety = 0;
-    while (safety++ < 200) {
-      openRegex.lastIndex = 0;
-      const openMatch = openRegex.exec(output);
-      if (!openMatch) break;
-      const arg = openMatch[1];
-      const bodyStart = openMatch.index + openMatch[0].length;
-      const activeClose = makeCloseRegex ? makeCloseRegex(arg) : closeRegex;
-      let depth = 1;
-      let cursor = bodyStart;
-      let closeStart = -1;
-      let closeEnd = -1;
-      while (depth > 0) {
-        openRegex.lastIndex = cursor;
-        activeClose.lastIndex = cursor;
-        const nextOpen = openRegex.exec(output);
-        const nextClose = activeClose.exec(output);
-        if (!nextClose) break;
-        if (nextOpen && nextOpen.index < nextClose.index) {
-          if (!makeCloseRegex || nextOpen[1] === arg) {
-            depth += 1;
+      eachOpenRe.lastIndex = cursor;
+      const eachMatch = eachOpenRe.exec(template);
+      if (eachMatch) {
+        const field = eachMatch[1].trim();
+        const bodyStart = eachOpenRe.lastIndex;
+        const close = this.findBalancedClose(
+          template,
+          bodyStart,
+          /\{\{#each\s+[a-zA-Z0-9_.-]+\}\}/g,
+          /\{\{\/each\}\}/g
+        );
+        if (close) {
+          const body = template.slice(bodyStart, close.closeStart);
+          const items = this.getNestedValue(data, field);
+          if (Array.isArray(items)) {
+            const itemCount = items.length;
+            for (let idx = 0; idx < itemCount; idx++) {
+              parts.push(this.renderItem(body, items[idx], idx, itemCount));
+            }
           }
-          cursor = nextOpen.index + nextOpen[0].length;
+          cursor = close.closeEnd;
+          continue;
+        }
+        parts.push(eachMatch[0]);
+        cursor = bodyStart;
+        continue;
+      }
+      ifOpenRe.lastIndex = cursor;
+      const ifMatch = ifOpenRe.exec(template);
+      if (ifMatch) {
+        const expr = ifMatch[1];
+        const bodyStart = ifOpenRe.lastIndex;
+        const close = this.findBalancedClose(
+          template,
+          bodyStart,
+          /\{\{#if\s+[^}]+?\}\}/g,
+          /\{\{\/if\}\}/g
+        );
+        if (close) {
+          const body = template.slice(bodyStart, close.closeStart);
+          const [trueBranch, falseBranch = ""] = this.splitTopLevelElse(body);
+          const passed = evaluateIfCondition(expr, (p3) => this.getNestedValue(data, p3));
+          parts.push(this.renderItem(passed ? trueBranch : falseBranch, data, index, count3));
+          cursor = close.closeEnd;
+          continue;
+        }
+        parts.push(ifMatch[0]);
+        cursor = bodyStart;
+        continue;
+      }
+      sectionOpenRe.lastIndex = cursor;
+      const sectionMatch = sectionOpenRe.exec(template);
+      if (sectionMatch) {
+        const field = sectionMatch[1];
+        const bodyStart = sectionOpenRe.lastIndex;
+        const escapedField = field.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const close = this.findBalancedClose(
+          template,
+          bodyStart,
+          new RegExp(`\\{\\{[#\\^]${escapedField}\\}\\}`, "g"),
+          new RegExp(`\\{\\{\\/${escapedField}\\}\\}`, "g")
+        );
+        if (close) {
+          const body = template.slice(bodyStart, close.closeStart);
+          const value = this.getNestedValue(data, field);
+          if (value && (Array.isArray(value) ? value.length > 0 : true)) {
+            parts.push(this.renderItem(body, data, index, count3));
+          }
+          cursor = close.closeEnd;
+          continue;
+        }
+        parts.push(sectionMatch[0]);
+        cursor = bodyStart;
+        continue;
+      }
+      inverseOpenRe.lastIndex = cursor;
+      const inverseMatch = inverseOpenRe.exec(template);
+      if (inverseMatch) {
+        const field = inverseMatch[1];
+        const bodyStart = inverseOpenRe.lastIndex;
+        const escapedField = field.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const close = this.findBalancedClose(
+          template,
+          bodyStart,
+          new RegExp(`\\{\\{[#\\^]${escapedField}\\}\\}`, "g"),
+          new RegExp(`\\{\\{\\/${escapedField}\\}\\}`, "g")
+        );
+        if (close) {
+          const body = template.slice(bodyStart, close.closeStart);
+          const value = this.getNestedValue(data, field);
+          if (!value || Array.isArray(value) && value.length === 0) {
+            parts.push(this.renderItem(body, data, index, count3));
+          }
+          cursor = close.closeEnd;
+          continue;
+        }
+        parts.push(inverseMatch[0]);
+        cursor = bodyStart;
+        continue;
+      }
+      mustacheExprRe.lastIndex = cursor;
+      const exprMatch = mustacheExprRe.exec(template);
+      if (exprMatch) {
+        const [rawPath, ...pipes] = exprMatch[1].split("|");
+        const trimmedPath = rawPath.trim();
+        if (trimmedPath === "@index") {
+          parts.push(String(index));
+        } else if (trimmedPath === "@count") {
+          parts.push(String(count3));
         } else {
-          depth -= 1;
-          if (depth === 0) {
-            closeStart = nextClose.index;
-            closeEnd = nextClose.index + nextClose[0].length;
-          } else {
-            cursor = nextClose.index + nextClose[0].length;
+          const value = trimmedPath === "this" ? data : this.getNestedValue(data, trimmedPath);
+          if (pipes.length > 0) {
+            parts.push(this.escapeHtml(applyTemplatePipes(value, pipes.join("|"))));
+          } else if (value !== null && value !== void 0) {
+            parts.push(this.escapeHtml(this.formatTemplateValue(value)));
           }
         }
+        cursor = mustacheExprRe.lastIndex;
+        continue;
       }
-      if (closeStart === -1) break;
-      const body = output.slice(bodyStart, closeStart);
-      const replaced = handler(arg, body);
-      output = output.slice(0, openMatch.index) + replaced + output.slice(closeEnd);
+      parts.push(template[cursor]);
+      cursor += 1;
     }
-    return output;
+    return parts.join("");
+  }
+  findBalancedClose(template, bodyStart, openRegex, closeRegex) {
+    let depth = 1;
+    let cursor = bodyStart;
+    while (depth > 0) {
+      openRegex.lastIndex = cursor;
+      closeRegex.lastIndex = cursor;
+      const nextOpen = openRegex.exec(template);
+      const nextClose = closeRegex.exec(template);
+      if (!nextClose) return null;
+      if (nextOpen && nextOpen.index < nextClose.index) {
+        depth += 1;
+        cursor = nextOpen.index + nextOpen[0].length;
+      } else {
+        depth -= 1;
+        if (depth === 0) {
+          return {
+            closeStart: nextClose.index,
+            closeEnd: nextClose.index + nextClose[0].length
+          };
+        }
+        cursor = nextClose.index + nextClose[0].length;
+      }
+    }
+    return null;
   }
   splitTopLevelElse(content) {
     let depth = 0;
@@ -41640,6 +41758,18 @@ var TemplateEngine = class {
     return String(value);
   }
   /**
+   * Sanitizes HTML while preserving <ui-*> custom elements
+   */
+  sanitizeHtml(html2) {
+    return browser_default.sanitize(html2, {
+      CUSTOM_ELEMENT_HANDLING: {
+        tagNameCheck: /^ui-[a-z0-9-]+$/,
+        attributeNameCheck: /^(?!on|(?:formaction|srcdoc|dynsrc|lowsrc|ping|is)$)[a-z0-9-]+$/i,
+        allowCustomizedBuiltInElements: false
+      }
+    });
+  }
+  /**
    * Escapes HTML special characters
    */
   escapeHtml(str) {
@@ -41657,6 +41787,7 @@ var TemplateEngine = class {
    */
   clearCache() {
     this.templateCache.clear();
+    this.inFlightTemplates.clear();
   }
 };
 var DEFAULT_CARD_TEMPLATE = `
@@ -41682,6 +41813,7 @@ var LensDisplay = class extends i4 {
     this._error = null;
     this._configError = null;
     this._resolvedConfig = {};
+    this._hasCompletedInitialUpdate = false;
     this._engine = new TemplateEngine();
     this._onShapeProcessed = (event) => {
       const detail = event.detail;
@@ -41733,7 +41865,11 @@ var LensDisplay = class extends i4 {
   // Lifecycle Methods
   // ===========================================================================
   async firstUpdated() {
+    const previousConfig = this._resolvedConfig;
     await this._refreshConfiguration();
+    if (previousConfig.theme !== this._resolvedConfig.theme || previousConfig.class !== this._resolvedConfig.class) {
+      this.requestUpdate();
+    }
     await this._loadTemplate();
     if (this._data) {
       this._renderData();
@@ -41741,6 +41877,10 @@ var LensDisplay = class extends i4 {
   }
   async updated(changedProperties) {
     super.updated(changedProperties);
+    if (!this._hasCompletedInitialUpdate) {
+      this._hasCompletedInitialUpdate = true;
+      return;
+    }
     if (changedProperties.has("config")) {
       await this._refreshConfiguration();
       this.requestUpdate();
@@ -42149,7 +42289,8 @@ LensDisplay = __decorateClass([
 ], LensDisplay);
 export {
   LensDisplay,
-  TemplateEngine
+  TemplateEngine,
+  sanitizeTemplateHtml
 };
 /*! Bundled license information:
 
