@@ -99,185 +99,254 @@ export class TemplateEngine {
   }
 
   /**
-   * Renders a single item
+   * Renders a single item using a single-pass scanner so interpolated data
+   * never re-enters template parsing.
    */
   private renderItem(template: string, data: any, index = 0, count = 1): string {
-    let result = template;
+    if (!template) return '';
 
-    // 1. Handle balanced {{#each path}}...{{/each}} loops (supports nested loops)
-    result = this.replaceBalancedTag(
-      result,
-      /\{\{#each\s+([a-zA-Z0-9_.-]+)\}\}/g,
-      /\{\{\/each\}\}/g,
-      (field, content) => {
-        const items = this.getNestedValue(data, field.trim());
-        if (!Array.isArray(items)) return '';
-        const itemCount = items.length;
-        return items
-          .map((item, idx) => {
-            let itemContent = content;
-            itemContent = itemContent.replace(/\{\{@index\}\}/g, String(idx));
-            itemContent = itemContent.replace(/\{\{@count\}\}/g, String(itemCount));
+    const parts: string[] = [];
+    const tripleBraceRe = /\{\{\{([^}]+)\}\}\}/y;
+    const eachOpenRe = /\{\{#each\s+([a-zA-Z0-9_.-]+)\}\}/y;
+    const ifOpenRe = /\{\{#if\s+([^}]+?)\}\}/y;
+    const sectionOpenRe = /\{\{#(?!each\b|if\b)([a-zA-Z0-9_.-]+)\}\}/y;
+    const inverseOpenRe = /\{\{\^([a-zA-Z0-9_.-]+)\}\}/y;
+    const mustacheExprRe = /\{\{([^#/][^}]*)\}\}/y;
+    const dollarExprRe = /\$\{(?:data\.)?([^}]+)\}/y;
 
-            if (typeof item !== 'object' || item === null) {
-              // Support {{this | pipe}} for primitive items
-              itemContent = itemContent.replace(/\{\{this\s*\|\s*([^}]+)\}\}/g, (_, pipeChain) =>
-                this.escapeHtml(applyTemplatePipes(item, pipeChain)),
-              );
-              itemContent = itemContent.replace(/\{\{this\}\}/g, String(item));
-            }
+    let cursor = 0;
 
-            if (typeof item === 'object' && item !== null) {
-              itemContent = this.renderItem(itemContent, item, idx, itemCount);
-            }
-            return itemContent;
-          })
-          .join('');
-      },
-    );
+    while (cursor < template.length) {
+      const nextBrace = template.indexOf('{{', cursor);
+      const nextDollar = template.indexOf('${', cursor);
+      let nextIdx = -1;
+      if (nextBrace !== -1 && nextDollar !== -1) {
+        nextIdx = Math.min(nextBrace, nextDollar);
+      } else {
+        nextIdx = nextBrace !== -1 ? nextBrace : nextDollar;
+      }
 
-    // 2. Handle balanced {{#if expr}}...{{else}}...{{/if}}
-    result = this.replaceBalancedTag(
-      result,
-      /\{\{#if\s+([^}]+?)\}\}/g,
-      /\{\{\/if\}\}/g,
-      (expr, content) => {
-        const [trueBranch, falseBranch = ''] = this.splitTopLevelElse(content);
-        const passed = evaluateIfCondition(expr, (p) => this.getNestedValue(data, p));
-        return this.renderItem(passed ? trueBranch : falseBranch, data, index, count);
-      },
-    );
+      if (nextIdx === -1) {
+        parts.push(template.slice(cursor));
+        break;
+      }
 
-    // 3. Handle conditionals: {{#field}}...{{/field}}
-    result = this.replaceBalancedTag(
-      result,
-      /\{\{#(?!each\b|if\b)([a-zA-Z0-9_.-]+)\}\}/g,
-      null,
-      (field, content) => {
-        const value = this.getNestedValue(data, field);
-        if (value && (Array.isArray(value) ? value.length > 0 : true)) {
-          return this.renderItem(content, data, index, count);
+      if (nextIdx > cursor) {
+        parts.push(template.slice(cursor, nextIdx));
+        cursor = nextIdx;
+      }
+
+      // 1. Handle ${data.field} or ${field} interpolation
+      if (template.startsWith('${', cursor)) {
+        dollarExprRe.lastIndex = cursor;
+        const dollarMatch = dollarExprRe.exec(template);
+        if (dollarMatch) {
+          const value = this.getNestedValue(data, dollarMatch[1]);
+          parts.push(this.escapeHtml(this.formatTemplateValue(value)));
+          cursor = dollarExprRe.lastIndex;
+          continue;
         }
-        return '';
-      },
-      (field) => new RegExp(`\\{\\{\\/${field.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\}\\}`, 'g'),
-    );
-
-    // 4. Handle inverse conditionals: {{^field}}...{{/field}}
-    result = result.replace(/\{\{\^([a-zA-Z0-9_.-]+)\}\}([\s\S]*?)\{\{\/\1\}\}/g, (_, field, content) => {
-      const value = this.getNestedValue(data, field);
-      if (!value || (Array.isArray(value) && value.length === 0)) {
-        return this.renderItem(content, data, index, count);
-      }
-      return '';
-    });
-
-    // 5. Handle ${data.field} interpolation
-    result = result.replace(/\$\{(?:data\.)?([^}]+)\}/g, (_, path) => {
-      const value = this.getNestedValue(data, path);
-      return this.escapeHtml(this.formatTemplateValue(value));
-    });
-
-    // 6. Handle {{{field}}} or {{{field | pipe}}} (unescaped, sanitized with <ui-*> allowed)
-    result = result.replace(/\{\{\{([^}]+)\}\}\}/g, (_, expr) => {
-      const [rawPath, ...pipes] = expr.split('|');
-      const trimmedPath = rawPath.trim();
-      const value = trimmedPath === 'this' ? data : this.getNestedValue(data, trimmedPath);
-      const rendered =
-        pipes.length > 0 ? applyTemplatePipes(value, pipes.join('|')) : String(value ?? '');
-      return DOMPurify.sanitize(rendered, {
-        CUSTOM_ELEMENT_HANDLING: {
-          tagNameCheck: /^ui-/,
-          attributeNameCheck: /^[a-z0-9-]+$/i,
-          allowCustomizedBuiltInElements: true,
-        },
-      });
-    });
-
-    // 7. Handle {{field}} or {{field | pipe}} interpolation
-    result = result.replace(/\{\{([^#/][^}]*)\}\}/g, (_, expr) => {
-      const [rawPath, ...pipes] = expr.split('|');
-      const trimmedPath = rawPath.trim();
-
-      if (trimmedPath === '@index') {
-        return String(index);
-      }
-      if (trimmedPath === '@count') {
-        return String(count);
+        parts.push(template[cursor]);
+        cursor += 1;
+        continue;
       }
 
-      const value = trimmedPath === 'this' ? data : this.getNestedValue(data, trimmedPath);
-
-      if (pipes.length > 0) {
-        return this.escapeHtml(applyTemplatePipes(value, pipes.join('|')));
+      // 2. Handle {{{field}}} or {{{field | pipe}}} (unescaped, sanitized with <ui-*> allowed)
+      if (template.startsWith('{{{', cursor)) {
+        tripleBraceRe.lastIndex = cursor;
+        const tripleMatch = tripleBraceRe.exec(template);
+        if (tripleMatch) {
+          const [rawPath, ...pipes] = tripleMatch[1].split('|');
+          const trimmedPath = rawPath.trim();
+          const value = trimmedPath === 'this' ? data : this.getNestedValue(data, trimmedPath);
+          const rendered =
+            pipes.length > 0 ? applyTemplatePipes(value, pipes.join('|')) : String(value ?? '');
+          parts.push(
+            DOMPurify.sanitize(rendered, {
+              CUSTOM_ELEMENT_HANDLING: {
+                tagNameCheck: /^ui-/,
+                attributeNameCheck: /^[a-z0-9-]+$/i,
+                allowCustomizedBuiltInElements: true,
+              },
+            }),
+          );
+          cursor = tripleBraceRe.lastIndex;
+          continue;
+        }
       }
 
-      if (value === null || value === undefined) {
-        return '';
-      }
-      return this.escapeHtml(this.formatTemplateValue(value));
-    });
-
-    return result;
-  }
-
-  private replaceBalancedTag(
-    input: string,
-    openRegex: RegExp,
-    closeRegex: RegExp | null,
-    handler: (capturedArg: string, body: string) => string,
-    makeCloseRegex?: (capturedArg: string) => RegExp,
-  ): string {
-    let output = input;
-    let safety = 0;
-
-    while (safety++ < 200) {
-      openRegex.lastIndex = 0;
-      const openMatch = openRegex.exec(output);
-      if (!openMatch) break;
-
-      const arg = openMatch[1];
-      const bodyStart = openMatch.index + openMatch[0].length;
-      const activeClose = makeCloseRegex ? makeCloseRegex(arg) : closeRegex!;
-
-      // Scan forward counting nested open tags matching the same family
-      let depth = 1;
-      let cursor = bodyStart;
-      let closeStart = -1;
-      let closeEnd = -1;
-
-      while (depth > 0) {
-        openRegex.lastIndex = cursor;
-        activeClose.lastIndex = cursor;
-        const nextOpen = openRegex.exec(output);
-        const nextClose = activeClose.exec(output);
-
-        if (!nextClose) break;
-
-        if (nextOpen && nextOpen.index < nextClose.index) {
-          if (!makeCloseRegex || nextOpen[1] === arg) {
-            depth += 1;
+      // 3. Handle balanced {{#each path}}...{{/each}} loops (supports nested loops)
+      eachOpenRe.lastIndex = cursor;
+      const eachMatch = eachOpenRe.exec(template);
+      if (eachMatch) {
+        const field = eachMatch[1].trim();
+        const bodyStart = eachOpenRe.lastIndex;
+        const close = this.findBalancedClose(
+          template,
+          bodyStart,
+          /\{\{#each\s+[a-zA-Z0-9_.-]+\}\}/g,
+          /\{\{\/each\}\}/g,
+        );
+        if (close) {
+          const body = template.slice(bodyStart, close.closeStart);
+          const items = this.getNestedValue(data, field);
+          if (Array.isArray(items)) {
+            const itemCount = items.length;
+            for (let idx = 0; idx < itemCount; idx++) {
+              parts.push(this.renderItem(body, items[idx], idx, itemCount));
+            }
           }
-          cursor = nextOpen.index + nextOpen[0].length;
+          cursor = close.closeEnd;
+          continue;
+        }
+        parts.push(eachMatch[0]);
+        cursor = bodyStart;
+        continue;
+      }
+
+      // 4. Handle balanced {{#if expr}}...{{else}}...{{/if}}
+      ifOpenRe.lastIndex = cursor;
+      const ifMatch = ifOpenRe.exec(template);
+      if (ifMatch) {
+        const expr = ifMatch[1];
+        const bodyStart = ifOpenRe.lastIndex;
+        const close = this.findBalancedClose(
+          template,
+          bodyStart,
+          /\{\{#if\s+[^}]+?\}\}/g,
+          /\{\{\/if\}\}/g,
+        );
+        if (close) {
+          const body = template.slice(bodyStart, close.closeStart);
+          const [trueBranch, falseBranch = ''] = this.splitTopLevelElse(body);
+          const passed = evaluateIfCondition(expr, (p) => this.getNestedValue(data, p));
+          parts.push(this.renderItem(passed ? trueBranch : falseBranch, data, index, count));
+          cursor = close.closeEnd;
+          continue;
+        }
+        parts.push(ifMatch[0]);
+        cursor = bodyStart;
+        continue;
+      }
+
+      // 5. Handle conditionals: {{#field}}...{{/field}}
+      sectionOpenRe.lastIndex = cursor;
+      const sectionMatch = sectionOpenRe.exec(template);
+      if (sectionMatch) {
+        const field = sectionMatch[1];
+        const bodyStart = sectionOpenRe.lastIndex;
+        const escapedField = field.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const close = this.findBalancedClose(
+          template,
+          bodyStart,
+          new RegExp(`\\{\\{[#\\^]${escapedField}\\}\\}`, 'g'),
+          new RegExp(`\\{\\{\\/${escapedField}\\}\\}`, 'g'),
+        );
+        if (close) {
+          const body = template.slice(bodyStart, close.closeStart);
+          const value = this.getNestedValue(data, field);
+          if (value && (Array.isArray(value) ? value.length > 0 : true)) {
+            parts.push(this.renderItem(body, data, index, count));
+          }
+          cursor = close.closeEnd;
+          continue;
+        }
+        parts.push(sectionMatch[0]);
+        cursor = bodyStart;
+        continue;
+      }
+
+      // 6. Handle inverse conditionals: {{^field}}...{{/field}}
+      inverseOpenRe.lastIndex = cursor;
+      const inverseMatch = inverseOpenRe.exec(template);
+      if (inverseMatch) {
+        const field = inverseMatch[1];
+        const bodyStart = inverseOpenRe.lastIndex;
+        const escapedField = field.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const close = this.findBalancedClose(
+          template,
+          bodyStart,
+          new RegExp(`\\{\\{[#\\^]${escapedField}\\}\\}`, 'g'),
+          new RegExp(`\\{\\{\\/${escapedField}\\}\\}`, 'g'),
+        );
+        if (close) {
+          const body = template.slice(bodyStart, close.closeStart);
+          const value = this.getNestedValue(data, field);
+          if (!value || (Array.isArray(value) && value.length === 0)) {
+            parts.push(this.renderItem(body, data, index, count));
+          }
+          cursor = close.closeEnd;
+          continue;
+        }
+        parts.push(inverseMatch[0]);
+        cursor = bodyStart;
+        continue;
+      }
+
+      // 7. Handle {{field}} or {{field | pipe}} interpolation
+      mustacheExprRe.lastIndex = cursor;
+      const exprMatch = mustacheExprRe.exec(template);
+      if (exprMatch) {
+        const [rawPath, ...pipes] = exprMatch[1].split('|');
+        const trimmedPath = rawPath.trim();
+
+        if (trimmedPath === '@index') {
+          parts.push(String(index));
+        } else if (trimmedPath === '@count') {
+          parts.push(String(count));
         } else {
-          depth -= 1;
-          if (depth === 0) {
-            closeStart = nextClose.index;
-            closeEnd = nextClose.index + nextClose[0].length;
-          } else {
-            cursor = nextClose.index + nextClose[0].length;
+          const value = trimmedPath === 'this' ? data : this.getNestedValue(data, trimmedPath);
+          if (pipes.length > 0) {
+            parts.push(this.escapeHtml(applyTemplatePipes(value, pipes.join('|'))));
+          } else if (value !== null && value !== undefined) {
+            parts.push(this.escapeHtml(this.formatTemplateValue(value)));
           }
         }
+        cursor = mustacheExprRe.lastIndex;
+        continue;
       }
 
-      if (closeStart === -1) break;
-
-      const body = output.slice(bodyStart, closeStart);
-      const replaced = handler(arg, body);
-      output = output.slice(0, openMatch.index) + replaced + output.slice(closeEnd);
+      // Unmatched or literal braces: preserve character and continue scanning
+      parts.push(template[cursor]);
+      cursor += 1;
     }
 
-    return output;
+    return parts.join('');
+  }
+
+  private findBalancedClose(
+    template: string,
+    bodyStart: number,
+    openRegex: RegExp,
+    closeRegex: RegExp,
+  ): { closeStart: number; closeEnd: number } | null {
+    let depth = 1;
+    let cursor = bodyStart;
+
+    while (depth > 0) {
+      openRegex.lastIndex = cursor;
+      closeRegex.lastIndex = cursor;
+      const nextOpen = openRegex.exec(template);
+      const nextClose = closeRegex.exec(template);
+
+      if (!nextClose) return null;
+
+      if (nextOpen && nextOpen.index < nextClose.index) {
+        depth += 1;
+        cursor = nextOpen.index + nextOpen[0].length;
+      } else {
+        depth -= 1;
+        if (depth === 0) {
+          return {
+            closeStart: nextClose.index,
+            closeEnd: nextClose.index + nextClose[0].length,
+          };
+        }
+        cursor = nextClose.index + nextClose[0].length;
+      }
+    }
+
+    return null;
   }
 
   private splitTopLevelElse(content: string): [string, string] {
