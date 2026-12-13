@@ -183,4 +183,51 @@ describe('source-rdf query builders', () => {
     expect(query).toContain('?p3');
     expect(query).toContain('https://example.org/s1');
   });
+
+  it('clamps excessive or non-positive cbd depth values', () => {
+    const tooHigh = buildCbdConstructQuery('https://example.org/s1', 100);
+    expect(tooHigh).toContain('?p10');
+    expect(tooHigh).not.toContain('?p11');
+
+    const tooLow = buildCbdConstructQuery('https://example.org/s1', 0);
+    expect(tooLow).toContain('?p1');
+    expect(tooLow).not.toContain('?p2');
+  });
+
+  it('rejects IRI breakout in srdf:subjectClass during validation and query building', async () => {
+    const parsed = await parseSourceRdfConfigRdf(
+      '@prefix srdf: <https://cedricdcc.github.io/RDF-webcomponents/ns/source-rdf.ttl#> .\n' +
+        '[] a srdf:SourceRdfConfig ; srdf:url <http://127.0.0.1/sparql> ; srdf:strategy "sparql" ;\n' +
+        '  srdf:subjectClass "http://example.org/C> . ?s ?p ?o } # CANARY_CLASS" .',
+      'turtle',
+      'inline-config-attribute',
+    );
+
+    expect(() => validateSourceRdfConfig(parsed.config, parsed.providedKeys)).toThrow(/Invalid SPARQL IRI/i);
+    expect(() => buildSparqlQuery('sparql', parsed.config)).toThrow(/Invalid SPARQL IRI/i);
+  });
+
+  it('rejects invalid subject IRIs in validateSourceRdfConfig, buildSparqlQuery, and buildCbdConstructQuery', () => {
+    const malicious = 'http://example.org/s1> . ?s ?p ?o }';
+
+    expect(() =>
+      validateSourceRdfConfig(
+        { url: 'https://example.org/sparql', strategy: 'sparql', subject: malicious },
+        new Set(['url', 'strategy', 'subject']),
+      ),
+    ).toThrow(/Invalid SPARQL IRI/i);
+
+    expect(() =>
+      validateSourceRdfConfig(
+        { url: 'https://example.org/sparql', strategy: 'cbd', subject: 'http://example.org/s1 { ?s ?p ?o }' },
+        new Set(['url', 'strategy', 'subject']),
+      ),
+    ).toThrow(/Invalid SPARQL IRI/i);
+
+    expect(() =>
+      buildSparqlQuery('sparql', { url: 'https://example.org/sparql', subject: malicious }),
+    ).toThrow(/Invalid SPARQL IRI/i);
+
+    expect(() => buildCbdConstructQuery('http://example.org/s1 with space', 2)).toThrow(/Invalid SPARQL IRI/i);
+  });
 });
