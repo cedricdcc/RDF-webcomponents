@@ -116,6 +116,49 @@ describe('TemplateEngine', () => {
     expect(rendered).toContain('Safe');
   });
 
+  it('escapes HTML special characters in primitive {{this}} loop interpolation', () => {
+    const marker = '<b data-canary="unescaped-this">tag</b>';
+    const rendered = engine.render(
+      '<div>{{#each tags}}<span>{{this}}</span>{{/each}}</div>',
+      { tags: [marker, `a & b 'single' "double"`] },
+    );
+
+    expect(rendered).not.toContain(marker);
+    expect(rendered).toContain(
+      '<span>&lt;b data-canary="unescaped-this"&gt;tag&lt;/b&gt;</span>',
+    );
+    expect(rendered).toContain(
+      `<span>a &amp; b 'single' "double"</span>`,
+    );
+  });
+
+  it('handles whitespace inside {{ this }}, $ replacement patterns, null/undefined, and pipes in primitive loops', () => {
+    const rendered = engine.render(
+      '{{#each tags}}[{{ this }}|{{ this | uppercase }}]{{/each}}',
+      { tags: ["$& $' $` $$", null, undefined, '<tag>'] },
+    );
+
+    expect(rendered).toBe(
+      "[$&amp; $&#39; $` $$|$&amp; $&#39; $` $$][|][|][&lt;tag&gt;|&lt;TAG&gt;]",
+    );
+  });
+
+  it('sanitizes triple-brace {{{this}}} in primitive loops without breaking double-brace escaping', () => {
+    const rendered = engine.render(
+      '{{#each items}}<div class="raw">{{{this}}}</div><div class="esc">{{this}}</div>{{/each}}',
+      {
+        items: [
+          '<img src=x onerror="alert(1)"><ui-badge>ok</ui-badge><script>alert(2)</script>',
+        ],
+      },
+    );
+
+    expect(rendered).toBe(
+      '<div class="raw"><img src="x"><ui-badge>ok</ui-badge></div>' +
+        '<div class="esc">&lt;img src=x onerror="alert(1)"&gt;&lt;ui-badge&gt;ok&lt;/ui-badge&gt;&lt;script&gt;alert(2)&lt;/script&gt;</div>',
+    );
+  });
+
   it('strips inline event handlers from ui-* custom elements in triple-brace HTML', () => {
     const rendered = engine.render('<div>{{{description}}}</div>', {
       description: '<ui-box tabindex="0" onfocus="void(0)" data-canary="dp-bypass">hi</ui-box>',
