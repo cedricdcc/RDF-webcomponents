@@ -24839,6 +24839,11 @@ function serializeTerm(term) {
   }
   return serialized;
 }
+var MIN_CBD_DEPTH = 1;
+var MAX_CBD_DEPTH = 10;
+function isValidCbdDepth(depth) {
+  return typeof depth === "number" && Number.isFinite(depth) && Number.isInteger(depth) && depth >= MIN_CBD_DEPTH && depth <= MAX_CBD_DEPTH;
+}
 
 // src/rdf-webcomponents/core/worker/parsers/index.ts
 var factory = new import_rdf_data_factory.DataFactory();
@@ -25595,6 +25600,11 @@ function validateSourceRdfConfig(config, providedKeys) {
   if (config.discoveryMode !== void 0 && config.discoveryMode !== "first" && config.discoveryMode !== "all") {
     throw new Error(`Unsupported discoveryMode '${String(config.discoveryMode)}'. Allowed: first, all`);
   }
+  if (config.depth !== void 0 && !isValidCbdDepth(config.depth)) {
+    throw new Error(
+      `Invalid depth '${String(config.depth)}'. Must be a finite integer between ${MIN_CBD_DEPTH} and ${MAX_CBD_DEPTH}.`
+    );
+  }
   if (!config.url?.trim()) {
     throw new Error("source-rdf requires a url (either attribute or config RDF property).");
   }
@@ -25635,7 +25645,7 @@ function buildSparqlQuery(strategy, config) {
   return `DESCRIBE <${config.subject}>`;
 }
 function buildCbdConstructQuery(subject, depth) {
-  const safeDepth = Math.max(1, depth);
+  const safeDepth = Number.isFinite(depth) ? Math.min(MAX_CBD_DEPTH, Math.max(MIN_CBD_DEPTH, Math.floor(depth))) : MIN_CBD_DEPTH;
   const constructLines = [`<${subject}> ?p ?o .`];
   const whereLines = [`<${subject}> ?p ?o .`];
   for (let i5 = 1; i5 <= safeDepth; i5++) {
