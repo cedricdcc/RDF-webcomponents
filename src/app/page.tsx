@@ -7,6 +7,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { useLiveAnnouncer } from '@/components/a11y/live-announcer';
 import ReactMarkdown from 'react-markdown';
 import Script from 'next/script';
 import Link from 'next/link';
@@ -306,6 +308,7 @@ export default function RDFWebComponentsDemo() {
   const [bundleLoaded, setBundleLoaded] = useState(false);
   const [bundleError, setBundleError] = useState(false);
   const workerRef = useRef<Worker | null>(null);
+  const { announcePolite, announceAssertive } = useLiveAnnouncer();
   const bundleUrl = `${withBasePath('/rdf-webcomponents.js')}?v=${WEB_COMPONENTS_VERSION}`;
   const dataUrl = withBasePath('/demo/people.ttl');
   const shapeUrl = withBasePath('/demo/shapes.ttl');
@@ -314,6 +317,7 @@ export default function RDFWebComponentsDemo() {
   const copyToClipboard = (text: string, id: string) => {
     navigator.clipboard.writeText(text);
     setCopied(id);
+    announcePolite(`Copied ${id} snippet to clipboard.`);
     setTimeout(() => setCopied(null), 2000);
   };
 
@@ -355,11 +359,12 @@ export default function RDFWebComponentsDemo() {
       } catch (error) {
         console.error('Demo error:', error);
         setDemoOutput('Error running demo. Check console for details.');
+        announceAssertive('Error running interactive demo. Check console for details.');
       }
     };
     
     runDemo();
-  }, []);
+  }, [announceAssertive]);
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 dark:from-slate-950 dark:to-slate-900">
@@ -368,7 +373,10 @@ export default function RDFWebComponentsDemo() {
         src={bundleUrl}
         strategy="afterInteractive"
         onLoad={() => setBundleLoaded(true)}
-        onError={() => setBundleError(true)}
+        onError={() => {
+          setBundleError(true);
+          announceAssertive('Could not load rdf-webcomponents.js bundle.');
+        }}
       />
 
       {/* Header */}
@@ -584,7 +592,11 @@ export default function RDFWebComponentsDemo() {
             <p className="mb-4 text-xs text-slate-500">Loading webcomponents bundle for live examples...</p>
           ) : null}
           {bundleError ? (
-            <p className="mb-4 text-xs text-red-600">Could not load <code>rdf-webcomponents.js</code>. Rebuild with <code>bun run build:webcomponents</code>.</p>
+            <Alert variant="destructive" className="mb-4 py-2 text-xs">
+              <AlertDescription className="text-xs">
+                Could not load <code>rdf-webcomponents.js</code>. Rebuild with <code>bun run build:webcomponents</code>.
+              </AlertDescription>
+            </Alert>
           ) : null}
 
           <div className="grid md:grid-cols-2 gap-6">

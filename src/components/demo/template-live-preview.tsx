@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { evaluateMustacheTemplate, generatePreviewDocument } from '@/lib/gemini/template-evaluator';
+import { useLiveAnnouncer } from '@/components/a11y/live-announcer';
 
 interface TemplateLivePreviewProps {
   templateHtml: string;
@@ -35,6 +36,7 @@ export const TemplateLivePreview: React.FC<TemplateLivePreviewProps> = ({
 }) => {
   const [viewport, setViewport] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
   const [copied, setCopied] = useState<boolean>(false);
+  const { announcePolite } = useLiveAnnouncer();
   const [refreshKey, setRefreshKey] = useState<number>(0);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
 
@@ -67,6 +69,7 @@ export const TemplateLivePreview: React.FC<TemplateLivePreviewProps> = ({
     try {
       await navigator.clipboard.writeText(templateHtml);
       setCopied(true);
+      announcePolite('Copied Mustache template HTML to clipboard.');
       if (onCopySuccess) onCopySuccess();
       setTimeout(() => setCopied(false), 2200);
     } catch {

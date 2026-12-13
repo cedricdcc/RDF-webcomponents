@@ -7,6 +7,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Separator } from '@/components/ui/separator';
 import { Input } from '@/components/ui/input';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { useLiveAnnouncer } from '@/components/a11y/live-announcer';
 import Script from 'next/script';
 import Link from 'next/link';
 import { ArrowLeft, Database, Copy, Check, ExternalLink } from 'lucide-react';
@@ -170,6 +172,7 @@ export default function SourceRdfDocs() {
   const [demoDiscovery, setDemoDiscovery] = useState<WrxDiscoveryMetadata | null>(null);
   const [demoHasRun, setDemoHasRun] = useState(false);
   const sourceDemoRef = useRef<DemoSourceRdfElement | null>(null);
+  const { announcePolite, announceAssertive } = useLiveAnnouncer();
 
   const demoPresets = [
     { label: 'FAIR Signposting HTML', uri: withBasePath('/demo/wrx-signposting.html'), strategy: 'wrx' as const },
@@ -180,6 +183,7 @@ export default function SourceRdfDocs() {
   const copyToClipboard = (text: string, id: string) => {
     navigator.clipboard.writeText(text);
     setCopied(id);
+    announcePolite(`Copied ${id} example to clipboard.`);
     setTimeout(() => setCopied(null), 2000);
   };
 
@@ -207,12 +211,14 @@ export default function SourceRdfDocs() {
 
     const onError = (event: Event) => {
       const detail = (event as CustomEvent<{ message?: string }>).detail;
+      const message = detail.message ?? 'Unable to load RDF data from this URI.';
       setDemoLoading(false);
-      setDemoError(detail.message ?? 'Unable to load RDF data from this URI.');
+      setDemoError(message);
       setDemoQuadCount(0);
       setDemoQuads([]);
       setDemoDiscovery(null);
       setDemoHasRun(true);
+      announceAssertive(`Source RDF error: ${message}`);
     };
 
     adapter.addEventListener('triplestore-loading', onLoading);
@@ -224,7 +230,7 @@ export default function SourceRdfDocs() {
       adapter.removeEventListener('triplestore-ready', onReady);
       adapter.removeEventListener('triplestore-error', onError);
     };
-  }, [bundleLoaded]);
+  }, [bundleLoaded, announceAssertive]);
 
   const runDemo = async (overrideUri?: string, overrideStrategy?: 'wrx' | 'file') => {
     const trimmed = (overrideUri ?? demoUri).trim();
@@ -271,7 +277,10 @@ export default function SourceRdfDocs() {
         src={withBasePath(`/rdf-webcomponents.js?v=${WEB_COMPONENTS_VERSION}`)}
         strategy="afterInteractive"
         onLoad={() => setBundleLoaded(true)}
-        onError={() => setBundleError(true)}
+        onError={() => {
+          setBundleError(true);
+          announceAssertive('Failed to load rdf-webcomponents.js bundle.');
+        }}
       />
       <header className="border-b bg-white/80 dark:bg-slate-900/80 backdrop-blur-sm sticky top-0 z-50">
         <div className="container mx-auto px-4 py-4">
@@ -550,17 +559,19 @@ export default function SourceRdfDocs() {
                 </div>
 
                 {bundleError ? (
-                  <p className="text-sm text-red-600">
-                    Failed to load <code>rdf-webcomponents.js</code>. Rebuild it and refresh this page.
-                  </p>
+                  <Alert variant="destructive" className="py-2">
+                    <AlertDescription className="text-sm">
+                      Failed to load <code>rdf-webcomponents.js</code>. Rebuild it and refresh this page.
+                    </AlertDescription>
+                  </Alert>
                 ) : !bundleLoaded ? (
                   <p className="text-sm text-slate-500">Loading web component bundle...</p>
                 ) : null}
 
                 {demoError && (
-                  <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-                    {demoError}
-                  </div>
+                  <Alert variant="destructive" className="border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                    <AlertDescription className="text-sm text-red-700">{demoError}</AlertDescription>
+                  </Alert>
                 )}
 
                 {!demoError && !demoLoading && demoHasRun && (

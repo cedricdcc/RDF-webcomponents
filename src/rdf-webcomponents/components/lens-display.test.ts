@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TemplateEngine } from './lens-display';
+import { TemplateEngine, shouldShowLensDisplayEmptyState } from './lens-display';
 
 describe('TemplateEngine', () => {
   const engine = new TemplateEngine();
@@ -108,5 +108,25 @@ describe('TemplateEngine', () => {
     expect(rendered).toContain('<ui-tabs');
     expect(rendered).toContain('<ui-tabs-panel');
     expect(rendered).toContain('Safe');
+  });
+});
+
+describe('shouldShowLensDisplayEmptyState', () => {
+  it('returns true when data is null or an empty array and no loading or error is active', () => {
+    expect(shouldShowLensDisplayEmptyState(null, false, null, null)).toBe(true);
+    expect(shouldShowLensDisplayEmptyState(undefined, false, null, null)).toBe(true);
+    expect(shouldShowLensDisplayEmptyState([], false, null, null)).toBe(true);
+  });
+
+  it('returns false when data is populated', () => {
+    expect(shouldShowLensDisplayEmptyState({ name: 'Alice' }, false, null, null)).toBe(false);
+    expect(shouldShowLensDisplayEmptyState([{ name: 'Alice' }], false, null, null)).toBe(false);
+  });
+
+  it('returns false while loading or when an error or configError is active', () => {
+    expect(shouldShowLensDisplayEmptyState(null, true, null, null)).toBe(false);
+    expect(shouldShowLensDisplayEmptyState([], true, null, null)).toBe(false);
+    expect(shouldShowLensDisplayEmptyState(null, false, 'Render failed', null)).toBe(false);
+    expect(shouldShowLensDisplayEmptyState([], false, null, 'Invalid config')).toBe(false);
   });
 });

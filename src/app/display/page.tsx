@@ -7,6 +7,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import Link from 'next/link';
 import { ArrowLeft, Eye, Copy, Check } from 'lucide-react';
 import { useState } from 'react';
+import { useLiveAnnouncer } from '@/components/a11y/live-announcer';
 
 const attributes = [
   { name: 'template', type: 'string', description: 'URL to template file' },
@@ -259,10 +260,12 @@ const defaultTemplates = {
 
 export default function LensDisplayDocs() {
   const [copied, setCopied] = useState<string | null>(null);
+  const { announcePolite } = useLiveAnnouncer();
 
   const copyToClipboard = (text: string, id: string) => {
     navigator.clipboard.writeText(text);
     setCopied(id);
+    announcePolite(`Copied ${id} example to clipboard.`);
     setTimeout(() => setCopied(null), 2000);
   };
 

@@ -566,6 +566,246 @@ var t3 = (t4) => (e5, o5) => {
   }) : customElements.define(t4, e5);
 };
 
+// src/rdf-webcomponents/core/a11y/live-region-controller.ts
+var HOST_ELEMENT_ID = "rdf-wc-live-regions";
+var DEFAULT_POLITE_COALESCE_MS = 50;
+var DEFAULT_ASSERTIVE_DEDUPE_MS = 500;
+var SR_ONLY_STYLE = [
+  "position: absolute",
+  "width: 1px",
+  "height: 1px",
+  "padding: 0",
+  "margin: -1px",
+  "overflow: hidden",
+  "clip: rect(0, 0, 0, 0)",
+  "white-space: nowrap",
+  "border: 0"
+].join("; ");
+function scheduleNextFrame(callback) {
+  if (typeof requestAnimationFrame === "function") {
+    const id2 = requestAnimationFrame(callback);
+    return {
+      cancel: () => {
+        if (typeof cancelAnimationFrame === "function") {
+          cancelAnimationFrame(id2);
+        }
+      }
+    };
+  }
+  const id = setTimeout(callback, 0);
+  return {
+    cancel: () => clearTimeout(id)
+  };
+}
+var LiveRegionManager = class {
+  constructor() {
+    this._hostEl = null;
+    this._politeEl = null;
+    this._assertiveEl = null;
+    this._pendingPoliteByScope = /* @__PURE__ */ new Map();
+    this._lastPoliteByScope = /* @__PURE__ */ new Map();
+    this._lastAssertiveByScope = /* @__PURE__ */ new Map();
+    this._frameHandles = {
+      polite: null,
+      assertive: null
+    };
+    this._domContentLoadedBound = false;
+  }
+  /**
+   * Lazily mounts persistent polite and assertive live-region containers
+   * directly on `document.body` so Shadow DOM and `display: contents` hosts
+   * never suppress NVDA, JAWS, or VoiceOver announcements.
+   */
+  ensureMounted() {
+    if (typeof document === "undefined") {
+      return false;
+    }
+    if (this._hostEl && this._hostEl.isConnected && this._politeEl && this._assertiveEl) {
+      return true;
+    }
+    if (!document.body) {
+      if (!this._domContentLoadedBound && typeof document.addEventListener === "function") {
+        this._domContentLoadedBound = true;
+        document.addEventListener(
+          "DOMContentLoaded",
+          () => {
+            this._domContentLoadedBound = false;
+            this.ensureMounted();
+          },
+          { once: true }
+        );
+      }
+      return false;
+    }
+    const existing = document.getElementById(HOST_ELEMENT_ID);
+    if (existing) {
+      const existingPolite = existing.querySelector('[data-live-region="polite"]');
+      const existingAssertive = existing.querySelector('[data-live-region="assertive"]');
+      if (existingPolite && existingAssertive) {
+        this._hostEl = existing;
+        this._politeEl = existingPolite;
+        this._assertiveEl = existingAssertive;
+        return true;
+      }
+    }
+    const host = document.createElement("div");
+    host.id = HOST_ELEMENT_ID;
+    host.setAttribute("data-rdf-live-regions", "true");
+    host.setAttribute("style", SR_ONLY_STYLE);
+    const polite = document.createElement("div");
+    polite.setAttribute("role", "status");
+    polite.setAttribute("aria-live", "polite");
+    polite.setAttribute("aria-atomic", "true");
+    polite.setAttribute("data-live-region", "polite");
+    const assertive = document.createElement("div");
+    assertive.setAttribute("role", "alert");
+    assertive.setAttribute("aria-live", "assertive");
+    assertive.setAttribute("aria-atomic", "true");
+    assertive.setAttribute("data-live-region", "assertive");
+    host.appendChild(polite);
+    host.appendChild(assertive);
+    document.body.appendChild(host);
+    this._hostEl = host;
+    this._politeEl = polite;
+    this._assertiveEl = assertive;
+    return true;
+  }
+  announce(rawMessage, scope, options = {}) {
+    const message = rawMessage.trim();
+    if (!message) {
+      return;
+    }
+    if (!this.ensureMounted()) {
+      return;
+    }
+    const politeness = options.politeness ?? "polite";
+    const phase = options.phase ?? (politeness === "assertive" ? "error" : "info");
+    if (politeness === "assertive") {
+      const dedupeMs = options.dedupeMs ?? DEFAULT_ASSERTIVE_DEDUPE_MS;
+      const now = Date.now();
+      const prev = this._lastAssertiveByScope.get(scope);
+      const pendingPolite = this._pendingPoliteByScope.get(scope);
+      if (pendingPolite) {
+        clearTimeout(pendingPolite.timer);
+        this._pendingPoliteByScope.delete(scope);
+      }
+      if (prev && prev.message === message && now - prev.timestamp < dedupeMs) {
+        return;
+      }
+      this._lastAssertiveByScope.set(scope, { message, timestamp: now });
+      this._commitToRegion("assertive", message);
+      return;
+    }
+    const coalesceMs = options.coalesceMs ?? DEFAULT_POLITE_COALESCE_MS;
+    const existing = this._pendingPoliteByScope.get(scope);
+    if (existing) {
+      clearTimeout(existing.timer);
+    }
+    if (coalesceMs <= 0) {
+      this._flushPolite(scope, message, phase);
+      return;
+    }
+    const timer = setTimeout(() => {
+      this._pendingPoliteByScope.delete(scope);
+      this._flushPolite(scope, message, phase);
+    }, coalesceMs);
+    this._pendingPoliteByScope.set(scope, { message, phase, timer });
+  }
+  _flushPolite(scope, message, phase) {
+    const now = Date.now();
+    const prev = this._lastPoliteByScope.get(scope);
+    if (prev && phase === "loading" && prev.phase === "loading" && now - prev.timestamp < DEFAULT_ASSERTIVE_DEDUPE_MS) {
+      return;
+    }
+    this._lastPoliteByScope.set(scope, { message, phase, timestamp: now });
+    this._commitToRegion("polite", message);
+  }
+  /**
+   * Clears the region first and writes the text on the next animation frame
+   * so repeated identical announcements reliably re-trigger screen reader speech.
+   */
+  _commitToRegion(politeness, message) {
+    const region = politeness === "assertive" ? this._assertiveEl : this._politeEl;
+    if (!region) {
+      return;
+    }
+    const activeFrame = this._frameHandles[politeness];
+    if (activeFrame) {
+      activeFrame.cancel();
+      this._frameHandles[politeness] = null;
+    }
+    region.textContent = "";
+    this._frameHandles[politeness] = scheduleNextFrame(() => {
+      this._frameHandles[politeness] = null;
+      region.textContent = message;
+    });
+  }
+  resetForTesting() {
+    for (const entry of this._pendingPoliteByScope.values()) {
+      clearTimeout(entry.timer);
+    }
+    this._pendingPoliteByScope.clear();
+    this._lastPoliteByScope.clear();
+    this._lastAssertiveByScope.clear();
+    if (this._frameHandles.polite) {
+      this._frameHandles.polite.cancel();
+      this._frameHandles.polite = null;
+    }
+    if (this._frameHandles.assertive) {
+      this._frameHandles.assertive.cancel();
+      this._frameHandles.assertive = null;
+    }
+    if (this._hostEl && typeof this._hostEl.remove === "function") {
+      this._hostEl.remove();
+    }
+    this._hostEl = null;
+    this._politeEl = null;
+    this._assertiveEl = null;
+    this._domContentLoadedBound = false;
+  }
+};
+var sharedManager = new LiveRegionManager();
+function resolveDefaultPipelineScope(host) {
+  const maybeEl = host;
+  if (typeof maybeEl?.closest === "function") {
+    const displayRoot = maybeEl.closest("lens-display, a2ui-display");
+    if (displayRoot) {
+      return displayRoot;
+    }
+    const lensRoot = maybeEl.closest("rdf-lens");
+    if (lensRoot) {
+      return lensRoot;
+    }
+  }
+  return host;
+}
+var LiveRegionController = class {
+  constructor(host, options = {}) {
+    this._host = host;
+    this._options = options;
+    host.addController(this);
+  }
+  hostConnected() {
+    sharedManager.ensureMounted();
+  }
+  hostDisconnected() {
+  }
+  announce(message, options = {}) {
+    const scope = options.scope ?? this._options.resolveScope?.() ?? resolveDefaultPipelineScope(this._host);
+    sharedManager.announce(message, scope, {
+      ...options,
+      coalesceMs: options.coalesceMs ?? this._options.politeCoalesceMs,
+      dedupeMs: options.dedupeMs ?? this._options.assertiveDedupeMs
+    });
+  }
+  announcePolite(message, options = {}) {
+    this.announce(message, { ...options, politeness: "polite" });
+  }
+  announceAssertive(message, options = {}) {
+    this.announce(message, { ...options, politeness: "assertive" });
+  }
+};
+
 // src/rdf-webcomponents/components/link-orchestration.ts
 var ORCHESTRATED_ATTR = "data-orchestrated";
 var ORCHESTRATOR_OWNER_ATTR = "data-orchestrator-owner";
@@ -586,6 +826,7 @@ var LinkOrchestration = class extends i4 {
     this._resolvedConfig = { rules: [] };
     this._configOverride = null;
     this._isConnected = false;
+    this._liveRegion = new LiveRegionController(this);
   }
   static get observedAttributes() {
     return ["config-src", "debounce-ms", "max-concurrent-pipelines", "allow-recursive"];
@@ -925,6 +1166,11 @@ var LinkOrchestration = class extends i4 {
   async _processMatch(link, rule) {
     const decorators = this._resolveDecorators(rule);
     const contentType = rule.overrideContentType || this._detectContentType(link);
+    const linkLabel = link.textContent?.replace(/\s+/g, " ").trim() || link.getAttribute("aria-label") || link.href;
+    this._liveRegion.announcePolite(`Loading linked RDF data for ${linkLabel}...`, {
+      phase: "loading",
+      scope: link
+    });
     this._emitEvent("orchestrator-link-loading", {
       ownerId: this._ownerId,
       href: link.href,
@@ -951,6 +1197,10 @@ var LinkOrchestration = class extends i4 {
     try {
       const staged = await this._createStagedPipeline(link, rule);
       this._commitPipeline(link, record, staged, decorators, contentType);
+      this._liveRegion.announcePolite(`Linked RDF content ready for ${linkLabel}.`, {
+        phase: "ready",
+        scope: link
+      });
       this._emitEvent("orchestrator-link-ready", {
         ownerId: this._ownerId,
         href: link.href,
@@ -962,11 +1212,19 @@ var LinkOrchestration = class extends i4 {
       link.removeAttribute(ORCHESTRATED_ATTR);
       link.removeAttribute(ORCHESTRATOR_OWNER_ATTR);
       link.removeAttribute(ORCHESTRATOR_STATE_ATTR);
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      this._liveRegion.announceAssertive(
+        `Failed to load linked RDF data for ${linkLabel}: ${errorMessage}`,
+        {
+          phase: "error",
+          scope: link
+        }
+      );
       this._emitEvent("orchestrator-link-error", {
         ownerId: this._ownerId,
         href: link.href,
         ruleId: rule.id,
-        message: error instanceof Error ? error.message : String(error),
+        message: errorMessage,
         phase: "pipeline"
       });
       this._records.delete(link);

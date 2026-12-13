@@ -73,10 +73,24 @@
       display: block;
       margin-bottom: 0.5rem;
     }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
   </style>
 </head>
 <body>
-  <main>
+  <main aria-busy="true">
+    <div id="catalog-status" class="loading" role="status" aria-live="polite" aria-atomic="true"></div>
+    <div id="catalog-error" class="sr-only" role="alert" aria-live="assertive" aria-atomic="true"></div>
     <lens-display
       template="./catalog-template.html"
       config='@prefix drdf: <https://cedricdcc.github.io/RDF-webcomponents/ns/lens-display.ttl#> .
@@ -125,14 +139,31 @@
     function initDebug() {
     console.log('=== RDF Catalog Loader Debug ===');
     
-    // Add loading state
+    // Update persistent live regions and aria-busy without rewriting mainElement.innerHTML
     const mainElement = document.querySelector('main');
-    const loading = document.createElement('div');
-    loading.className = 'loading';
-    loading.textContent = 'Loading catalog...';
-    
-    const originalContent = mainElement.innerHTML;
-    mainElement.innerHTML = loading.outerHTML + originalContent;
+    const statusEl = document.getElementById('catalog-status');
+    const errorEl = document.getElementById('catalog-error');
+    let isLoading = true;
+
+    function setLoadingStatus(message) {
+      isLoading = true;
+      if (mainElement) mainElement.setAttribute('aria-busy', 'true');
+      if (statusEl) {
+        statusEl.className = 'loading';
+        statusEl.textContent = message;
+      }
+    }
+
+    function clearLoadingStatus(announcement) {
+      isLoading = false;
+      if (mainElement) mainElement.setAttribute('aria-busy', 'false');
+      if (statusEl) {
+        statusEl.className = 'sr-only';
+        statusEl.textContent = announcement || '';
+      }
+    }
+
+    setLoadingStatus('Loading catalog...');
 
     // Get all components
     const sourceRdf = document.querySelector('source-rdf');
@@ -225,10 +256,7 @@
 
       rdfLens.addEventListener('shape-processed', (e) => {
         console.log('✅ rdf-lens: Extraction completed', e.detail);
-        const loadingEl = document.querySelector('.loading');
-        if (loadingEl) {
-          loadingEl.remove();
-        }
+        clearLoadingStatus('Catalog loaded.');
       });
 
       rdfLens.addEventListener('shape-error', (e) => {
@@ -247,6 +275,7 @@
     if (lensDisplay) {
       lensDisplay.addEventListener('render-complete', (e) => {
         console.log('🎨 lens-display: Rendering completed', e.detail);
+        clearLoadingStatus('Catalog rendered.');
       });
 
       lensDisplay.addEventListener('render-error', (e) => {
@@ -256,18 +285,20 @@
     }
 
     function showError(message) {
-      const loadingEl = document.querySelector('.loading');
-      const errorDiv = document.createElement('div');
-      errorDiv.className = 'error';
-      errorDiv.innerHTML = `<strong>Error:</strong> ${message}`;
-      mainElement.insertBefore(errorDiv, mainElement.firstChild);
-      if (loadingEl) loadingEl.remove();
+      clearLoadingStatus('');
+      if (errorEl) {
+        errorEl.className = 'error';
+        errorEl.textContent = '';
+        const strong = document.createElement('strong');
+        strong.textContent = 'Error:';
+        errorEl.appendChild(strong);
+        errorEl.appendChild(document.createTextNode(` ${message}`));
+      }
     }
 
     // Timeout fallback
     setTimeout(() => {
-      const loadingEl = document.querySelector('.loading');
-      if (loadingEl) {
+      if (isLoading) {
         console.warn('⏱️ Timeout: Components took too long to load');
         console.log('Check browser console above for specific errors');
         

@@ -7,6 +7,8 @@ import { ArrowLeft, Workflow, Info } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { useLiveAnnouncer } from '@/components/a11y/live-announcer';
 
 const rawBasePath = process.env.NEXT_PUBLIC_BASE_PATH?.trim() ?? '';
 const basePath = rawBasePath
@@ -160,6 +162,7 @@ const bodyIframeHtml = `<!DOCTYPE html>
 export default function LinkOrchestrationDocsPage() {
   const [bundleLoaded, setBundleLoaded] = useState(false);
   const [bundleError, setBundleError] = useState(false);
+  const { announceAssertive } = useLiveAnnouncer();
 
   const bodyLiveConfig = useMemo(
     () => ({
@@ -272,7 +275,10 @@ export default function LinkOrchestrationDocsPage() {
         type="module"
         src={`${withBasePath('/rdf-webcomponents.js')}?v=${WEB_COMPONENTS_VERSION}`}
         onLoad={() => setBundleLoaded(true)}
-        onError={() => setBundleError(true)}
+        onError={() => {
+          setBundleError(true);
+          announceAssertive('Failed to load web components bundle.');
+        }}
       />
 
       <header className="border-b bg-white/80 dark:bg-slate-900/80 backdrop-blur-sm sticky top-0 z-50">
@@ -360,7 +366,9 @@ export default function LinkOrchestrationDocsPage() {
                 <p className="mb-2 text-sm font-medium text-slate-900 dark:text-white">Live Output</p>
                 <div id="head-live-output" className="rounded-md border bg-white/70 dark:bg-slate-900/60 p-3 min-h-24">
                   {bundleError ? (
-                    <p className="text-xs text-red-600">Failed to load web components bundle.</p>
+                    <Alert variant="destructive" className="py-2">
+                      <AlertDescription className="text-xs">Failed to load web components bundle.</AlertDescription>
+                    </Alert>
                   ) : (
                     <>
                       <p className="text-xs text-slate-600 dark:text-slate-400 mb-2">
@@ -388,7 +396,9 @@ export default function LinkOrchestrationDocsPage() {
                 <p className="mb-2 text-sm font-medium text-slate-900 dark:text-white">Live Output</p>
                 <div className="rounded-md border bg-white/70 dark:bg-slate-900/60 p-3 min-h-24">
                   {bundleError ? (
-                    <p className="text-xs text-red-600">Failed to load web components bundle.</p>
+                    <Alert variant="destructive" className="py-2">
+                      <AlertDescription className="text-xs">Failed to load web components bundle.</AlertDescription>
+                    </Alert>
                   ) : (
                     <div id="body-live-output-host">
                       <div id="body-live-output-scope">

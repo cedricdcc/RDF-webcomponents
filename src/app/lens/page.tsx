@@ -8,6 +8,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import Link from 'next/link';
 import { ArrowLeft, Zap, Copy, Check, ExternalLink } from 'lucide-react';
 import { useState } from 'react';
+import { useLiveAnnouncer } from '@/components/a11y/live-announcer';
 
 const attributes = [
   { name: 'config', type: 'string', description: 'Inline RDF config using the rdf-lens vocabulary' },
@@ -183,10 +184,12 @@ const resultExample = `[
 
 export default function RdfLensDocs() {
   const [copied, setCopied] = useState<string | null>(null);
+  const { announcePolite } = useLiveAnnouncer();
 
   const copyToClipboard = (text: string, id: string) => {
     navigator.clipboard.writeText(text);
     setCopied(id);
+    announcePolite(`Copied ${id} example to clipboard.`);
     setTimeout(() => setCopied(null), 2000);
   };
 

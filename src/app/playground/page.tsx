@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useLiveAnnouncer } from '@/components/a11y/live-announcer';
 
 const rawBasePath = process.env.NEXT_PUBLIC_BASE_PATH?.trim() ?? '';
 const basePath = rawBasePath
@@ -646,6 +647,7 @@ const examples: Example[] = [
 // ---------------------------------------------------------------------------
 function ExampleCard({ example }: { example: Example }) {
   const [copied, setCopied] = useState(false);
+  const { announcePolite } = useLiveAnnouncer();
 
   const generateCompleteHtml = () => {
     return `<!DOCTYPE html>
@@ -684,6 +686,7 @@ function ExampleCard({ example }: { example: Example }) {
   const handleCopy = () => {
     navigator.clipboard.writeText(generateCompleteHtml());
     setCopied(true);
+    announcePolite(`Copied ${example.title} HTML to clipboard.`);
     setTimeout(() => setCopied(false), 2000);
   };
 
@@ -696,6 +699,7 @@ function ExampleCard({ example }: { example: Example }) {
     link.download = `${example.id}-example.html`;
     link.click();
     URL.revokeObjectURL(url);
+    announcePolite(`Downloaded ${example.id}-example.html.`);
   };
 
   return (

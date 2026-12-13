@@ -25,6 +25,7 @@ import {
   parseSourceRdfConfigRdf,
   validateSourceRdfConfig,
 } from './source-rdf-config';
+import { LiveRegionController } from '../core/a11y/live-region-controller';
 
 type ParsedConfigResult = {
   config: SourceRdfConfig;
@@ -117,6 +118,7 @@ export class SourceRdf extends LitElement implements SourceRdfProps {
   private _error: string | null = null;
   private _cacheKey = '';
   private _discovery: WrxDiscoveryMetadata | null = null;
+  private _liveRegion = new LiveRegionController(this);
 
   get quads(): SerializedQuad[] {
     return this._quads;
@@ -181,7 +183,7 @@ export class SourceRdf extends LitElement implements SourceRdfProps {
       <slot name="loading" ?hidden=${!this._loading}>
         ${this._loading
           ? html`
-              <div class="source-rdf-loading">Loading RDF data...</div>
+              <div class="source-rdf-loading" aria-busy="true">Loading RDF data...</div>
             `
           : ''}
       </slot>
@@ -201,12 +203,23 @@ export class SourceRdf extends LitElement implements SourceRdfProps {
     `;
   }
 
+  private _setLoadingState(loading: boolean): void {
+    this._loading = loading;
+    if (loading) {
+      this.setAttribute('aria-busy', 'true');
+    } else {
+      this.removeAttribute('aria-busy');
+    }
+  }
+
   private async _fetchData(): Promise<void> {
-    this._loading = true;
+    this._setLoadingState(true);
     this._error = null;
     this._quads = [];
 
+    this._liveRegion.announcePolite('Loading RDF data...', { phase: 'loading' });
     this._emitEvent('triplestore-loading', { phase: 'fetch' });
+    this.requestUpdate();
 
     try {
       const resolvedConfig = await this._resolveConfig();
@@ -286,7 +299,7 @@ export class SourceRdf extends LitElement implements SourceRdfProps {
       }
 
       this._cacheKey = `${sourceUrl}|${strategy}|${merged.discoveryMode ?? 'first'}|${merged.subject ?? ''}`;
-      this._loading = false;
+      this._setLoadingState(false);
 
       const eventDetail: TriplestoreReadyEvent = {
         quadCount: this._quads.length,
@@ -296,10 +309,19 @@ export class SourceRdf extends LitElement implements SourceRdfProps {
         discovery: this._discovery ?? undefined,
       };
 
+      if (this._quads.length === 0) {
+        this._liveRegion.announcePolite('No RDF data found.', { phase: 'empty' });
+      } else {
+        this._liveRegion.announcePolite(
+          `Loaded ${this._quads.length} RDF ${this._quads.length === 1 ? 'triple' : 'triples'}.`,
+          { phase: 'ready' },
+        );
+      }
+
       this._emitEvent('triplestore-ready', eventDetail);
       this.requestUpdate();
     } catch (error) {
-      this._loading = false;
+      this._setLoadingState(false);
       this._error = error instanceof Error ? error.message : String(error);
 
       const eventDetail: RdfErrorEvent = {
@@ -307,6 +329,10 @@ export class SourceRdf extends LitElement implements SourceRdfProps {
         phase: 'fetch',
         error: error instanceof Error ? error : undefined,
       };
+
+      this._liveRegion.announceAssertive(`Error loading RDF data: ${this._error}`, {
+        phase: 'error',
+      });
 
       this._emitEvent('triplestore-error', eventDetail);
       this.requestUpdate();

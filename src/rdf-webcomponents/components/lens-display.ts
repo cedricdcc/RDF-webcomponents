@@ -40,6 +40,22 @@ import {
 import { applyTemplatePipes, evaluateIfCondition } from './template-pipes';
 import { registerUiSdkComponents } from './ui-sdk-runtime';
 import { UI_SDK_THEME_CSS } from './ui-sdk-theme';
+import { LiveRegionController } from '../core/a11y/live-region-controller';
+
+/**
+ * Determines whether `<lens-display>` should show its empty state slot.
+ * Empty state is visible only when data is missing or an empty array and
+ * no loading or error state is active.
+ */
+export function shouldShowLensDisplayEmptyState(
+  data: unknown,
+  loading: boolean,
+  error: string | null,
+  configError: string | null,
+): boolean {
+  const isEmpty = !data || (Array.isArray(data) && data.length === 0);
+  return isEmpty && !loading && !error && !configError;
+}
 import DOMPurify from 'isomorphic-dompurify';
 
 // Auto-register @ui-sdk/web components when running in a browser context
@@ -599,6 +615,8 @@ export class LensDisplay extends LitElement implements LensDisplayProps {
 
   private _engine = new TemplateEngine();
 
+  private _liveRegion = new LiveRegionController(this);
+
   // ===========================================================================
   // Public API
   // ===========================================================================
@@ -695,8 +713,16 @@ export class LensDisplay extends LitElement implements LensDisplayProps {
       containerClasses[this._resolvedConfig.class] = true;
     }
 
+    const hasError = Boolean(this._configError || this._error);
+    const showEmpty = shouldShowLensDisplayEmptyState(
+      this._data,
+      this._loading,
+      this._error,
+      this._configError,
+    );
+
     return html`
-      <div class=${classMap(containerClasses)}>
+      <div class=${classMap(containerClasses)} aria-busy=${this._loading ? 'true' : 'false'}>
         <slot name="loading" ?hidden=${!this._loading}>
           ${this._loading ? html`
             <div class="rdf-loading">
@@ -705,8 +731,8 @@ export class LensDisplay extends LitElement implements LensDisplayProps {
           ` : ''}
         </slot>
         
-        <slot name="error" ?hidden=${!(this._configError || this._error)}>
-          ${(this._configError || this._error) ? html`
+        <slot name="error" ?hidden=${!hasError}>
+          ${hasError ? html`
             <div class="rdf-error">
               <strong>Render Error</strong>
               <p>${this._configError || this._error}</p>
@@ -714,8 +740,8 @@ export class LensDisplay extends LitElement implements LensDisplayProps {
           ` : ''}
         </slot>
         
-        <slot name="empty" ?hidden=${!this._data || (Array.isArray(this._data) && this._data.length === 0)}>
-          ${(!this._data || (Array.isArray(this._data) && this._data.length === 0)) && !this._loading && !this._error ? html`
+        <slot name="empty" ?hidden=${!showEmpty}>
+          ${showEmpty ? html`
             <div class="rdf-empty">
               No data to display
             </div>
@@ -724,7 +750,7 @@ export class LensDisplay extends LitElement implements LensDisplayProps {
         
         ${this._renderedHtml ? unsafeHTML(this._renderedHtml) : ''}
         
-        <slot ?hidden=${this._loading || !!(this._configError || this._error)}></slot>
+        <slot ?hidden=${this._loading || hasError}></slot>
       </div>
     `;
   }
@@ -733,6 +759,15 @@ export class LensDisplay extends LitElement implements LensDisplayProps {
   // Private Methods
   // ===========================================================================
 
+  private _setLoadingState(loading: boolean): void {
+    this._loading = loading;
+    if (loading) {
+      this.setAttribute('aria-busy', 'true');
+    } else {
+      this.removeAttribute('aria-busy');
+    }
+  }
+
   private async _loadTemplate(): Promise<void> {
     if (!this.template) {
       // Use the single default key/value template
@@ -740,12 +775,13 @@ export class LensDisplay extends LitElement implements LensDisplayProps {
       return;
     }
 
-    this._loading = true;
+    this._setLoadingState(true);
     this._error = null;
+    this._liveRegion.announcePolite('Rendering template...', { phase: 'loading' });
 
     try {
       this._templateContent = await this._engine.loadTemplate(this.template);
-      this._loading = false;
+      this._setLoadingState(false);
       console.log(`[lens-display] template loaded from ${this.template} (${this._templateContent.length} chars)`);
 
       // Re-render when data is already available and template finishes loading.
@@ -754,8 +790,9 @@ export class LensDisplay extends LitElement implements LensDisplayProps {
       }
       this.requestUpdate();
     } catch (error) {
-      this._loading = false;
+      this._setLoadingState(false);
       this._error = error instanceof Error ? error.message : String(error);
+      this._liveRegion.announceAssertive(`Render error: ${this._error}`, { phase: 'error' });
       this._emitEvent('render-error', {
         message: this._error,
         phase: 'render',
@@ -783,6 +820,9 @@ export class LensDisplay extends LitElement implements LensDisplayProps {
     } catch (error) {
       this._configError = error instanceof Error ? error.message : String(error);
       this._renderedHtml = '';
+      this._liveRegion.announceAssertive(`Render configuration error: ${this._configError}`, {
+        phase: 'error',
+      });
       this._emitEvent('render-error', {
         message: this._configError,
         phase: 'config',
@@ -825,7 +865,14 @@ export class LensDisplay extends LitElement implements LensDisplayProps {
   }
 
   private _renderData(): void {
-    if (!this._data || !this._templateContent) {
+    if (!this._data || (Array.isArray(this._data) && this._data.length === 0)) {
+      this._renderedHtml = '';
+      this._liveRegion.announcePolite('No data to display.', { phase: 'empty' });
+      this.requestUpdate();
+      return;
+    }
+
+    if (!this._templateContent) {
       console.warn('[lens-display] _renderData called but missing data or template',
         { hasData: !!this._data, templateLength: this._templateContent.length });
       return;
@@ -869,6 +916,14 @@ export class LensDisplay extends LitElement implements LensDisplayProps {
         duration: Date.now() - startTime,
       };
 
+      const itemCount = Array.isArray(this._data) ? this._data.length : 1;
+      this._liveRegion.announcePolite(
+        Array.isArray(this._data)
+          ? `Rendered ${itemCount} ${itemCount === 1 ? 'item' : 'items'}.`
+          : 'Content rendered.',
+        { phase: 'ready' },
+      );
+
       this._emitEvent('render-complete', eventDetail);
       this.requestUpdate();
 
@@ -876,6 +931,7 @@ export class LensDisplay extends LitElement implements LensDisplayProps {
       console.error('[lens-display] render error:', error);
       console.groupEnd();
       this._error = error instanceof Error ? error.message : String(error);
+      this._liveRegion.announceAssertive(`Render error: ${this._error}`, { phase: 'error' });
       this._emitEvent('render-error', {
         message: this._error,
         phase: 'render',

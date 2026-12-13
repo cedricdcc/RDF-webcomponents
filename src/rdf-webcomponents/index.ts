@@ -105,6 +105,7 @@ export { CacheManager, LRUCache, LocalStorageCache, IndexedDBCache } from './cor
 export { WorkerMessenger, WorkerMessageHandler } from './core/protocol';
 export { parseRdf, detectFormat, getAcceptHeader } from './core/worker/parsers';
 export { SparqlClient } from './core/worker/sparql';
+export { LiveRegionController, ensureLiveRegionsMounted } from './core/a11y/live-region-controller';
 
 // ============================================================================
 // Auto-Registration

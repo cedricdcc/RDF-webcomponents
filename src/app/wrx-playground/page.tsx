@@ -30,6 +30,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { useLiveAnnouncer } from '@/components/a11y/live-announcer';
 import {
   GeminiClient,
   DEFAULT_MODEL_CANDIDATES,
@@ -266,6 +268,7 @@ export default function WrxA2uiPlaygroundPage() {
 
   // Copy states
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const { announcePolite, announceAssertive } = useLiveAnnouncer();
 
   const sourceRef = useRef<SourceRdfElement | null>(null);
   const a2uiRef = useRef<A2uiDisplayElement | null>(null);
@@ -329,8 +332,10 @@ export default function WrxA2uiPlaygroundPage() {
 
     const onTriplestoreError = (event: Event) => {
       const detail = (event as CustomEvent<{ message?: string }>).detail;
+      const message = detail?.message ?? 'Failed to fetch or parse RDF.';
       setLoading(false);
-      setErrorMsg(detail?.message ?? 'Failed to fetch or parse RDF.');
+      setErrorMsg(message);
+      announceAssertive(`Discovery error: ${message}`);
     };
 
     const onA2uiReady = (event: Event) => {
@@ -391,14 +396,19 @@ export default function WrxA2uiPlaygroundPage() {
       const parsed = JSON.parse(a2uiJsonText);
       const validation = validateA2uiMessagesAgainstCatalog(parsed);
       if (!validation.valid) {
-        setA2uiJsonError(validation.errors[0] || 'Invalid A2UI payload.');
+        const message = validation.errors[0] || 'Invalid A2UI payload.';
+        setA2uiJsonError(message);
+        announceAssertive(`Validation error: ${message}`);
         return;
       }
       setA2uiJsonError(null);
       setIsCustomA2ui(true);
       a2uiRef.current?.setA2uiMessages?.(parsed);
+      announcePolite('Applied custom A2UI JSON layout.');
     } catch (err) {
-      setA2uiJsonError(err instanceof Error ? err.message : 'Invalid JSON.');
+      const message = err instanceof Error ? err.message : 'Invalid JSON.';
+      setA2uiJsonError(message);
+      announceAssertive(`JSON validation error: ${message}`);
     }
   };
 
@@ -407,12 +417,14 @@ export default function WrxA2uiPlaygroundPage() {
     setAiFeedback(null);
     setA2uiJsonError(null);
     a2uiRef.current?.resetToSynthesized?.();
+    announcePolite('Reset A2UI layout to automatic synthesis.');
   };
 
   const handleAiRefine = async () => {
     if (!analysis) return;
     setAiGenerating(true);
     setAiFeedback(null);
+    announcePolite('Generating AI-refined A2UI layout...');
     if (geminiKey.trim()) {
       GeminiClient.setStoredApiKey(geminiKey.trim());
     }
@@ -431,13 +443,17 @@ export default function WrxA2uiPlaygroundPage() {
     a2uiRef.current?.setA2uiMessages?.(result.messages);
 
     if (result.usedFallback && result.validationErrors.length > 0) {
-      setAiFeedback(
-        `Fell back to deterministic synthesis (${result.validationErrors[0]})`,
-      );
+      const feedback = `Fell back to deterministic synthesis (${result.validationErrors[0]})`;
+      setAiFeedback(feedback);
+      announcePolite(feedback);
     } else if (result.usedFallback) {
-      setAiFeedback(`Synthesized locally using ${result.modelUsed}.`);
+      const feedback = `Synthesized locally using ${result.modelUsed}.`;
+      setAiFeedback(feedback);
+      announcePolite(feedback);
     } else {
-      setAiFeedback(`Applied AI-refined A2UI surface via ${result.modelUsed}.`);
+      const feedback = `Applied AI-refined A2UI surface via ${result.modelUsed}.`;
+      setAiFeedback(feedback);
+      announcePolite(feedback);
     }
   };
 
@@ -498,9 +514,16 @@ ${inner}
     try {
       await navigator.clipboard.writeText(text);
       setCopiedId(id);
+      announcePolite(
+        id === 'html'
+          ? 'Copied standalone HTML to clipboard.'
+          : id === 'a2ui-json'
+            ? 'Copied A2UI JSON to clipboard.'
+            : 'Copied to clipboard.',
+      );
       setTimeout(() => setCopiedId(null), 2000);
     } catch {
-      // Ignore clipboard failures
+      announceAssertive('Failed to copy to clipboard.');
     }
   };
 
@@ -521,7 +544,10 @@ ${inner}
         src={bundleUrl}
         strategy="afterInteractive"
         onLoad={() => setBundleLoaded(true)}
-        onError={() => setBundleError(true)}
+        onError={() => {
+          setBundleError(true);
+          announceAssertive(`Failed to load ${bundleUrl}.`);
+        }}
       />
 
       <header className="border-b bg-white/85 dark:bg-slate-900/85 backdrop-blur-sm sticky top-0 z-40">
@@ -565,12 +591,12 @@ ${inner}
 
       <main className="container mx-auto px-4 py-6 space-y-6">
         {bundleError && (
-          <Card className="border-red-300 bg-red-50">
-            <CardContent className="pt-4 text-sm text-red-700 flex items-center gap-2">
-              <AlertCircle className="h-4 w-4 shrink-0" />
+          <Alert variant="destructive" className="border-red-300 bg-red-50 text-red-700">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <AlertDescription className="text-sm text-red-700">
               Failed to load <code>{bundleUrl}</code>. Run <code>npm run build:webcomponents</code>.
-            </CardContent>
-          </Card>
+            </AlertDescription>
+          </Alert>
         )}
 
         {/* Top URI & wrx Control Bar */}
@@ -898,10 +924,10 @@ ${inner}
             )}
 
             {errorMsg && (
-              <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700 flex items-center gap-2">
+              <Alert variant="destructive" className="border-red-200 bg-red-50 p-3 text-xs text-red-700">
                 <AlertCircle className="h-4 w-4 shrink-0" />
-                <span>{errorMsg}</span>
-              </div>
+                <AlertDescription className="text-xs text-red-700">{errorMsg}</AlertDescription>
+              </Alert>
             )}
 
             {bundleLoaded ? (
@@ -1046,7 +1072,13 @@ ${inner}
                   <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                     wrx Pipeline Logs ({discovery?.logs.length ?? 0})
                   </h4>
-                  <pre className="rounded-lg bg-slate-900 text-slate-100 p-3 text-[11px] max-h-48 overflow-y-auto">
+                  <pre
+                    role="log"
+                    aria-live="polite"
+                    aria-relevant="additions"
+                    aria-label="wrx Pipeline Logs"
+                    className="rounded-lg bg-slate-900 text-slate-100 p-3 text-[11px] max-h-48 overflow-y-auto"
+                  >
                     {discovery?.logs.length
                       ? discovery.logs
                           .map((l) => `[${l.level.toUpperCase()}] ${l.msg}`)
@@ -1174,9 +1206,9 @@ ${inner}
                   </div>
                 </div>
                 {a2uiJsonError && (
-                  <div className="rounded border border-red-200 bg-red-50 p-2 text-xs text-red-700">
-                    {a2uiJsonError}
-                  </div>
+                  <Alert variant="destructive" className="rounded border-red-200 bg-red-50 p-2 text-xs text-red-700">
+                    <AlertDescription className="text-xs text-red-700">{a2uiJsonError}</AlertDescription>
+                  </Alert>
                 )}
                 <Textarea
                   value={a2uiJsonText}

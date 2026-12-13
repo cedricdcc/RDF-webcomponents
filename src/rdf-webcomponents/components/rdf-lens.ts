@@ -35,6 +35,7 @@ import {
   parseRdfLensConfigRdf,
   validateRdfLensConfig,
 } from './rdf-lens-config';
+import { LiveRegionController } from '../core/a11y/live-region-controller';
 
 // ============================================================================
 // Component Definition
@@ -110,6 +111,7 @@ export class RdfLens extends LitElement implements RdfLensProps {
   private _error: string | null = null;
   private _shapesLoaded = false;
   private _resolvedConfig: RdfLensConfig = {};
+  private _liveRegion = new LiveRegionController(this);
 
   // ===========================================================================
   // Public API
@@ -175,7 +177,7 @@ export class RdfLens extends LitElement implements RdfLensProps {
     return html`
       <slot name="loading" ?hidden=${!this._loading}>
         ${this._loading ? html`
-          <div class="rdf-lens-loading">
+          <div class="rdf-lens-loading" aria-busy="true">
             Extracting data from shapes...
           </div>
         ` : ''}
@@ -198,10 +200,21 @@ export class RdfLens extends LitElement implements RdfLensProps {
   // Private Methods
   // ===========================================================================
 
+  private _setLoadingState(loading: boolean): void {
+    this._loading = loading;
+    if (loading) {
+      this.setAttribute('aria-busy', 'true');
+    } else {
+      this.removeAttribute('aria-busy');
+    }
+  }
+
   private async _loadShapes(shapeFile: string): Promise<void> {
-    this._loading = true;
+    this._setLoadingState(true);
     this._error = null;
+    this._liveRegion.announcePolite('Loading SHACL shapes...', { phase: 'loading' });
     this._emitEvent('shape-loading', { phase: 'fetch' });
+    this.requestUpdate();
     
     try {
       const response = await fetch(shapeFile);
@@ -214,7 +227,7 @@ export class RdfLens extends LitElement implements RdfLensProps {
       await this._parseShapesContent(content, shapeFile);
       
     } catch (error) {
-      this._loading = false;
+      this._setLoadingState(false);
       this._error = error instanceof Error ? error.message : String(error);
       
       const eventDetail: RdfErrorEvent = {
@@ -223,19 +236,25 @@ export class RdfLens extends LitElement implements RdfLensProps {
         error: error instanceof Error ? error : undefined,
       };
       
+      this._liveRegion.announceAssertive(`Error extracting data: ${this._error}`, {
+        phase: 'error',
+      });
       this._emitEvent('shape-error', eventDetail);
       this.requestUpdate();
     }
   }
 
   private async _parseInlineShapes(shapes: string): Promise<void> {
-    this._loading = true;
+    this._setLoadingState(true);
     
     try {
       await this._parseShapesContent(shapes, 'inline');
     } catch (error) {
-      this._loading = false;
+      this._setLoadingState(false);
       this._error = error instanceof Error ? error.message : String(error);
+      this._liveRegion.announceAssertive(`Error extracting data: ${this._error}`, {
+        phase: 'error',
+      });
       this._emitEvent('shape-error', {
         message: this._error,
         phase: 'shape',
@@ -264,8 +283,11 @@ export class RdfLens extends LitElement implements RdfLensProps {
         await this._parseInlineShapes(this._resolvedConfig.shapes);
       }
     } catch (error) {
-      this._loading = false;
+      this._setLoadingState(false);
       this._error = error instanceof Error ? error.message : String(error);
+      this._liveRegion.announceAssertive(`Error extracting data: ${this._error}`, {
+        phase: 'error',
+      });
       this._emitEvent('shape-error', {
         message: this._error,
         phase: 'config',
@@ -339,7 +361,7 @@ export class RdfLens extends LitElement implements RdfLensProps {
           console.log(`[rdf-lens] shapes parsed: ${quads.length} quads | dataQuads already available: ${this._quads.length}`);
           this._shapeQuads = quads;
           this._shapesLoaded = true;
-          this._loading = false;
+          this._setLoadingState(false);
           this._emitEvent('shapes-loaded', { count: quads.length });
           this.requestUpdate();
 
@@ -357,9 +379,11 @@ export class RdfLens extends LitElement implements RdfLensProps {
   private async _extractData(): Promise<void> {
     if (this._quads.length === 0 || this._shapeQuads.length === 0) return;
     
-    this._loading = true;
+    this._setLoadingState(true);
     this._error = null;
+    this._liveRegion.announcePolite('Extracting data from shapes...', { phase: 'loading' });
     this._emitEvent('extraction-start', {});
+    this.requestUpdate();
     
     const startTime = Date.now();
     
@@ -368,7 +392,7 @@ export class RdfLens extends LitElement implements RdfLensProps {
       const result = await this._executeLens();
       
       this._data = result.data;
-      this._loading = false;
+      this._setLoadingState(false);
       
       const eventDetail: ShapeProcessedEvent = {
         data: result.data,
@@ -377,11 +401,20 @@ export class RdfLens extends LitElement implements RdfLensProps {
         duration: Date.now() - startTime,
       };
       
+      if (result.count === 0) {
+        this._liveRegion.announcePolite('No matching RDF items extracted.', { phase: 'empty' });
+      } else {
+        this._liveRegion.announcePolite(
+          `Extracted ${result.count} RDF ${result.count === 1 ? 'item' : 'items'}.`,
+          { phase: 'ready' },
+        );
+      }
+
       this._emitEvent('shape-processed', eventDetail);
       this.requestUpdate();
       
     } catch (error) {
-      this._loading = false;
+      this._setLoadingState(false);
       this._error = error instanceof Error ? error.message : String(error);
       
       const eventDetail: RdfErrorEvent = {
@@ -390,6 +423,9 @@ export class RdfLens extends LitElement implements RdfLensProps {
         error: error instanceof Error ? error : undefined,
       };
       
+      this._liveRegion.announceAssertive(`Error extracting data: ${this._error}`, {
+        phase: 'error',
+      });
       this._emitEvent('shape-error', eventDetail);
       this.requestUpdate();
     }

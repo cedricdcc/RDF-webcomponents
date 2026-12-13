@@ -1,5 +1,6 @@
 import { LitElement, html, css } from 'lit';
 import { customElement } from 'lit/decorators.js';
+import { LiveRegionController } from '../core/a11y/live-region-controller';
 
 type LinkContentType = 'text' | 'image';
 
@@ -140,6 +141,7 @@ export class LinkOrchestration extends LitElement {
   private _resolvedConfig: LinkOrchestrationConfig = { rules: [] };
   private _configOverride: LinkOrchestrationConfig | null = null;
   private _isConnected = false;
+  private _liveRegion = new LiveRegionController(this);
 
   set config(value: LinkOrchestrationConfig | null) {
     this._configOverride = value;
@@ -547,6 +549,15 @@ export class LinkOrchestration extends LitElement {
   private async _processMatch(link: HTMLAnchorElement, rule: LinkOrchestrationRule): Promise<void> {
     const decorators = this._resolveDecorators(rule);
     const contentType = rule.overrideContentType || this._detectContentType(link);
+    const linkLabel =
+      link.textContent?.replace(/\s+/g, ' ').trim() ||
+      link.getAttribute('aria-label') ||
+      link.href;
+
+    this._liveRegion.announcePolite(`Loading linked RDF data for ${linkLabel}...`, {
+      phase: 'loading',
+      scope: link,
+    });
 
     this._emitEvent('orchestrator-link-loading', {
       ownerId: this._ownerId,
@@ -580,6 +591,11 @@ export class LinkOrchestration extends LitElement {
       const staged = await this._createStagedPipeline(link, rule);
       this._commitPipeline(link, record, staged, decorators, contentType);
 
+      this._liveRegion.announcePolite(`Linked RDF content ready for ${linkLabel}.`, {
+        phase: 'ready',
+        scope: link,
+      });
+
       this._emitEvent('orchestrator-link-ready', {
         ownerId: this._ownerId,
         href: link.href,
@@ -592,11 +608,20 @@ export class LinkOrchestration extends LitElement {
       link.removeAttribute(ORCHESTRATOR_OWNER_ATTR);
       link.removeAttribute(ORCHESTRATOR_STATE_ATTR);
 
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      this._liveRegion.announceAssertive(
+        `Failed to load linked RDF data for ${linkLabel}: ${errorMessage}`,
+        {
+          phase: 'error',
+          scope: link,
+        },
+      );
+
       this._emitEvent('orchestrator-link-error', {
         ownerId: this._ownerId,
         href: link.href,
         ruleId: rule.id,
-        message: error instanceof Error ? error.message : String(error),
+        message: errorMessage,
         phase: 'pipeline',
       });
 

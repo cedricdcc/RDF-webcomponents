@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   Sparkles,
   Bot,
@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { GeminiStatusUpdate } from '@/lib/gemini/gemini-client';
+import { useLiveAnnouncer } from '@/components/a11y/live-announcer';
 
 interface LlmGenerationViewProps {
   status: GeminiStatusUpdate | null;
@@ -40,8 +41,70 @@ export const LlmGenerationView: React.FC<LlmGenerationViewProps> = ({
   error,
   onDismiss,
 }) => {
+  const { announcePolite, announceAssertive } = useLiveAnnouncer();
+  const prevStepRef = useRef<number | null>(null);
+  const prevFallbackCountRef = useRef<number>(0);
+  const prevCompletedRef = useRef<boolean>(false);
+  const prevErrorRef = useRef<string | null>(null);
+
+  const isCompleted = !isGenerating && !error && activeStepIndex >= 3;
+
+  // Announce discrete generation step transitions (never raw streaming tokens)
+  useEffect(() => {
+    if (!isGenerating) {
+      prevStepRef.current = null;
+      return;
+    }
+    if (prevStepRef.current !== activeStepIndex) {
+      prevStepRef.current = activeStepIndex;
+      const step = GENERATION_STEPS[activeStepIndex];
+      if (step) {
+        announcePolite(
+          `AI generation step ${activeStepIndex + 1} of ${GENERATION_STEPS.length}: ${step.label}.`,
+        );
+      }
+    }
+  }, [isGenerating, activeStepIndex, announcePolite]);
+
+  // Announce model fallback notices
+  useEffect(() => {
+    if (status?.status === 'fallback') {
+      const fromModel = status.previousModel ? ` from ${status.previousModel}` : '';
+      const toModel = status.model ? ` to ${status.model}` : '';
+      announcePolite(`Primary model unavailable. Auto-switched${fromModel}${toModel}.`);
+      prevFallbackCountRef.current = fallbacksTriggered.length;
+      return;
+    }
+
+    if (fallbacksTriggered.length > prevFallbackCountRef.current) {
+      const latestFallback = fallbacksTriggered[fallbacksTriggered.length - 1];
+      announcePolite(`Fallback model active: ${latestFallback}.`);
+      prevFallbackCountRef.current = fallbacksTriggered.length;
+    } else if (fallbacksTriggered.length === 0) {
+      prevFallbackCountRef.current = 0;
+    }
+  }, [status?.status, status?.previousModel, status?.model, fallbacksTriggered, announcePolite]);
+
+  // Announce generation completion per WCAG G199
+  useEffect(() => {
+    if (isCompleted && !prevCompletedRef.current) {
+      announcePolite(
+        `Template synthesized and validated with ${status?.model || 'Gemini Local Synthesizer'}.`,
+      );
+    }
+    prevCompletedRef.current = isCompleted;
+  }, [isCompleted, status?.model, announcePolite]);
+
+  // Announce generation errors assertively
+  useEffect(() => {
+    if (error && error !== prevErrorRef.current) {
+      announceAssertive(`Generation error: ${error}`);
+    }
+    prevErrorRef.current = error ?? null;
+  }, [error, announceAssertive]);
+
   // When completed without error, render a slim compact ribbon so Tab 3 and Tab 4 have maximum room for live preview!
-  if (!isGenerating && !error && activeStepIndex >= 3) {
+  if (isCompleted) {
     return (
       <div className="rounded-lg bg-emerald-50/90 border border-emerald-200 px-3 py-2 text-emerald-900 text-xs flex items-center justify-between shadow-2xs">
         <div className="flex items-center gap-2">
