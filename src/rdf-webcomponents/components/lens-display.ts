@@ -120,11 +120,22 @@ export class TemplateEngine {
             itemContent = itemContent.replace(/\{\{@count\}\}/g, String(itemCount));
 
             if (typeof item !== 'object' || item === null) {
-              // Support {{this | pipe}} for primitive items
-              itemContent = itemContent.replace(/\{\{this\s*\|\s*([^}]+)\}\}/g, (_, pipeChain) =>
-                this.escapeHtml(applyTemplatePipes(item, pipeChain)),
+              // Support {{{this}}}, {{{this | pipe}}}, {{this | pipe}}, and {{this}} for primitive items
+              itemContent = itemContent.replace(
+                /\{\{\{\s*this(?:\s*\|\s*([^}]+))?\s*\}\}\}|(?<!\{)\{\{\s*this(?:\s*\|\s*([^}]+))?\s*\}\}(?!\})/g,
+                (match, triplePipe, doublePipe) => {
+                  if (match.startsWith('{{{')) {
+                    const rendered = triplePipe
+                      ? applyTemplatePipes(item, triplePipe)
+                      : String(item ?? '');
+                    return this.sanitizeHtml(rendered);
+                  }
+                  if (doublePipe) {
+                    return this.escapeHtml(applyTemplatePipes(item, doublePipe));
+                  }
+                  return this.escapeHtml(this.formatTemplateValue(item));
+                },
               );
-              itemContent = itemContent.replace(/\{\{this\}\}/g, String(item));
             }
 
             if (typeof item === 'object' && item !== null) {
@@ -185,13 +196,7 @@ export class TemplateEngine {
       const value = trimmedPath === 'this' ? data : this.getNestedValue(data, trimmedPath);
       const rendered =
         pipes.length > 0 ? applyTemplatePipes(value, pipes.join('|')) : String(value ?? '');
-      return DOMPurify.sanitize(rendered, {
-        CUSTOM_ELEMENT_HANDLING: {
-          tagNameCheck: /^ui-/,
-          attributeNameCheck: /^[a-z0-9-]+$/i,
-          allowCustomizedBuiltInElements: true,
-        },
-      });
+      return this.sanitizeHtml(rendered);
     });
 
     // 7. Handle {{field}} or {{field | pipe}} interpolation
@@ -371,6 +376,19 @@ export class TemplateEngine {
     }
 
     return String(value);
+  }
+
+  /**
+   * Sanitizes HTML while preserving <ui-*> custom elements
+   */
+  private sanitizeHtml(html: string): string {
+    return DOMPurify.sanitize(html, {
+      CUSTOM_ELEMENT_HANDLING: {
+        tagNameCheck: /^ui-/,
+        attributeNameCheck: /^[a-z0-9-]+$/i,
+        allowCustomizedBuiltInElements: true,
+      },
+    });
   }
 
   /**
