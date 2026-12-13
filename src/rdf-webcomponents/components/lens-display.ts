@@ -120,11 +120,22 @@ export class TemplateEngine {
             itemContent = itemContent.replace(/\{\{@count\}\}/g, String(itemCount));
 
             if (typeof item !== 'object' || item === null) {
-              // Support {{this | pipe}} for primitive items
-              itemContent = itemContent.replace(/\{\{this\s*\|\s*([^}]+)\}\}/g, (_, pipeChain) =>
-                this.escapeHtml(applyTemplatePipes(item, pipeChain)),
+              // Support {{{this}}}, {{{this | pipe}}}, {{this | pipe}}, and {{this}} for primitive items
+              itemContent = itemContent.replace(
+                /\{\{\{\s*this(?:\s*\|\s*([^}]+))?\s*\}\}\}|(?<!\{)\{\{\s*this(?:\s*\|\s*([^}]+))?\s*\}\}(?!\})/g,
+                (match, triplePipe, doublePipe) => {
+                  if (match.startsWith('{{{')) {
+                    const rendered = triplePipe
+                      ? applyTemplatePipes(item, triplePipe)
+                      : String(item ?? '');
+                    return sanitizeRenderedHtml(rendered);
+                  }
+                  if (doublePipe) {
+                    return this.escapeHtml(applyTemplatePipes(item, doublePipe));
+                  }
+                  return this.escapeHtml(this.formatTemplateValue(item));
+                },
               );
-              itemContent = itemContent.replace(/\{\{this\}\}/g, String(item));
             }
 
             if (typeof item === 'object' && item !== null) {
