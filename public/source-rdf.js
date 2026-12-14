@@ -27989,6 +27989,246 @@ function buildCbdConstructQuery(subject, depth) {
   return `CONSTRUCT { ${constructLines.join(" ")} } WHERE { ${whereLines.join(" ")} }`;
 }
 
+// src/rdf-webcomponents/core/a11y/live-region-controller.ts
+var HOST_ELEMENT_ID = "rdf-wc-live-regions";
+var DEFAULT_POLITE_COALESCE_MS = 50;
+var DEFAULT_ASSERTIVE_DEDUPE_MS = 500;
+var SR_ONLY_STYLE = [
+  "position: absolute",
+  "width: 1px",
+  "height: 1px",
+  "padding: 0",
+  "margin: -1px",
+  "overflow: hidden",
+  "clip: rect(0, 0, 0, 0)",
+  "white-space: nowrap",
+  "border: 0"
+].join("; ");
+function scheduleNextFrame(callback) {
+  if (typeof requestAnimationFrame === "function") {
+    const id2 = requestAnimationFrame(callback);
+    return {
+      cancel: () => {
+        if (typeof cancelAnimationFrame === "function") {
+          cancelAnimationFrame(id2);
+        }
+      }
+    };
+  }
+  const id = setTimeout(callback, 0);
+  return {
+    cancel: () => clearTimeout(id)
+  };
+}
+var LiveRegionManager = class {
+  constructor() {
+    this._hostEl = null;
+    this._politeEl = null;
+    this._assertiveEl = null;
+    this._pendingPoliteByScope = /* @__PURE__ */ new Map();
+    this._lastPoliteByScope = /* @__PURE__ */ new Map();
+    this._lastAssertiveByScope = /* @__PURE__ */ new Map();
+    this._frameHandles = {
+      polite: null,
+      assertive: null
+    };
+    this._domContentLoadedBound = false;
+  }
+  /**
+   * Lazily mounts persistent polite and assertive live-region containers
+   * directly on `document.body` so Shadow DOM and `display: contents` hosts
+   * never suppress NVDA, JAWS, or VoiceOver announcements.
+   */
+  ensureMounted() {
+    if (typeof document === "undefined") {
+      return false;
+    }
+    if (this._hostEl && this._hostEl.isConnected && this._politeEl && this._assertiveEl) {
+      return true;
+    }
+    if (!document.body) {
+      if (!this._domContentLoadedBound && typeof document.addEventListener === "function") {
+        this._domContentLoadedBound = true;
+        document.addEventListener(
+          "DOMContentLoaded",
+          () => {
+            this._domContentLoadedBound = false;
+            this.ensureMounted();
+          },
+          { once: true }
+        );
+      }
+      return false;
+    }
+    const existing = document.getElementById(HOST_ELEMENT_ID);
+    if (existing) {
+      const existingPolite = existing.querySelector('[data-live-region="polite"]');
+      const existingAssertive = existing.querySelector('[data-live-region="assertive"]');
+      if (existingPolite && existingAssertive) {
+        this._hostEl = existing;
+        this._politeEl = existingPolite;
+        this._assertiveEl = existingAssertive;
+        return true;
+      }
+    }
+    const host = document.createElement("div");
+    host.id = HOST_ELEMENT_ID;
+    host.setAttribute("data-rdf-live-regions", "true");
+    host.setAttribute("style", SR_ONLY_STYLE);
+    const polite = document.createElement("div");
+    polite.setAttribute("role", "status");
+    polite.setAttribute("aria-live", "polite");
+    polite.setAttribute("aria-atomic", "true");
+    polite.setAttribute("data-live-region", "polite");
+    const assertive = document.createElement("div");
+    assertive.setAttribute("role", "alert");
+    assertive.setAttribute("aria-live", "assertive");
+    assertive.setAttribute("aria-atomic", "true");
+    assertive.setAttribute("data-live-region", "assertive");
+    host.appendChild(polite);
+    host.appendChild(assertive);
+    document.body.appendChild(host);
+    this._hostEl = host;
+    this._politeEl = polite;
+    this._assertiveEl = assertive;
+    return true;
+  }
+  announce(rawMessage, scope, options = {}) {
+    const message = rawMessage.trim();
+    if (!message) {
+      return;
+    }
+    if (!this.ensureMounted()) {
+      return;
+    }
+    const politeness = options.politeness ?? "polite";
+    const phase = options.phase ?? (politeness === "assertive" ? "error" : "info");
+    if (politeness === "assertive") {
+      const dedupeMs = options.dedupeMs ?? DEFAULT_ASSERTIVE_DEDUPE_MS;
+      const now = Date.now();
+      const prev = this._lastAssertiveByScope.get(scope);
+      const pendingPolite = this._pendingPoliteByScope.get(scope);
+      if (pendingPolite) {
+        clearTimeout(pendingPolite.timer);
+        this._pendingPoliteByScope.delete(scope);
+      }
+      if (prev && prev.message === message && now - prev.timestamp < dedupeMs) {
+        return;
+      }
+      this._lastAssertiveByScope.set(scope, { message, timestamp: now });
+      this._commitToRegion("assertive", message);
+      return;
+    }
+    const coalesceMs = options.coalesceMs ?? DEFAULT_POLITE_COALESCE_MS;
+    const existing = this._pendingPoliteByScope.get(scope);
+    if (existing) {
+      clearTimeout(existing.timer);
+    }
+    if (coalesceMs <= 0) {
+      this._flushPolite(scope, message, phase);
+      return;
+    }
+    const timer = setTimeout(() => {
+      this._pendingPoliteByScope.delete(scope);
+      this._flushPolite(scope, message, phase);
+    }, coalesceMs);
+    this._pendingPoliteByScope.set(scope, { message, phase, timer });
+  }
+  _flushPolite(scope, message, phase) {
+    const now = Date.now();
+    const prev = this._lastPoliteByScope.get(scope);
+    if (prev && phase === "loading" && prev.phase === "loading" && now - prev.timestamp < DEFAULT_ASSERTIVE_DEDUPE_MS) {
+      return;
+    }
+    this._lastPoliteByScope.set(scope, { message, phase, timestamp: now });
+    this._commitToRegion("polite", message);
+  }
+  /**
+   * Clears the region first and writes the text on the next animation frame
+   * so repeated identical announcements reliably re-trigger screen reader speech.
+   */
+  _commitToRegion(politeness, message) {
+    const region = politeness === "assertive" ? this._assertiveEl : this._politeEl;
+    if (!region) {
+      return;
+    }
+    const activeFrame = this._frameHandles[politeness];
+    if (activeFrame) {
+      activeFrame.cancel();
+      this._frameHandles[politeness] = null;
+    }
+    region.textContent = "";
+    this._frameHandles[politeness] = scheduleNextFrame(() => {
+      this._frameHandles[politeness] = null;
+      region.textContent = message;
+    });
+  }
+  resetForTesting() {
+    for (const entry of this._pendingPoliteByScope.values()) {
+      clearTimeout(entry.timer);
+    }
+    this._pendingPoliteByScope.clear();
+    this._lastPoliteByScope.clear();
+    this._lastAssertiveByScope.clear();
+    if (this._frameHandles.polite) {
+      this._frameHandles.polite.cancel();
+      this._frameHandles.polite = null;
+    }
+    if (this._frameHandles.assertive) {
+      this._frameHandles.assertive.cancel();
+      this._frameHandles.assertive = null;
+    }
+    if (this._hostEl && typeof this._hostEl.remove === "function") {
+      this._hostEl.remove();
+    }
+    this._hostEl = null;
+    this._politeEl = null;
+    this._assertiveEl = null;
+    this._domContentLoadedBound = false;
+  }
+};
+var sharedManager = new LiveRegionManager();
+function resolveDefaultPipelineScope(host) {
+  const maybeEl = host;
+  if (typeof maybeEl?.closest === "function") {
+    const displayRoot = maybeEl.closest("lens-display, a2ui-display");
+    if (displayRoot) {
+      return displayRoot;
+    }
+    const lensRoot = maybeEl.closest("rdf-lens");
+    if (lensRoot) {
+      return lensRoot;
+    }
+  }
+  return host;
+}
+var LiveRegionController = class {
+  constructor(host, options = {}) {
+    this._host = host;
+    this._options = options;
+    host.addController(this);
+  }
+  hostConnected() {
+    sharedManager.ensureMounted();
+  }
+  hostDisconnected() {
+  }
+  announce(message, options = {}) {
+    const scope = options.scope ?? this._options.resolveScope?.() ?? resolveDefaultPipelineScope(this._host);
+    sharedManager.announce(message, scope, {
+      ...options,
+      coalesceMs: options.coalesceMs ?? this._options.politeCoalesceMs,
+      dedupeMs: options.dedupeMs ?? this._options.assertiveDedupeMs
+    });
+  }
+  announcePolite(message, options = {}) {
+    this.announce(message, { ...options, politeness: "polite" });
+  }
+  announceAssertive(message, options = {}) {
+    this.announce(message, { ...options, politeness: "assertive" });
+  }
+};
+
 // src/rdf-webcomponents/components/source-rdf.ts
 var SourceRdf = class extends i4 {
   constructor() {
@@ -28001,6 +28241,7 @@ var SourceRdf = class extends i4 {
     this._error = null;
     this._cacheKey = "";
     this._discovery = null;
+    this._liveRegion = new LiveRegionController(this);
     this._fetchSeq = 0;
   }
   get quads() {
@@ -28046,7 +28287,7 @@ var SourceRdf = class extends i4 {
     return b2`
       <slot name="loading" ?hidden=${!this._loading}>
         ${this._loading ? b2`
-              <div class="source-rdf-loading">Loading RDF data...</div>
+              <div class="source-rdf-loading" aria-busy="true">Loading RDF data...</div>
             ` : ""}
       </slot>
 
@@ -28062,12 +28303,22 @@ var SourceRdf = class extends i4 {
       <slot ?hidden=${this._loading || this._error}></slot>
     `;
   }
+  _setLoadingState(loading) {
+    this._loading = loading;
+    if (loading) {
+      this.setAttribute("aria-busy", "true");
+    } else {
+      this.removeAttribute("aria-busy");
+    }
+  }
   async _fetchData() {
     const seq = ++this._fetchSeq;
-    this._loading = true;
+    this._setLoadingState(true);
     this._error = null;
     this._quads = [];
+    this._liveRegion.announcePolite("Loading RDF data...", { phase: "loading" });
     this._emitEvent("triplestore-loading", { phase: "fetch" });
+    this.requestUpdate();
     try {
       const resolvedConfig = await this._resolveConfig();
       if (seq !== this._fetchSeq) return;
@@ -28142,7 +28393,7 @@ var SourceRdf = class extends i4 {
         this._quads = serializeQuads(parseResult.quads);
       }
       this._cacheKey = `${sourceUrl}|${strategy}|${merged.discoveryMode ?? "first"}|${merged.subject ?? ""}`;
-      this._loading = false;
+      this._setLoadingState(false);
       const eventDetail = {
         quadCount: this._quads.length,
         url: sourceUrl,
@@ -28150,17 +28401,28 @@ var SourceRdf = class extends i4 {
         duration: Date.now() - start,
         discovery: this._discovery ?? void 0
       };
+      if (this._quads.length === 0) {
+        this._liveRegion.announcePolite("No RDF data found.", { phase: "empty" });
+      } else {
+        this._liveRegion.announcePolite(
+          `Loaded ${this._quads.length} RDF ${this._quads.length === 1 ? "triple" : "triples"}.`,
+          { phase: "ready" }
+        );
+      }
       this._emitEvent("triplestore-ready", eventDetail);
       this.requestUpdate();
     } catch (error) {
       if (seq !== this._fetchSeq) return;
-      this._loading = false;
+      this._setLoadingState(false);
       this._error = error instanceof Error ? error.message : String(error);
       const eventDetail = {
         message: this._error,
         phase: "fetch",
         error: error instanceof Error ? error : void 0
       };
+      this._liveRegion.announceAssertive(`Error loading RDF data: ${this._error}`, {
+        phase: "error"
+      });
       this._emitEvent("triplestore-error", eventDetail);
       this.requestUpdate();
     }

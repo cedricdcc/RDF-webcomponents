@@ -59323,6 +59323,249 @@ function buildCbdConstructQuery(subject2, depth) {
   return `CONSTRUCT { ${constructLines.join(" ")} } WHERE { ${whereLines.join(" ")} }`;
 }
 
+// src/rdf-webcomponents/core/a11y/live-region-controller.ts
+var HOST_ELEMENT_ID = "rdf-wc-live-regions";
+var DEFAULT_POLITE_COALESCE_MS = 50;
+var DEFAULT_ASSERTIVE_DEDUPE_MS = 500;
+var SR_ONLY_STYLE = [
+  "position: absolute",
+  "width: 1px",
+  "height: 1px",
+  "padding: 0",
+  "margin: -1px",
+  "overflow: hidden",
+  "clip: rect(0, 0, 0, 0)",
+  "white-space: nowrap",
+  "border: 0"
+].join("; ");
+function scheduleNextFrame(callback) {
+  if (typeof requestAnimationFrame === "function") {
+    const id2 = requestAnimationFrame(callback);
+    return {
+      cancel: () => {
+        if (typeof cancelAnimationFrame === "function") {
+          cancelAnimationFrame(id2);
+        }
+      }
+    };
+  }
+  const id = setTimeout(callback, 0);
+  return {
+    cancel: () => clearTimeout(id)
+  };
+}
+var LiveRegionManager = class {
+  constructor() {
+    this._hostEl = null;
+    this._politeEl = null;
+    this._assertiveEl = null;
+    this._pendingPoliteByScope = /* @__PURE__ */ new Map();
+    this._lastPoliteByScope = /* @__PURE__ */ new Map();
+    this._lastAssertiveByScope = /* @__PURE__ */ new Map();
+    this._frameHandles = {
+      polite: null,
+      assertive: null
+    };
+    this._domContentLoadedBound = false;
+  }
+  /**
+   * Lazily mounts persistent polite and assertive live-region containers
+   * directly on `document.body` so Shadow DOM and `display: contents` hosts
+   * never suppress NVDA, JAWS, or VoiceOver announcements.
+   */
+  ensureMounted() {
+    if (typeof document === "undefined") {
+      return false;
+    }
+    if (this._hostEl && this._hostEl.isConnected && this._politeEl && this._assertiveEl) {
+      return true;
+    }
+    if (!document.body) {
+      if (!this._domContentLoadedBound && typeof document.addEventListener === "function") {
+        this._domContentLoadedBound = true;
+        document.addEventListener(
+          "DOMContentLoaded",
+          () => {
+            this._domContentLoadedBound = false;
+            this.ensureMounted();
+          },
+          { once: true }
+        );
+      }
+      return false;
+    }
+    const existing = document.getElementById(HOST_ELEMENT_ID);
+    if (existing) {
+      const existingPolite = existing.querySelector('[data-live-region="polite"]');
+      const existingAssertive = existing.querySelector('[data-live-region="assertive"]');
+      if (existingPolite && existingAssertive) {
+        this._hostEl = existing;
+        this._politeEl = existingPolite;
+        this._assertiveEl = existingAssertive;
+        return true;
+      }
+    }
+    const host = document.createElement("div");
+    host.id = HOST_ELEMENT_ID;
+    host.setAttribute("data-rdf-live-regions", "true");
+    host.setAttribute("style", SR_ONLY_STYLE);
+    const polite = document.createElement("div");
+    polite.setAttribute("role", "status");
+    polite.setAttribute("aria-live", "polite");
+    polite.setAttribute("aria-atomic", "true");
+    polite.setAttribute("data-live-region", "polite");
+    const assertive = document.createElement("div");
+    assertive.setAttribute("role", "alert");
+    assertive.setAttribute("aria-live", "assertive");
+    assertive.setAttribute("aria-atomic", "true");
+    assertive.setAttribute("data-live-region", "assertive");
+    host.appendChild(polite);
+    host.appendChild(assertive);
+    document.body.appendChild(host);
+    this._hostEl = host;
+    this._politeEl = polite;
+    this._assertiveEl = assertive;
+    return true;
+  }
+  announce(rawMessage, scope, options = {}) {
+    const message = rawMessage.trim();
+    if (!message) {
+      return;
+    }
+    if (!this.ensureMounted()) {
+      return;
+    }
+    const politeness = options.politeness ?? "polite";
+    const phase = options.phase ?? (politeness === "assertive" ? "error" : "info");
+    if (politeness === "assertive") {
+      const dedupeMs = options.dedupeMs ?? DEFAULT_ASSERTIVE_DEDUPE_MS;
+      const now = Date.now();
+      const prev = this._lastAssertiveByScope.get(scope);
+      const pendingPolite = this._pendingPoliteByScope.get(scope);
+      if (pendingPolite) {
+        clearTimeout(pendingPolite.timer);
+        this._pendingPoliteByScope.delete(scope);
+      }
+      if (prev && prev.message === message && now - prev.timestamp < dedupeMs) {
+        return;
+      }
+      this._lastAssertiveByScope.set(scope, { message, timestamp: now });
+      this._commitToRegion("assertive", message);
+      return;
+    }
+    const coalesceMs = options.coalesceMs ?? DEFAULT_POLITE_COALESCE_MS;
+    const existing = this._pendingPoliteByScope.get(scope);
+    if (existing) {
+      clearTimeout(existing.timer);
+    }
+    if (coalesceMs <= 0) {
+      this._flushPolite(scope, message, phase);
+      return;
+    }
+    const timer = setTimeout(() => {
+      this._pendingPoliteByScope.delete(scope);
+      this._flushPolite(scope, message, phase);
+    }, coalesceMs);
+    this._pendingPoliteByScope.set(scope, { message, phase, timer });
+  }
+  _flushPolite(scope, message, phase) {
+    const now = Date.now();
+    const prev = this._lastPoliteByScope.get(scope);
+    if (prev && phase === "loading" && prev.phase === "loading" && now - prev.timestamp < DEFAULT_ASSERTIVE_DEDUPE_MS) {
+      return;
+    }
+    this._lastPoliteByScope.set(scope, { message, phase, timestamp: now });
+    this._commitToRegion("polite", message);
+  }
+  /**
+   * Clears the region first and writes the text on the next animation frame
+   * so repeated identical announcements reliably re-trigger screen reader speech.
+   */
+  _commitToRegion(politeness, message) {
+    const region = politeness === "assertive" ? this._assertiveEl : this._politeEl;
+    if (!region) {
+      return;
+    }
+    const activeFrame = this._frameHandles[politeness];
+    if (activeFrame) {
+      activeFrame.cancel();
+      this._frameHandles[politeness] = null;
+    }
+    region.textContent = "";
+    this._frameHandles[politeness] = scheduleNextFrame(() => {
+      this._frameHandles[politeness] = null;
+      region.textContent = message;
+    });
+  }
+  resetForTesting() {
+    for (const entry of this._pendingPoliteByScope.values()) {
+      clearTimeout(entry.timer);
+    }
+    this._pendingPoliteByScope.clear();
+    this._lastPoliteByScope.clear();
+    this._lastAssertiveByScope.clear();
+    if (this._frameHandles.polite) {
+      this._frameHandles.polite.cancel();
+      this._frameHandles.polite = null;
+    }
+    if (this._frameHandles.assertive) {
+      this._frameHandles.assertive.cancel();
+      this._frameHandles.assertive = null;
+    }
+    if (this._hostEl && typeof this._hostEl.remove === "function") {
+      this._hostEl.remove();
+    }
+    this._hostEl = null;
+    this._politeEl = null;
+    this._assertiveEl = null;
+    this._domContentLoadedBound = false;
+  }
+};
+var sharedManager = new LiveRegionManager();
+function resolveDefaultPipelineScope(host) {
+  const maybeEl = host;
+  if (typeof maybeEl?.closest === "function") {
+    const displayRoot = maybeEl.closest("lens-display, a2ui-display");
+    if (displayRoot) {
+      return displayRoot;
+    }
+    const lensRoot = maybeEl.closest("rdf-lens");
+    if (lensRoot) {
+      return lensRoot;
+    }
+  }
+  return host;
+}
+var LiveRegionController = class {
+  constructor(host, options = {}) {
+    this._host = host;
+    this._options = options;
+    host.addController(this);
+  }
+  hostConnected() {
+    sharedManager.ensureMounted();
+  }
+  hostDisconnected() {
+  }
+  announce(message, options = {}) {
+    const scope = options.scope ?? this._options.resolveScope?.() ?? resolveDefaultPipelineScope(this._host);
+    sharedManager.announce(message, scope, {
+      ...options,
+      coalesceMs: options.coalesceMs ?? this._options.politeCoalesceMs,
+      dedupeMs: options.dedupeMs ?? this._options.assertiveDedupeMs
+    });
+  }
+  announcePolite(message, options = {}) {
+    this.announce(message, { ...options, politeness: "polite" });
+  }
+  announceAssertive(message, options = {}) {
+    this.announce(message, { ...options, politeness: "assertive" });
+  }
+};
+function ensureLiveRegionsMounted() {
+  return sharedManager.ensureMounted();
+}
+
 // src/rdf-webcomponents/components/source-rdf.ts
 var SourceRdf = class extends i4 {
   constructor() {
@@ -59335,6 +59578,7 @@ var SourceRdf = class extends i4 {
     this._error = null;
     this._cacheKey = "";
     this._discovery = null;
+    this._liveRegion = new LiveRegionController(this);
     this._fetchSeq = 0;
   }
   get quads() {
@@ -59380,7 +59624,7 @@ var SourceRdf = class extends i4 {
     return b2`
       <slot name="loading" ?hidden=${!this._loading}>
         ${this._loading ? b2`
-              <div class="source-rdf-loading">Loading RDF data...</div>
+              <div class="source-rdf-loading" aria-busy="true">Loading RDF data...</div>
             ` : ""}
       </slot>
 
@@ -59396,12 +59640,22 @@ var SourceRdf = class extends i4 {
       <slot ?hidden=${this._loading || this._error}></slot>
     `;
   }
+  _setLoadingState(loading2) {
+    this._loading = loading2;
+    if (loading2) {
+      this.setAttribute("aria-busy", "true");
+    } else {
+      this.removeAttribute("aria-busy");
+    }
+  }
   async _fetchData() {
     const seq = ++this._fetchSeq;
-    this._loading = true;
+    this._setLoadingState(true);
     this._error = null;
     this._quads = [];
+    this._liveRegion.announcePolite("Loading RDF data...", { phase: "loading" });
     this._emitEvent("triplestore-loading", { phase: "fetch" });
+    this.requestUpdate();
     try {
       const resolvedConfig = await this._resolveConfig();
       if (seq !== this._fetchSeq) return;
@@ -59476,7 +59730,7 @@ var SourceRdf = class extends i4 {
         this._quads = serializeQuads(parseResult.quads);
       }
       this._cacheKey = `${sourceUrl}|${strategy}|${merged.discoveryMode ?? "first"}|${merged.subject ?? ""}`;
-      this._loading = false;
+      this._setLoadingState(false);
       const eventDetail = {
         quadCount: this._quads.length,
         url: sourceUrl,
@@ -59484,17 +59738,28 @@ var SourceRdf = class extends i4 {
         duration: Date.now() - start,
         discovery: this._discovery ?? void 0
       };
+      if (this._quads.length === 0) {
+        this._liveRegion.announcePolite("No RDF data found.", { phase: "empty" });
+      } else {
+        this._liveRegion.announcePolite(
+          `Loaded ${this._quads.length} RDF ${this._quads.length === 1 ? "triple" : "triples"}.`,
+          { phase: "ready" }
+        );
+      }
       this._emitEvent("triplestore-ready", eventDetail);
       this.requestUpdate();
     } catch (error) {
       if (seq !== this._fetchSeq) return;
-      this._loading = false;
+      this._setLoadingState(false);
       this._error = error instanceof Error ? error.message : String(error);
       const eventDetail = {
         message: this._error,
         phase: "fetch",
         error: error instanceof Error ? error : void 0
       };
+      this._liveRegion.announceAssertive(`Error loading RDF data: ${this._error}`, {
+        phase: "error"
+      });
       this._emitEvent("triplestore-error", eventDetail);
       this.requestUpdate();
     }
@@ -59816,6 +60081,7 @@ var RdfLens = class extends i4 {
     this._error = null;
     this._shapesLoaded = false;
     this._resolvedConfig = {};
+    this._liveRegion = new LiveRegionController(this);
     this._hasCompletedInitialUpdate = false;
     this._onTriplestoreReady = (event) => {
       const source = event.composedPath?.()[0] ?? event.target;
@@ -59894,7 +60160,7 @@ var RdfLens = class extends i4 {
     return b2`
       <slot name="loading" ?hidden=${!this._loading}>
         ${this._loading ? b2`
-          <div class="rdf-lens-loading">
+          <div class="rdf-lens-loading" aria-busy="true">
             Extracting data from shapes...
           </div>
         ` : ""}
@@ -59915,10 +60181,20 @@ var RdfLens = class extends i4 {
   // ===========================================================================
   // Private Methods
   // ===========================================================================
+  _setLoadingState(loading2) {
+    this._loading = loading2;
+    if (loading2) {
+      this.setAttribute("aria-busy", "true");
+    } else {
+      this.removeAttribute("aria-busy");
+    }
+  }
   async _loadShapes(shapeFile) {
-    this._loading = true;
+    this._setLoadingState(true);
     this._error = null;
+    this._liveRegion.announcePolite("Loading SHACL shapes...", { phase: "loading" });
     this._emitEvent("shape-loading", { phase: "fetch" });
+    this.requestUpdate();
     try {
       const response = await fetch(shapeFile);
       if (!response.ok) {
@@ -59927,24 +60203,30 @@ var RdfLens = class extends i4 {
       const content = await response.text();
       await this._parseShapesContent(content, shapeFile);
     } catch (error) {
-      this._loading = false;
+      this._setLoadingState(false);
       this._error = error instanceof Error ? error.message : String(error);
       const eventDetail = {
         message: this._error,
         phase: "shape",
         error: error instanceof Error ? error : void 0
       };
+      this._liveRegion.announceAssertive(`Error extracting data: ${this._error}`, {
+        phase: "error"
+      });
       this._emitEvent("shape-error", eventDetail);
       this.requestUpdate();
     }
   }
   async _parseInlineShapes(shapes) {
-    this._loading = true;
+    this._setLoadingState(true);
     try {
       await this._parseShapesContent(shapes, "inline");
     } catch (error) {
-      this._loading = false;
+      this._setLoadingState(false);
       this._error = error instanceof Error ? error.message : String(error);
+      this._liveRegion.announceAssertive(`Error extracting data: ${this._error}`, {
+        phase: "error"
+      });
       this._emitEvent("shape-error", {
         message: this._error,
         phase: "shape",
@@ -59969,8 +60251,11 @@ var RdfLens = class extends i4 {
         await this._parseInlineShapes(this._resolvedConfig.shapes);
       }
     } catch (error) {
-      this._loading = false;
+      this._setLoadingState(false);
       this._error = error instanceof Error ? error.message : String(error);
+      this._liveRegion.announceAssertive(`Error extracting data: ${this._error}`, {
+        phase: "error"
+      });
       this._emitEvent("shape-error", {
         message: this._error,
         phase: "config",
@@ -60025,7 +60310,7 @@ var RdfLens = class extends i4 {
           console.log(`[rdf-lens] shapes parsed: ${quads.length} quads | dataQuads already available: ${this._quads.length}`);
           this._shapeQuads = quads;
           this._shapesLoaded = true;
-          this._loading = false;
+          this._setLoadingState(false);
           this._emitEvent("shapes-loaded", { count: quads.length });
           this.requestUpdate();
           if (this._quads.length > 0) {
@@ -60038,30 +60323,43 @@ var RdfLens = class extends i4 {
   }
   async _extractData() {
     if (this._quads.length === 0 || this._shapeQuads.length === 0) return;
-    this._loading = true;
+    this._setLoadingState(true);
     this._error = null;
+    this._liveRegion.announcePolite("Extracting data from shapes...", { phase: "loading" });
     this._emitEvent("extraction-start", {});
+    this.requestUpdate();
     const startTime = Date.now();
     try {
       const result = await this._executeLens();
       this._data = result.data;
-      this._loading = false;
+      this._setLoadingState(false);
       const eventDetail = {
         data: result.data,
         shapeClass: result.shapeClass,
         count: result.count,
         duration: Date.now() - startTime
       };
+      if (result.count === 0) {
+        this._liveRegion.announcePolite("No matching RDF items extracted.", { phase: "empty" });
+      } else {
+        this._liveRegion.announcePolite(
+          `Extracted ${result.count} RDF ${result.count === 1 ? "item" : "items"}.`,
+          { phase: "ready" }
+        );
+      }
       this._emitEvent("shape-processed", eventDetail);
       this.requestUpdate();
     } catch (error) {
-      this._loading = false;
+      this._setLoadingState(false);
       this._error = error instanceof Error ? error.message : String(error);
       const eventDetail = {
         message: this._error,
         phase: "extract",
         error: error instanceof Error ? error : void 0
       };
+      this._liveRegion.announceAssertive(`Error extracting data: ${this._error}`, {
+        phase: "error"
+      });
       this._emitEvent("shape-error", eventDetail);
       this.requestUpdate();
     }
@@ -62736,6 +63034,10 @@ function sanitizeRenderedHtml(html2, options) {
 }
 
 // src/rdf-webcomponents/components/lens-display.ts
+function shouldShowLensDisplayEmptyState(data, loading2, error, configError) {
+  const isEmpty = !data || Array.isArray(data) && data.length === 0;
+  return isEmpty && !loading2 && !error && !configError;
+}
 void registerUiSdkComponents();
 var ALLOWED_TEMPLATE_PROTOCOLS = /* @__PURE__ */ new Set(["http:", "https:", "blob:"]);
 function validateTemplateUrl(rawUrl) {
@@ -63127,6 +63429,7 @@ var LensDisplay = class extends i4 {
     this._resolvedConfig = {};
     this._hasCompletedInitialUpdate = false;
     this._engine = new TemplateEngine();
+    this._liveRegion = new LiveRegionController(this);
     this._onShapeProcessed = (event) => {
       const detail = event.detail;
       console.log("[lens-display] shape-processed received \u2014 detail:", detail);
@@ -63225,8 +63528,15 @@ var LensDisplay = class extends i4 {
     if (this._resolvedConfig.class) {
       containerClasses[this._resolvedConfig.class] = true;
     }
+    const hasError = Boolean(this._configError || this._error);
+    const showEmpty = shouldShowLensDisplayEmptyState(
+      this._data,
+      this._loading,
+      this._error,
+      this._configError
+    );
     return b2`
-      <div class=${e7(containerClasses)}>
+      <div class=${e7(containerClasses)} aria-busy=${this._loading ? "true" : "false"}>
         <slot name="loading" ?hidden=${!this._loading}>
           ${this._loading ? b2`
             <div class="rdf-loading">
@@ -63235,8 +63545,8 @@ var LensDisplay = class extends i4 {
           ` : ""}
         </slot>
         
-        <slot name="error" ?hidden=${!(this._configError || this._error)}>
-          ${this._configError || this._error ? b2`
+        <slot name="error" ?hidden=${!hasError}>
+          ${hasError ? b2`
             <div class="rdf-error">
               <strong>Render Error</strong>
               <p>${this._configError || this._error}</p>
@@ -63244,8 +63554,8 @@ var LensDisplay = class extends i4 {
           ` : ""}
         </slot>
         
-        <slot name="empty" ?hidden=${!this._data || Array.isArray(this._data) && this._data.length === 0}>
-          ${(!this._data || Array.isArray(this._data) && this._data.length === 0) && !this._loading && !this._error ? b2`
+        <slot name="empty" ?hidden=${!showEmpty}>
+          ${showEmpty ? b2`
             <div class="rdf-empty">
               No data to display
             </div>
@@ -63254,31 +63564,41 @@ var LensDisplay = class extends i4 {
         
         ${this._renderedHtml ? o6(this._renderedHtml) : ""}
         
-        <slot ?hidden=${this._loading || !!(this._configError || this._error)}></slot>
+        <slot ?hidden=${this._loading || hasError}></slot>
       </div>
     `;
   }
   // ===========================================================================
   // Private Methods
   // ===========================================================================
+  _setLoadingState(loading2) {
+    this._loading = loading2;
+    if (loading2) {
+      this.setAttribute("aria-busy", "true");
+    } else {
+      this.removeAttribute("aria-busy");
+    }
+  }
   async _loadTemplate() {
     if (!this.template) {
       this._templateContent = this._getDefaultTemplate();
       return;
     }
-    this._loading = true;
+    this._setLoadingState(true);
     this._error = null;
+    this._liveRegion.announcePolite("Rendering template...", { phase: "loading" });
     try {
       this._templateContent = await this._engine.loadTemplate(this.template);
-      this._loading = false;
+      this._setLoadingState(false);
       console.log(`[lens-display] template loaded from ${this.template} (${this._templateContent.length} chars)`);
       if (this._data) {
         this._renderData();
       }
       this.requestUpdate();
     } catch (error) {
-      this._loading = false;
+      this._setLoadingState(false);
       this._error = error instanceof Error ? error.message : String(error);
+      this._liveRegion.announceAssertive(`Render error: ${this._error}`, { phase: "error" });
       this._emitEvent("render-error", {
         message: this._error,
         phase: "render",
@@ -63302,6 +63622,9 @@ var LensDisplay = class extends i4 {
     } catch (error) {
       this._configError = error instanceof Error ? error.message : String(error);
       this._renderedHtml = "";
+      this._liveRegion.announceAssertive(`Render configuration error: ${this._configError}`, {
+        phase: "error"
+      });
       this._emitEvent("render-error", {
         message: this._configError,
         phase: "config",
@@ -63332,7 +63655,13 @@ var LensDisplay = class extends i4 {
     throw new Error(`Unsupported lens-display config script type '${type}'. Use text/turtle, application/n-triples, or application/n-quads.`);
   }
   _renderData() {
-    if (!this._data || !this._templateContent) {
+    if (!this._data || Array.isArray(this._data) && this._data.length === 0) {
+      this._renderedHtml = "";
+      this._liveRegion.announcePolite("No data to display.", { phase: "empty" });
+      this.requestUpdate();
+      return;
+    }
+    if (!this._templateContent) {
       console.warn(
         "[lens-display] _renderData called but missing data or template",
         { hasData: !!this._data, templateLength: this._templateContent.length }
@@ -63363,12 +63692,18 @@ var LensDisplay = class extends i4 {
         data: this._data,
         duration: Date.now() - startTime
       };
+      const itemCount = Array.isArray(this._data) ? this._data.length : 1;
+      this._liveRegion.announcePolite(
+        Array.isArray(this._data) ? `Rendered ${itemCount} ${itemCount === 1 ? "item" : "items"}.` : "Content rendered.",
+        { phase: "ready" }
+      );
       this._emitEvent("render-complete", eventDetail);
       this.requestUpdate();
     } catch (error) {
       console.error("[lens-display] render error:", error);
       console.groupEnd();
       this._error = error instanceof Error ? error.message : String(error);
+      this._liveRegion.announceAssertive(`Render error: ${this._error}`, { phase: "error" });
       this._emitEvent("render-error", {
         message: this._error,
         phase: "render",
@@ -111564,6 +111899,8 @@ var RdfEntityGridElement = class extends RdfReactiveElement {
     super(...arguments);
     this._typeahead = createTypeahead(700);
     this._focusedIndex = 0;
+    this._liveRegion = new LiveRegionController(this);
+    this._lastFilterKey = null;
     this._handleGridKeydown = (e11) => {
       const cards = Array.from(this.querySelectorAll(".rdf-card"));
       if (cards.length === 0) return;
@@ -111773,8 +112110,22 @@ var RdfEntityGridElement = class extends RdfReactiveElement {
     const selectedType = getDataModelValue(this, "/ui/selectedType", "ALL");
     const searchQuery = getDataModelValue(this, "/ui/searchQuery", "");
     const visible = filterEntities(allEntities, selectedType, searchQuery);
+    const filterKey = `${selectedType}||${searchQuery}`;
+    if (this._lastFilterKey !== null && this._lastFilterKey !== filterKey) {
+      if (visible.length === 0) {
+        this._liveRegion.announcePolite("No RDF entities match the active filter.", {
+          phase: "filter"
+        });
+      } else {
+        this._liveRegion.announcePolite(
+          `Showing ${visible.length} of ${allEntities.length} RDF ${visible.length === 1 ? "entity" : "entities"}.`,
+          { phase: "filter" }
+        );
+      }
+    }
+    this._lastFilterKey = filterKey;
     if (visible.length === 0) {
-      return b2`<div class="rdf-empty">No RDF entities match the active filter.</div>`;
+      return b2`<div class="rdf-empty" role="status">No RDF entities match the active filter.</div>`;
     }
     const maxProps = props.compact ? 3 : 5;
     return b2`
@@ -112374,15 +112725,22 @@ var A2uiDisplay = class extends i4 {
     this._resolvedConfig = {};
     this._surfaceCounter = 0;
     this._customMessagesActive = false;
+    this._liveRegion = new LiveRegionController(this);
     this._hasCompletedInitialUpdate = false;
     this._onSourceLoading = () => {
-      this._loading = true;
+      this._setLoadingState(true);
       this._error = null;
+      this._liveRegion.announcePolite("Discovering RDF and synthesizing A2UI surface...", {
+        phase: "loading"
+      });
     };
     this._onUpstreamError = (event) => {
       const detail = event.detail;
-      this._loading = false;
+      this._setLoadingState(false);
       this._error = detail?.message ?? "Upstream RDF source failed.";
+      this._liveRegion.announceAssertive(`A2UI render error: ${this._error}`, {
+        phase: "error"
+      });
     };
     this._onTriplestoreReady = (event) => {
       const detail = event.detail;
@@ -112472,7 +112830,7 @@ var A2uiDisplay = class extends i4 {
     this._customMessagesActive = false;
     this._discovery = discovery ?? null;
     this._error = null;
-    this._loading = false;
+    this._setLoadingState(false);
     const analysis = analyzeQuads(quads);
     this._analysis = analysis;
     this._renderAnalysis(analysis);
@@ -112480,7 +112838,7 @@ var A2uiDisplay = class extends i4 {
   setData(data, classHint) {
     this._customMessagesActive = false;
     this._error = null;
-    this._loading = false;
+    this._setLoadingState(false);
     const analysis = analyzeStructuredData(data, classHint);
     this._analysis = analysis;
     this._renderAnalysis(analysis);
@@ -112488,7 +112846,7 @@ var A2uiDisplay = class extends i4 {
   setA2uiMessages(messages2) {
     this._customMessagesActive = true;
     this._error = null;
-    this._loading = false;
+    this._setLoadingState(false);
     this._applyMessages(messages2);
   }
   resetToSynthesized() {
@@ -112533,7 +112891,7 @@ var A2uiDisplay = class extends i4 {
   render() {
     const wrapperClass = ["a2ui-shell", this._resolvedConfig.class ?? ""].filter(Boolean).join(" ");
     return b2`
-      <div class=${wrapperClass}>
+      <div class=${wrapperClass} aria-busy=${this._loading ? "true" : "false"}>
         <div style="display:none">
           <slot></slot>
         </div>
@@ -112593,6 +112951,14 @@ var A2uiDisplay = class extends i4 {
       this.setQuads(sourceEl.quads, sourceEl.discovery);
     }
   }
+  _setLoadingState(loading2) {
+    this._loading = loading2;
+    if (loading2) {
+      this.setAttribute("aria-busy", "true");
+    } else {
+      this.removeAttribute("aria-busy");
+    }
+  }
   _renderAnalysis(analysis) {
     const effectiveMode = this._resolvedConfig.mode ?? this.mode ?? "auto";
     const maxItems = this._resolvedConfig.maxItems ?? 50;
@@ -112621,7 +112987,7 @@ var A2uiDisplay = class extends i4 {
       this._messages = messages2;
       this._surface = firstSurface;
       this._error = null;
-      this._loading = false;
+      this._setLoadingState(false);
       const readyDetail = {
         surfaceId: firstSurface.id,
         entityCount: this._analysis?.entityCount ?? 0,
@@ -112630,6 +112996,16 @@ var A2uiDisplay = class extends i4 {
         messages: messages2,
         duration: Date.now() - start
       };
+      if (this._customMessagesActive) {
+        this._liveRegion.announcePolite("A2UI surface rendered.", { phase: "ready" });
+      } else if (readyDetail.entityCount === 0) {
+        this._liveRegion.announcePolite("No RDF entities found.", { phase: "empty" });
+      } else {
+        this._liveRegion.announcePolite(
+          `Rendered ${readyDetail.entityCount} RDF ${readyDetail.entityCount === 1 ? "entity" : "entities"}.`,
+          { phase: "ready" }
+        );
+      }
       this._emitEvent("a2ui-ready", readyDetail);
       const renderDetail = {
         html: "",
@@ -112639,7 +113015,10 @@ var A2uiDisplay = class extends i4 {
       this._emitEvent("render-complete", renderDetail);
     } catch (err) {
       this._error = err instanceof Error ? err.message : String(err);
-      this._loading = false;
+      this._setLoadingState(false);
+      this._liveRegion.announceAssertive(`A2UI render error: ${this._error}`, {
+        phase: "error"
+      });
       this._emitEvent("render-error", {
         message: this._error,
         phase: "render",
@@ -112699,6 +113078,9 @@ var A2uiDisplay = class extends i4 {
       }
     } catch (err) {
       this._error = err instanceof Error ? err.message : String(err);
+      this._liveRegion.announceAssertive(`A2UI configuration error: ${this._error}`, {
+        phase: "error"
+      });
     }
   }
   _emitEvent(name, detail) {
@@ -113115,6 +113497,7 @@ var LinkOrchestration = class extends i4 {
     this._compiledRules = [];
     this._configOverride = null;
     this._isConnected = false;
+    this._liveRegion = new LiveRegionController(this);
   }
   static get observedAttributes() {
     return ["config-src", "debounce-ms", "max-concurrent-pipelines", "allow-recursive"];
@@ -113506,6 +113889,11 @@ var LinkOrchestration = class extends i4 {
   async _processMatch(link, rule) {
     const decorators = this._resolveDecorators(rule);
     const contentType = rule.overrideContentType || this._detectContentType(link);
+    const linkLabel = link.textContent?.replace(/\s+/g, " ").trim() || link.getAttribute("aria-label") || link.href;
+    this._liveRegion.announcePolite(`Loading linked RDF data for ${linkLabel}...`, {
+      phase: "loading",
+      scope: link
+    });
     this._emitEvent("orchestrator-link-loading", {
       ownerId: this._ownerId,
       href: link.href,
@@ -113532,6 +113920,10 @@ var LinkOrchestration = class extends i4 {
     try {
       const staged = await this._createStagedPipeline(link, rule);
       this._commitPipeline(link, record2, staged, decorators, contentType);
+      this._liveRegion.announcePolite(`Linked RDF content ready for ${linkLabel}.`, {
+        phase: "ready",
+        scope: link
+      });
       this._emitEvent("orchestrator-link-ready", {
         ownerId: this._ownerId,
         href: link.href,
@@ -113543,11 +113935,19 @@ var LinkOrchestration = class extends i4 {
       link.removeAttribute(ORCHESTRATED_ATTR);
       link.removeAttribute(ORCHESTRATOR_OWNER_ATTR);
       link.removeAttribute(ORCHESTRATOR_STATE_ATTR);
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      this._liveRegion.announceAssertive(
+        `Failed to load linked RDF data for ${linkLabel}: ${errorMessage}`,
+        {
+          phase: "error",
+          scope: link
+        }
+      );
       this._emitEvent("orchestrator-link-error", {
         ownerId: this._ownerId,
         href: link.href,
         ruleId: rule.id,
-        message: error instanceof Error ? error.message : String(error),
+        message: errorMessage,
         phase: "pipeline"
       });
       this._records.delete(link);
@@ -114776,6 +115176,7 @@ export {
   LRUCache,
   LensDisplay,
   LinkOrchestration,
+  LiveRegionController,
   LocalStorageCache,
   MessageType,
   RdfLens,
@@ -114788,6 +115189,7 @@ export {
   assertValidTurtleIri,
   createRdfA2uiProcessor,
   detectFormat,
+  ensureLiveRegionsMounted,
   getAcceptHeader,
   getRdfA2uiSchemaCatalog,
   iriOrLiteral,

@@ -11,6 +11,7 @@ import type {
   NumericSeriesSummary,
   TimelineEventSummary,
 } from './rdf-analyzer';
+import { LiveRegionController } from '../core/a11y/live-region-controller';
 
 function getCtx(el: A2uiLitElement): ComponentContext | undefined {
   return el.node?.context ?? el.context;
@@ -750,6 +751,8 @@ export class RdfEntityGridElement extends RdfReactiveElement {
 
   private _typeahead = createTypeahead(700);
   private _focusedIndex = 0;
+  private _liveRegion = new LiveRegionController(this);
+  private _lastFilterKey: string | null = null;
 
   protected watchedPaths(): string[] {
     return ['/rdf/entities', '/ui/selectedType', '/ui/searchQuery'];
@@ -806,8 +809,23 @@ export class RdfEntityGridElement extends RdfReactiveElement {
     const searchQuery = getDataModelValue<string>(this, '/ui/searchQuery', '');
     const visible = filterEntities(allEntities, selectedType, searchQuery);
 
+    const filterKey = `${selectedType}||${searchQuery}`;
+    if (this._lastFilterKey !== null && this._lastFilterKey !== filterKey) {
+      if (visible.length === 0) {
+        this._liveRegion.announcePolite('No RDF entities match the active filter.', {
+          phase: 'filter',
+        });
+      } else {
+        this._liveRegion.announcePolite(
+          `Showing ${visible.length} of ${allEntities.length} RDF ${visible.length === 1 ? 'entity' : 'entities'}.`,
+          { phase: 'filter' },
+        );
+      }
+    }
+    this._lastFilterKey = filterKey;
+
     if (visible.length === 0) {
-      return html`<div class="rdf-empty">No RDF entities match the active filter.</div>`;
+      return html`<div class="rdf-empty" role="status">No RDF entities match the active filter.</div>`;
     }
 
     const maxProps = props.compact ? 3 : 5;

@@ -45,6 +45,7 @@ import {
   parseA2uiDisplayConfigRdf,
   validateA2uiDisplayConfig,
 } from './a2ui-display-config';
+import { LiveRegionController } from '../core/a11y/live-region-controller';
 
 export type HistoryEntry = {
   iri: string;
@@ -212,6 +213,7 @@ export class A2uiDisplay extends LitElement implements A2uiDisplayProps {
   private _resolvedConfig: A2uiDisplayConfig = {};
   private _surfaceCounter = 0;
   private _customMessagesActive = false;
+  private _liveRegion = new LiveRegionController(this);
   private _hasCompletedInitialUpdate = false;
 
   get loading(): boolean {
@@ -286,7 +288,7 @@ export class A2uiDisplay extends LitElement implements A2uiDisplayProps {
     this._customMessagesActive = false;
     this._discovery = discovery ?? null;
     this._error = null;
-    this._loading = false;
+    this._setLoadingState(false);
     const analysis = analyzeQuads(quads);
     this._analysis = analysis;
     this._renderAnalysis(analysis);
@@ -295,7 +297,7 @@ export class A2uiDisplay extends LitElement implements A2uiDisplayProps {
   setData(data: unknown, classHint?: string): void {
     this._customMessagesActive = false;
     this._error = null;
-    this._loading = false;
+    this._setLoadingState(false);
     const analysis = analyzeStructuredData(data, classHint);
     this._analysis = analysis;
     this._renderAnalysis(analysis);
@@ -304,7 +306,7 @@ export class A2uiDisplay extends LitElement implements A2uiDisplayProps {
   setA2uiMessages(messages: unknown[]): void {
     this._customMessagesActive = true;
     this._error = null;
-    this._loading = false;
+    this._setLoadingState(false);
     this._applyMessages(messages);
   }
 
@@ -358,7 +360,7 @@ export class A2uiDisplay extends LitElement implements A2uiDisplayProps {
     const wrapperClass = ['a2ui-shell', this._resolvedConfig.class ?? ''].filter(Boolean).join(' ');
 
     return html`
-      <div class=${wrapperClass}>
+      <div class=${wrapperClass} aria-busy=${this._loading ? 'true' : 'false'}>
         <div style="display:none">
           <slot></slot>
         </div>
@@ -435,15 +437,30 @@ export class A2uiDisplay extends LitElement implements A2uiDisplayProps {
     }
   }
 
+  private _setLoadingState(loading: boolean): void {
+    this._loading = loading;
+    if (loading) {
+      this.setAttribute('aria-busy', 'true');
+    } else {
+      this.removeAttribute('aria-busy');
+    }
+  }
+
   private _onSourceLoading = (): void => {
-    this._loading = true;
+    this._setLoadingState(true);
     this._error = null;
+    this._liveRegion.announcePolite('Discovering RDF and synthesizing A2UI surface...', {
+      phase: 'loading',
+    });
   };
 
   private _onUpstreamError = (event: Event): void => {
     const detail = (event as CustomEvent<RdfErrorEvent>).detail;
-    this._loading = false;
+    this._setLoadingState(false);
     this._error = detail?.message ?? 'Upstream RDF source failed.';
+    this._liveRegion.announceAssertive(`A2UI render error: ${this._error}`, {
+      phase: 'error',
+    });
   };
 
   private _onTriplestoreReady = (event: Event): void => {
@@ -512,7 +529,7 @@ export class A2uiDisplay extends LitElement implements A2uiDisplayProps {
       this._messages = messages;
       this._surface = firstSurface;
       this._error = null;
-      this._loading = false;
+      this._setLoadingState(false);
 
       const readyDetail: A2uiReadyEvent = {
         surfaceId: firstSurface.id,
@@ -522,6 +539,18 @@ export class A2uiDisplay extends LitElement implements A2uiDisplayProps {
         messages,
         duration: Date.now() - start,
       };
+
+      if (this._customMessagesActive) {
+        this._liveRegion.announcePolite('A2UI surface rendered.', { phase: 'ready' });
+      } else if (readyDetail.entityCount === 0) {
+        this._liveRegion.announcePolite('No RDF entities found.', { phase: 'empty' });
+      } else {
+        this._liveRegion.announcePolite(
+          `Rendered ${readyDetail.entityCount} RDF ${readyDetail.entityCount === 1 ? 'entity' : 'entities'}.`,
+          { phase: 'ready' },
+        );
+      }
+
       this._emitEvent('a2ui-ready', readyDetail);
 
       const renderDetail: RenderCompleteEvent = {
@@ -532,7 +561,10 @@ export class A2uiDisplay extends LitElement implements A2uiDisplayProps {
       this._emitEvent('render-complete', renderDetail);
     } catch (err) {
       this._error = err instanceof Error ? err.message : String(err);
-      this._loading = false;
+      this._setLoadingState(false);
+      this._liveRegion.announceAssertive(`A2UI render error: ${this._error}`, {
+        phase: 'error',
+      });
       this._emitEvent('render-error', {
         message: this._error,
         phase: 'render',
@@ -600,6 +632,9 @@ export class A2uiDisplay extends LitElement implements A2uiDisplayProps {
       }
     } catch (err) {
       this._error = err instanceof Error ? err.message : String(err);
+      this._liveRegion.announceAssertive(`A2UI configuration error: ${this._error}`, {
+        phase: 'error',
+      });
     }
   }
 

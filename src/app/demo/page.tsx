@@ -22,6 +22,8 @@ import {
   Bot,
 } from "lucide-react";
 import { LlmDesignerDialog } from "@/components/demo/llm-designer-dialog";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { useLiveAnnouncer } from "@/components/a11y/live-announcer";
 import {
   blocksToTemplate,
   buildUiSdkPresetTemplate,
@@ -169,6 +171,7 @@ export default function DemoPage() {
   
   const [bundleLoaded, setBundleLoaded] = useState(false);
   const [bundleError, setBundleError] = useState(false);
+  const { announcePolite, announceAssertive } = useLiveAnnouncer();
   const [runtime, setRuntime] = useState<RuntimeConfig | null>(null);
   const [events, setEvents] = useState<string[]>([]);
   const [adapterStatus, setAdapterStatus] = useState("idle");
@@ -1305,6 +1308,7 @@ ${fieldsHtml}  </article>
         setWrxDiscovery(sourceElement.discovery ?? null);
       }
       pushEvent("source-rdf: triplestore-error", detail);
+      announceAssertive(`Source RDF error: ${detail?.message ?? "Failed to load RDF data."}`);
     },
     onShapesLoaded: (event: Event) => {
       const detail = (event as CustomEvent).detail;
@@ -1323,6 +1327,7 @@ ${fieldsHtml}  </article>
       const detail = (event as CustomEvent).detail;
       setLensStatus("error");
       pushEvent("rdf-lens: shape-error", detail);
+      announceAssertive(`RDF Lens error: ${detail?.message ?? "Failed to extract data."}`);
     },
     onRenderComplete: (event: Event) => {
       const detail = (event as CustomEvent).detail;
@@ -1333,6 +1338,7 @@ ${fieldsHtml}  </article>
       const detail = (event as CustomEvent).detail;
       setDisplayStatus("error");
       pushEvent("lens-display: render-error", detail);
+      announceAssertive(`Lens Display error: ${detail?.message ?? "Failed to render template."}`);
     },
   };
 
@@ -1378,7 +1384,10 @@ ${fieldsHtml}  </article>
         src={bundleUrl}
         strategy="afterInteractive"
         onLoad={() => setBundleLoaded(true)}
-        onError={() => setBundleError(true)}
+        onError={() => {
+          setBundleError(true);
+          announceAssertive("Failed to load rdf-webcomponents.js bundle.");
+        }}
       />
 
       <div className="container mx-auto px-4 py-8 space-y-6" ref={containerRef}>
@@ -1470,9 +1479,11 @@ ${fieldsHtml}  </article>
         </header>
 
         {bundleError ? (
-          <section className="rounded-xl border border-red-100 bg-red-50 p-4 text-sm text-red-700">
-            Failed to load <code>rdf-webcomponents.js</code>. Rebuild with <code>bun run build:webcomponents</code> and refresh.
-          </section>
+          <Alert variant="destructive" className="rounded-xl border-red-100 bg-red-50 p-4 text-sm text-red-700">
+            <AlertDescription className="text-sm text-red-700">
+              Failed to load <code>rdf-webcomponents.js</code>. Rebuild with <code>bun run build:webcomponents</code> and refresh.
+            </AlertDescription>
+          </Alert>
         ) : !bundleLoaded ? (
           <section className="rounded-xl border bg-white p-6 text-center text-sm text-slate-500">
             <div className="animate-pulse flex items-center justify-center gap-2">
@@ -2032,7 +2043,13 @@ ${fieldsHtml}  </article>
                         <p className="text-[10px] text-slate-500 mb-2">
                           Debug stream specifically tuned for <code>source-rdf</code> ingestion events and warnings.
                         </p>
-                        <div className="flex-1 min-h-[280px] overflow-auto rounded-lg bg-slate-950 p-4 font-mono text-[10px] text-slate-200">
+                        <div
+                          role="log"
+                          aria-live="polite"
+                          aria-relevant="additions"
+                          aria-label="source-rdf Event Console"
+                          className="flex-1 min-h-[280px] overflow-auto rounded-lg bg-slate-950 p-4 font-mono text-[10px] text-slate-200"
+                        >
                           {events.length > 0 ? (
                             events.map((line, index) => (
                               <div key={`${line}-${index}`} className="whitespace-pre-wrap break-words leading-relaxed">
@@ -2296,6 +2313,7 @@ ${fieldsHtml}  </article>
                                     const shaclTemplate = generateShaclForClasses(targetClasses, selectedClass);
                                     navigator.clipboard.writeText(shaclTemplate);
                                     setCopiedShacl(true);
+                                    announcePolite("Copied SHACL template to clipboard.");
                                     setTimeout(() => setCopiedShacl(false), 2000);
                                     pushEvent("Generated and copied SHACL template to clipboard");
                                   }}
@@ -2328,7 +2346,13 @@ ${fieldsHtml}  </article>
                         <p className="text-[10px] text-slate-500 mb-2">
                           Debug log stream specifically tuned for <code>rdf-lens</code> validation and shape-matching events.
                         </p>
-                        <div className="flex-1 min-h-[280px] overflow-auto rounded-lg bg-slate-950 p-4 font-mono text-[10px] text-slate-200">
+                        <div
+                          role="log"
+                          aria-live="polite"
+                          aria-relevant="additions"
+                          aria-label="rdf-lens Event Console"
+                          className="flex-1 min-h-[280px] overflow-auto rounded-lg bg-slate-950 p-4 font-mono text-[10px] text-slate-200"
+                        >
                           {events.length > 0 ? (
                             events.map((line, index) => (
                               <div key={`${line}-${index}`} className="whitespace-pre-wrap break-words leading-relaxed">
@@ -2709,6 +2733,7 @@ ${fieldsHtml}  </article>
                                 onClick={() => {
                                   navigator.clipboard.writeText(templateInput);
                                   setCopiedTemplate(true);
+                                  announcePolite("Copied Mustache template HTML to clipboard.");
                                   setTimeout(() => setCopiedTemplate(false), 2000);
                                   pushEvent("Copied Mustache template HTML to clipboard");
                                 }}
@@ -2846,6 +2871,7 @@ ${fieldsHtml}  </article>
                               const exportHtml = handleExportStandaloneHtml();
                               navigator.clipboard.writeText(exportHtml);
                               setCopiedExport(true);
+                              announcePolite("Copied standalone HTML export to clipboard.");
                               setTimeout(() => setCopiedExport(false), 2000);
                               pushEvent("Compiled and copied standalone HTML export to clipboard");
                             }}
@@ -2861,7 +2887,13 @@ ${fieldsHtml}  </article>
                         <p className="text-[10px] text-slate-500 mb-2">
                           Debug log stream specifically tuned for <code>lens-display</code> interpolation and template compilation events.
                         </p>
-                        <div className="flex-1 min-h-[280px] overflow-auto rounded-lg bg-slate-950 p-4 font-mono text-[10px] text-slate-200">
+                        <div
+                          role="log"
+                          aria-live="polite"
+                          aria-relevant="additions"
+                          aria-label="lens-display Event Console"
+                          className="flex-1 min-h-[280px] overflow-auto rounded-lg bg-slate-950 p-4 font-mono text-[10px] text-slate-200"
+                        >
                           {events.length > 0 ? (
                             events.map((line, index) => (
                               <div key={`${line}-${index}`} className="whitespace-pre-wrap break-words leading-relaxed">
@@ -2922,6 +2954,7 @@ ${fieldsHtml}  </article>
                       const exportHtml = handleExportStandaloneHtml();
                       navigator.clipboard.writeText(exportHtml);
                       setCopiedExport(true);
+                      announcePolite("Copied standalone HTML export to clipboard.");
                       setTimeout(() => setCopiedExport(false), 2000);
                       pushEvent("Compiled and copied standalone HTML export to clipboard");
                     }}

@@ -59,6 +59,7 @@ import {
 } from '@/lib/gemini/block-converter';
 import { LlmGenerationView } from './llm-generation-view';
 import { TemplateLivePreview } from './template-live-preview';
+import { useLiveAnnouncer } from '@/components/a11y/live-announcer';
 
 const rawBasePath = process.env.NEXT_PUBLIC_BASE_PATH?.trim() ?? '';
 const basePath = rawBasePath
@@ -127,12 +128,14 @@ export const LlmDesignerDialog: React.FC<LlmDesignerDialogProps> = ({
   const [reviewViewMode, setReviewViewMode] = useState<'live' | 'code'>('live');
   const [chatRightViewMode, setChatRightViewMode] = useState<'live' | 'code'>('live');
   const [copiedHtml, setCopiedHtml] = useState<boolean>(false);
+  const { announcePolite } = useLiveAnnouncer();
 
   const handleCopyGeneratedHtml = async () => {
     if (!generatedHtml) return;
     try {
       await navigator.clipboard.writeText(generatedHtml);
       setCopiedHtml(true);
+      announcePolite('Copied generated template HTML to clipboard.');
       setTimeout(() => setCopiedHtml(false), 2200);
     } catch {}
   };
