@@ -117,6 +117,7 @@ export class SourceRdf extends LitElement implements SourceRdfProps {
   private _error: string | null = null;
   private _cacheKey = '';
   private _discovery: WrxDiscoveryMetadata | null = null;
+  private _fetchSeq = 0;
 
   get quads(): SerializedQuad[] {
     return this._quads;
@@ -202,6 +203,7 @@ export class SourceRdf extends LitElement implements SourceRdfProps {
   }
 
   private async _fetchData(): Promise<void> {
+    const seq = ++this._fetchSeq;
     this._loading = true;
     this._error = null;
     this._quads = [];
@@ -210,6 +212,7 @@ export class SourceRdf extends LitElement implements SourceRdfProps {
 
     try {
       const resolvedConfig = await this._resolveConfig();
+      if (seq !== this._fetchSeq) return;
       const merged = this._mergeWithAttributes(resolvedConfig.config);
       const warnings = [...resolvedConfig.warnings];
       const providedKeys = this._collectProvidedKeys(resolvedConfig.providedKeys);
@@ -234,6 +237,7 @@ export class SourceRdf extends LitElement implements SourceRdfProps {
           corsProxy: merged.corsProxy,
           timeout: merged.timeout,
         });
+        if (seq !== this._fetchSeq) return;
         this._discovery = result.discovery;
 
         const mergedQuads: SerializedQuad[] = [];
@@ -241,13 +245,17 @@ export class SourceRdf extends LitElement implements SourceRdfProps {
         const parseErrors: string[] = [];
 
         for (const hit of result.hits) {
+          const preferContentType =
+            strategy === 'wrx' || (hit.source !== undefined && hit.source !== 'direct-fetch');
           const hitFormat = this._resolveResponseFormat(
             format,
             hit.url,
             hit.content,
             hit.format ?? hit.contentType,
+            preferContentType,
           );
           const parseResult = await parseRdf(hit.content, hitFormat, hit.url);
+          if (seq !== this._fetchSeq) return;
           if (parseResult.errors.length > 0) {
             parseErrors.push(`${hit.url}: ${parseResult.errors[0].message}`);
           }
@@ -271,6 +279,7 @@ export class SourceRdf extends LitElement implements SourceRdfProps {
       } else {
         const sparqlQuery = buildSparqlQuery(strategy, merged);
         const content = await this._executeSparqlConstruct(sourceUrl, sparqlQuery, headers);
+        if (seq !== this._fetchSeq) return;
         if (strategy === 'sparql' && merged.subjectQuery) {
           // User requirement: subject-query must return triples.
           if (!content.trim()) {
@@ -279,6 +288,7 @@ export class SourceRdf extends LitElement implements SourceRdfProps {
         }
         format = this._resolveResponseFormat(format, sourceUrl, content, 'text/turtle');
         const parseResult = await parseRdf(content, format!, sourceUrl);
+        if (seq !== this._fetchSeq) return;
         if (parseResult.errors.length > 0) {
           throw new Error(`RDF parsing failed: ${parseResult.errors[0].message}`);
         }
@@ -299,6 +309,7 @@ export class SourceRdf extends LitElement implements SourceRdfProps {
       this._emitEvent('triplestore-ready', eventDetail);
       this.requestUpdate();
     } catch (error) {
+      if (seq !== this._fetchSeq) return;
       this._loading = false;
       this._error = error instanceof Error ? error.message : String(error);
 
@@ -313,24 +324,36 @@ export class SourceRdf extends LitElement implements SourceRdfProps {
     }
   }
 
-  private _resolveResponseFormat(
-    explicitFormat: RdfFormat | undefined,
-    url: string,
-    content: string,
-    contentType: string | null,
-  ): RdfFormat {
-    if (explicitFormat) {
-      return explicitFormat;
-    }
-
-    const ct = (contentType ?? '').toLowerCase();
+  private _formatFromContentType(contentType: string | null): RdfFormat | null {
+    const ct = (contentType ?? '').toLowerCase().trim();
+    if (!ct) return null;
     if (ct.includes('turtle') || ct === 'n3' || ct === 'text/n3' || ct === 'trig' || ct === 'application/trig') {
       return 'turtle';
     }
     if (ct.includes('n-triples') || ct === 'ntriples') return 'n-triples';
     if (ct.includes('n-quads') || ct === 'nquads') return 'n-quads';
     if (ct.includes('rdf+xml') || ct === 'rdfxml') return 'rdf-xml';
-    if (ct.includes('ld+json') || ct.includes('json')) return 'json-ld';
+    if (ct.includes('ld+json') || ct === 'jsonld' || ct.includes('json')) return 'json-ld';
+    return null;
+  }
+
+  private _resolveResponseFormat(
+    explicitFormat: RdfFormat | undefined,
+    url: string,
+    content: string,
+    contentType: string | null,
+    preferContentType = false,
+  ): RdfFormat {
+    const fromContentType = this._formatFromContentType(contentType);
+    if (preferContentType && fromContentType) {
+      return fromContentType;
+    }
+    if (explicitFormat) {
+      return explicitFormat;
+    }
+    if (fromContentType) {
+      return fromContentType;
+    }
 
     return detectFormat(url, content);
   }

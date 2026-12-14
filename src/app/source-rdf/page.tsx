@@ -23,7 +23,7 @@ const basePath = rawBasePath
   : '';
 
 const withBasePath = (path: string) => `${basePath}${path}`;
-const WEB_COMPONENTS_VERSION = '20260506-new';
+const WEB_COMPONENTS_VERSION = '20261214-1';
 
 type DemoSourceRdfElement = HTMLElement & {
   url?: string;

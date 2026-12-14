@@ -58,6 +58,28 @@ type WrxModule = {
     header: string,
     baseUri: string,
   ) => Array<{ rel: string[]; href: string; type?: string; title?: string; anchor?: string }>;
+  parseLinksetJson?: (
+    jsonContent: string | object,
+    baseUri: string,
+  ) => Array<{
+    anchor: string;
+    href: string;
+    rel: string[];
+    type?: string;
+    profile?: string;
+    title?: string;
+  }>;
+  parseLinksetText?: (
+    text: string,
+    baseUri: string,
+  ) => Array<{
+    anchor: string;
+    href: string;
+    rel: string[];
+    type?: string;
+    profile?: string;
+    title?: string;
+  }>;
 };
 
 export type WrxFetchHit = {
@@ -238,6 +260,62 @@ function normalizeWrxLinkRelations(
   return normalized;
 }
 
+const RDF_CONTENT_TYPES = new Set([
+  'text/turtle',
+  'application/turtle',
+  'application/ld+json',
+  'application/rdf+xml',
+  'application/n-triples',
+  'application/n-quads',
+  'application/trig',
+  'text/n3',
+]);
+
+const RDF_FILE_EXTENSION_RE = /\.(ttl|nt|nq|nquads|rdf|owl|jsonld|n3|trig)(?:[?#]|$)/i;
+
+function baseContentType(contentType: string | null): string {
+  if (!contentType) return '';
+  const semi = contentType.indexOf(';');
+  return (semi === -1 ? contentType : contentType.slice(0, semi)).trim().toLowerCase();
+}
+
+function isRdfContentType(contentType: string | null): boolean {
+  return RDF_CONTENT_TYPES.has(baseContentType(contentType));
+}
+
+function isHtmlContentType(contentType: string | null): boolean {
+  const ct = baseContentType(contentType);
+  return ct === 'text/html' || ct === 'application/xhtml+xml';
+}
+
+function looksLikeHtml(content: string): boolean {
+  const trimmed = content.trim().toLowerCase();
+  if (!trimmed) return false;
+  return (
+    trimmed.startsWith('<!doctype html') ||
+    trimmed.startsWith('<html') ||
+    /^<\s*(html|head|body|!doctype)\b/i.test(trimmed)
+  );
+}
+
+function hasRdfFileExtension(url: string): boolean {
+  return RDF_FILE_EXTENSION_RE.test(url.trim());
+}
+
+function isCandidateSignpostingLink(
+  relTokens: string[],
+  type: string | undefined,
+  href: string,
+): boolean {
+  if (relTokens.includes('describedby')) {
+    return true;
+  }
+  if (relTokens.includes('alternate')) {
+    return isRdfContentType(type ?? null) || hasRdfFileExtension(href);
+  }
+  return false;
+}
+
 async function fetchDirectScoped(
   sourceUrl: string,
   resolvedUrl: string,
@@ -265,7 +343,23 @@ async function fetchDirectScoped(
       ? { headers: requestHeaders, redirect: 'manual' }
       : { headers: requestHeaders };
 
-    response = await fetch(currentUrl, requestInit);
+    try {
+      response = await fetch(currentUrl, requestInit);
+    } catch (error) {
+      if (
+        error instanceof TypeError &&
+        typeof window !== 'undefined' &&
+        !hasCorsProxy &&
+        /^https?:/i.test(resolvedUrl) &&
+        window.location?.href &&
+        !hasSameOrigin(resolvedUrl, window.location.href)
+      ) {
+        throw new Error(
+          `Failed to fetch ${sourceUrl}: blocked by browser CORS or network error. Try configuring a CORS proxy (e.g. https://corsproxy.io/?url=).`,
+        );
+      }
+      throw error;
+    }
 
     const linkHdr = response.headers?.get?.('link');
     if (linkHdr) {
@@ -297,8 +391,7 @@ async function fetchDirectScoped(
   const contentType = response.headers?.get?.('content-type') ?? null;
   const finalUrl = hasCorsProxy ? sourceUrl : response.url || currentUrl || sourceUrl;
 
-  const ct = (contentType ?? '').toLowerCase();
-  if (content && (ct.includes('text/html') || ct.includes('application/xhtml+xml'))) {
+  if (content && (isHtmlContentType(contentType) || looksLikeHtml(content))) {
     capturedHtml.push({ url: hasCorsProxy ? resolvedUrl : finalUrl, html: content });
   }
 
@@ -403,6 +496,391 @@ function collectLinkRelations(
   return relations;
 }
 
+type CandidateSignpostingLink = {
+  rel: string[];
+  href: string;
+  type?: string;
+  source: 'signposting-link-header' | 'signposting-html-link';
+};
+
+function mergeTraceStep(trace: WrxTraceStep[], nextStep: WrxTraceStep): void {
+  const idx = trace.findIndex((step) => step.stage === nextStep.stage);
+  if (idx >= 0) {
+    if (nextStep.found || !trace[idx].found) {
+      trace[idx] = nextStep;
+    }
+  } else {
+    trace.push(nextStep);
+  }
+}
+
+async function discoverScopedRdf(
+  sourceUrl: string,
+  resolvedUrl: string,
+  headers: Record<string, string>,
+  params: {
+    mode: WrxDiscoveryMode;
+    corsProxy?: string;
+    wrx: WrxModule | null;
+    conceptualUri: string;
+    provenanceTurtle: string;
+    logs: WrxLogEntry[];
+    trace: WrxTraceStep[];
+    wrxLinkRelations: WrxLinkRelation[];
+    bypassWrxForScopedFetch: boolean;
+  },
+): Promise<WrxFetchResult> {
+  const { mode, corsProxy, wrx, provenanceTurtle, logs, trace, wrxLinkRelations, bypassWrxForScopedFetch } =
+    params;
+  let { conceptualUri } = params;
+  const hasCorsProxy = Boolean(corsProxy?.trim());
+
+  const capturedHtml: Array<{ url: string; html: string }> = [];
+  const capturedLinkHeaders: Array<{ url: string; header: string }> = [];
+
+  const initialHit = await fetchDirectScoped(
+    sourceUrl,
+    resolvedUrl,
+    headers,
+    corsProxy,
+    capturedHtml,
+    capturedLinkHeaders,
+  );
+
+  const baseUri = hasCorsProxy ? resolvedUrl : initialHit.url || resolvedUrl;
+  const isHtml = isHtmlContentType(initialHit.contentType) || looksLikeHtml(initialHit.content);
+  const isRdf =
+    isRdfContentType(initialHit.contentType) || (!isHtml && initialHit.content.trim().length > 0);
+
+  const scopedHits: WrxFetchHit[] = [];
+  const seenContent = new Set<string>();
+  const pushHit = (hit: WrxFetchHit) => {
+    const key = `${hit.format ?? hit.contentType ?? ''}|${hit.content.trim()}`;
+    if (!seenContent.has(key)) {
+      seenContent.add(key);
+      scopedHits.push(hit);
+    }
+  };
+
+  if (isRdf) {
+    pushHit(initialHit);
+    mergeTraceStep(trace, {
+      stage: 1,
+      source: 'content-negotiation',
+      label: 'Stage 1: Direct Content Negotiation',
+      found: true,
+      hits: [
+        {
+          format: initialHit.contentType ?? 'unknown',
+          url: initialHit.url,
+          chars: initialHit.content.length,
+        },
+      ],
+    });
+  }
+
+  const parsedLinkRelations: WrxLinkRelation[] = [];
+  const candidateLinks: CandidateSignpostingLink[] = [];
+
+  const parseRfc8288LinkHeader = getOptionalExport(wrx, 'parseRfc8288LinkHeader');
+  if (parseRfc8288LinkHeader) {
+    for (const entry of capturedLinkHeaders) {
+      try {
+        const parsed = parseRfc8288LinkHeader(entry.header, entry.url);
+        for (const item of parsed) {
+          parsedLinkRelations.push({
+            rel: item.rel.join(' ') || 'related',
+            href: item.href,
+            anchor: item.anchor ?? entry.url,
+            title: item.title,
+            type: item.type,
+            origin: 'link-header',
+          });
+          candidateLinks.push({
+            rel: item.rel,
+            href: item.href,
+            type: item.type,
+            source: 'signposting-link-header',
+          });
+        }
+      } catch {
+        // Ignore parse failures
+      }
+    }
+  }
+
+  const parseHtmlDiscovery = getOptionalExport(wrx, 'parseHtmlDiscovery');
+  const embeddedHits: WrxFetchHit[] = [];
+  if (parseHtmlDiscovery) {
+    for (const entry of capturedHtml) {
+      try {
+        const parsed = parseHtmlDiscovery(entry.html, entry.url);
+        if (parsed.selfConceptualUri) {
+          conceptualUri = parsed.selfConceptualUri;
+        }
+        for (const item of parsed.links) {
+          parsedLinkRelations.push({
+            rel: item.rel.join(' ') || 'related',
+            href: item.href,
+            anchor: entry.url,
+            title: item.title,
+            type: item.type,
+            profile: item.profile,
+            origin: 'html',
+          });
+          candidateLinks.push({
+            rel: item.rel,
+            href: item.href,
+            type: item.type,
+            source: 'signposting-html-link',
+          });
+        }
+        for (const embedded of parsed.embeddedRdf) {
+          if (embedded.content?.trim()) {
+            const hit: WrxFetchHit = {
+              content: embedded.content,
+              url: entry.url,
+              contentType: embedded.mime,
+              format: embedded.format || embedded.mime,
+              source: 'embedded-script',
+            };
+            pushHit(hit);
+            embeddedHits.push(hit);
+          }
+        }
+      } catch {
+        // Ignore parse failures
+      }
+    }
+  }
+
+  if (embeddedHits.length > 0) {
+    mergeTraceStep(trace, {
+      stage: 3,
+      source: 'signposting-html-link',
+      label: 'Stage 3: HTML Signposting & Embedded RDF',
+      found: true,
+      hits: embeddedHits.map((h) => ({
+        format: h.format ?? h.contentType ?? 'unknown',
+        url: h.url,
+        chars: h.content.length,
+      })),
+    });
+  }
+
+  const MAX_TARGET_FETCHES = 8;
+  const visited = new Set<string>([resolvedUrl]);
+  let targetFetches = 0;
+
+  const linksetLinks = candidateLinks.filter((l) => l.rel.includes('linkset'));
+  if ((scopedHits.length === 0 || mode === 'all') && linksetLinks.length > 0) {
+    const parseLinksetJson = getOptionalExport(wrx, 'parseLinksetJson');
+    const parseLinksetText = getOptionalExport(wrx, 'parseLinksetText');
+
+    for (const link of linksetLinks) {
+      if (mode === 'first' && scopedHits.length > 0) break;
+      if (targetFetches >= MAX_TARGET_FETCHES) break;
+
+      let targetHref: string;
+      try {
+        targetHref = new URL(link.href, baseUri).toString();
+      } catch {
+        continue;
+      }
+      if (!/^https?:/i.test(targetHref) || visited.has(targetHref)) continue;
+      visited.add(targetHref);
+      targetFetches++;
+
+      try {
+        const targetHeaders = hasSameOrigin(targetHref, resolvedUrl) ? headers : {};
+        const linksetHit = await fetchDirectScoped(
+          targetHref,
+          targetHref,
+          targetHeaders,
+          corsProxy,
+          [],
+          [],
+        );
+        const ct = baseContentType(linksetHit.contentType);
+        const trimmed = linksetHit.content.trim();
+        const entries =
+          (ct.includes('json') || trimmed.startsWith('{') || trimmed.startsWith('[')) &&
+          parseLinksetJson
+            ? parseLinksetJson(linksetHit.content, targetHref)
+            : parseLinksetText
+              ? parseLinksetText(linksetHit.content, targetHref)
+              : [];
+
+        for (const entry of entries) {
+          parsedLinkRelations.push({
+            rel: entry.rel.join(' ') || 'related',
+            href: entry.href,
+            anchor: entry.anchor ?? targetHref,
+            title: entry.title,
+            type: entry.type,
+            profile: entry.profile,
+            origin: 'linkset',
+          });
+          candidateLinks.push({
+            rel: entry.rel,
+            href: entry.href,
+            type: entry.type,
+            source: 'signposting-link-header',
+          });
+        }
+      } catch {
+        // Ignore linkset fetch/parse failures
+      }
+    }
+  }
+
+  const stage2Hits: WrxFetchHit[] = [];
+  const stage3LinkHits: WrxFetchHit[] = [];
+
+  if (scopedHits.length === 0 || mode === 'all') {
+    for (const link of candidateLinks) {
+      if (mode === 'first' && scopedHits.length > 0) break;
+      if (targetFetches >= MAX_TARGET_FETCHES) break;
+      if (!isCandidateSignpostingLink(link.rel, link.type, link.href)) continue;
+
+      let targetHref: string;
+      try {
+        targetHref = new URL(link.href, baseUri).toString();
+      } catch {
+        continue;
+      }
+      if (!/^https?:/i.test(targetHref) || visited.has(targetHref)) continue;
+      visited.add(targetHref);
+      targetFetches++;
+
+      try {
+        const targetHeaders = hasSameOrigin(targetHref, resolvedUrl) ? headers : {};
+        const targetHit = await fetchDirectScoped(
+          targetHref,
+          targetHref,
+          targetHeaders,
+          corsProxy,
+          [],
+          [],
+        );
+        const targetIsHtml =
+          isHtmlContentType(targetHit.contentType) || looksLikeHtml(targetHit.content);
+        if (!targetIsHtml && targetHit.content.trim().length > 0) {
+          const resolvedHit: WrxFetchHit = {
+            content: targetHit.content,
+            url: targetHit.url,
+            contentType: targetHit.contentType ?? link.type ?? null,
+            format: link.type ?? undefined,
+            source: link.source,
+          };
+          pushHit(resolvedHit);
+          if (link.source === 'signposting-link-header') {
+            stage2Hits.push(resolvedHit);
+          } else {
+            stage3LinkHits.push(resolvedHit);
+          }
+        }
+      } catch {
+        // Ignore individual signposting target failures
+      }
+    }
+  }
+
+  if (stage2Hits.length > 0) {
+    mergeTraceStep(trace, {
+      stage: 2,
+      source: 'signposting-link-header',
+      label: 'Stage 2: HTTP Link Header & Linkset Discovery',
+      found: true,
+      hits: stage2Hits.map((h) => ({
+        format: h.format ?? h.contentType ?? 'unknown',
+        url: h.url,
+        chars: h.content.length,
+      })),
+    });
+  }
+
+  if (stage3LinkHits.length > 0) {
+    const combinedStage3 = [...embeddedHits, ...stage3LinkHits];
+    mergeTraceStep(trace, {
+      stage: 3,
+      source: 'signposting-html-link',
+      label: 'Stage 3: HTML Signposting & Embedded RDF',
+      found: true,
+      hits: combinedStage3.map((h) => ({
+        format: h.format ?? h.contentType ?? 'unknown',
+        url: h.url,
+        chars: h.content.length,
+      })),
+    });
+  }
+
+  // Deduplicate relations without re-invoking wrx parsers on already parsed entries
+  const linkRelations = collectLinkRelations(null, [], [], [
+    ...wrxLinkRelations,
+    ...parsedLinkRelations,
+  ]);
+
+  if (scopedHits.length > 0) {
+    const firstFoundStep = trace.find((step) => step.found);
+    const matchedStage = firstFoundStep
+      ? `Stage ${firstFoundStep.stage}: ${firstFoundStep.label}`
+      : bypassWrxForScopedFetch
+        ? 'Scoped Discovery'
+        : 'Direct Discovery Fallback';
+
+    return {
+      hits: scopedHits,
+      discovery: {
+        mode,
+        matchedStage,
+        conceptualUri,
+        trace,
+        provenanceTurtle,
+        linkRelations,
+        hits: scopedHits.map((h) => ({
+          url: h.url,
+          format: h.format ?? h.contentType ?? 'unknown',
+          mime: h.contentType ?? undefined,
+          source: h.source,
+          chars: h.content.length,
+        })),
+        logs,
+        usedFallback: false,
+      },
+    };
+  }
+
+  if (isHtml) {
+    throw new Error(
+      `No RDF metadata found at ${sourceUrl} (response was HTML with no embedded RDF or reachable Signposting links)`,
+    );
+  }
+
+  return {
+    hits: [initialHit],
+    discovery: {
+      mode,
+      matchedStage: bypassWrxForScopedFetch ? 'Direct Fetch (Scoped)' : 'Direct Fetch Fallback',
+      conceptualUri,
+      trace,
+      provenanceTurtle,
+      linkRelations,
+      hits: [
+        {
+          url: initialHit.url,
+          format: initialHit.contentType ?? 'unknown',
+          mime: initialHit.contentType ?? undefined,
+          source: 'direct-fetch',
+          chars: initialHit.content.length,
+        },
+      ],
+      logs,
+      usedFallback: true,
+    },
+  };
+}
+
 export async function fetchRdfWithWrx(
   sourceUrl: string,
   headers: Record<string, string>,
@@ -410,6 +888,33 @@ export async function fetchRdfWithWrx(
 ): Promise<WrxFetchResult> {
   const mode: WrxDiscoveryMode = options?.mode === 'all' ? 'all' : 'first';
   const resolvedUrl = resolveBrowserUrl(sourceUrl);
+
+  if (/^(blob|data):/i.test(resolvedUrl)) {
+    const inlineHit = await fetchDirectScoped(sourceUrl, resolvedUrl, headers, undefined, [], []);
+    return {
+      hits: [inlineHit],
+      discovery: {
+        mode,
+        matchedStage: 'Direct Fetch (Inline)',
+        conceptualUri: resolvedUrl,
+        trace: [],
+        provenanceTurtle: '',
+        linkRelations: [],
+        hits: [
+          {
+            url: inlineHit.url,
+            format: inlineHit.contentType ?? 'unknown',
+            mime: inlineHit.contentType ?? undefined,
+            source: 'direct-fetch',
+            chars: inlineHit.content.length,
+          },
+        ],
+        logs: [],
+        usedFallback: false,
+      },
+    };
+  }
+
   const timeout = options?.timeout ?? 8000;
   const wrx = await getWrxModule();
 
@@ -559,43 +1064,17 @@ export async function fetchRdfWithWrx(
     );
   }
 
-  const fallbackHit = await fetchDirectScoped(
-    sourceUrl,
-    resolvedUrl,
-    headers,
-    options?.corsProxy,
-    capturedHtml,
-    capturedLinkHeaders,
-  );
-  const linkRelations = collectLinkRelations(
+  return discoverScopedRdf(sourceUrl, resolvedUrl, headers, {
+    mode,
+    corsProxy: options?.corsProxy,
     wrx,
-    capturedHtml,
-    capturedLinkHeaders,
+    conceptualUri,
+    provenanceTurtle,
+    logs,
+    trace,
     wrxLinkRelations,
-  );
-
-  return {
-    hits: [fallbackHit],
-    discovery: {
-      mode,
-      matchedStage: bypassWrxForScopedFetch ? 'Direct Fetch (Scoped)' : 'Direct Fetch Fallback',
-      conceptualUri,
-      trace,
-      provenanceTurtle,
-      linkRelations,
-      hits: [
-        {
-          url: fallbackHit.url,
-          format: fallbackHit.contentType ?? 'unknown',
-          mime: fallbackHit.contentType ?? undefined,
-          source: 'direct-fetch',
-          chars: fallbackHit.content.length,
-        },
-      ],
-      logs,
-      usedFallback: true,
-    },
-  };
+    bypassWrxForScopedFetch,
+  });
 }
 
 export async function fetchRdfWithWrxFallback(

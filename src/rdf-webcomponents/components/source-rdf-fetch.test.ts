@@ -425,4 +425,195 @@ describe('fetchRdfWithWrxFallback', () => {
       await Promise.all([originServer.close(), destServer.close()]);
     }
   });
+
+  it('short-circuits blob: and data: URLs without invoking wrx', async () => {
+    const extractRdfMock = vi.fn();
+    const extractAllRdfMock = vi.fn();
+    vi.doMock('wrx', () => ({
+      extractRDF: extractRdfMock,
+      extractAllRDF: extractAllRdfMock,
+    }));
+
+    const fetchMock = vi.fn().mockImplementation(async () =>
+      new Response('@prefix ex: <https://example.org/> . ex:blob ex:ok "true" .', {
+        status: 200,
+        headers: { 'Content-Type': 'text/turtle' },
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { fetchRdfWithWrx } = await import('./source-rdf-fetch');
+    const blobResult = await fetchRdfWithWrx('blob:https://app.example.org/1234', {}, { mode: 'all' });
+    const dataResult = await fetchRdfWithWrx(
+      'data:text/turtle,@prefix%20ex%3A%20%3Chttps%3A%2F%2Fexample.org%2F%3E%20.%20ex%3Ad%20ex%3Aok%20%221%22%20.',
+      {},
+      { mode: 'all' },
+    );
+
+    expect(extractRdfMock).not.toHaveBeenCalled();
+    expect(extractAllRdfMock).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(blobResult.discovery.matchedStage).toBe('Direct Fetch (Inline)');
+    expect(blobResult.discovery.usedFallback).toBe(false);
+    expect(dataResult.discovery.matchedStage).toBe('Direct Fetch (Inline)');
+    expect(dataResult.discovery.usedFallback).toBe(false);
+  });
+
+  it('runs scoped HTML + Signposting discovery through corsProxy without mutating globalThis.fetch', async () => {
+    const extractAllRdfMock = vi.fn();
+    const parseHtmlDiscoveryMock = vi.fn((_html: string, baseUri: string) => ({
+      links: [
+        {
+          rel: ['describedby'],
+          href: new URL('./data.ttl', baseUri).toString(),
+          type: 'text/turtle',
+        },
+      ],
+      embeddedRdf: [
+        {
+          content: '{"@context":"https://schema.org/","@type":"Dataset","name":"Proxy Demo"}',
+          mime: 'application/ld+json',
+          format: 'jsonld',
+        },
+      ],
+      selfConceptualUri: null,
+    }));
+    vi.doMock('wrx', () => ({
+      extractAllRDF: extractAllRdfMock,
+      parseHtmlDiscovery: parseHtmlDiscoveryMock,
+    }));
+
+    const requestedUrls: string[] = [];
+    const originalFetch = globalThis.fetch;
+    const fetchMock = vi.fn().mockImplementation(async (input: string | URL | Request) => {
+      expect(globalThis.fetch).toBe(fetchMock);
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      requestedUrls.push(url);
+      const parsed = new URL(url);
+      const target = parsed.searchParams.get('url') ?? '';
+
+      if (target === 'https://remote.example.org/dataset/page.html') {
+        return new Response(
+          `<!DOCTYPE html><html><head>
+            <link rel="describedby" href="./data.ttl" type="text/turtle" />
+            <script type="application/ld+json">{"@context":"https://schema.org/","@type":"Dataset","name":"Proxy Demo"}</script>
+          </head><body></body></html>`,
+          { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } },
+        );
+      }
+      if (target === 'https://remote.example.org/dataset/data.ttl') {
+        return new Response('@prefix ex: <https://example.org/> . ex:ds ex:ok "yes" .', {
+          status: 200,
+          headers: { 'Content-Type': 'text/turtle' },
+        });
+      }
+      return new Response('Not found', { status: 404 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    try {
+      const { fetchRdfWithWrx } = await import('./source-rdf-fetch');
+      const result = await fetchRdfWithWrx(
+        'https://remote.example.org/dataset/page.html',
+        {},
+        { mode: 'all', corsProxy: 'https://proxy.example.org/?url=' },
+      );
+
+      expect(extractAllRdfMock).not.toHaveBeenCalled();
+      expect(parseHtmlDiscoveryMock).toHaveBeenCalledWith(
+        expect.any(String),
+        'https://remote.example.org/dataset/page.html',
+      );
+      expect(requestedUrls).toEqual([
+        'https://proxy.example.org/?url=https%3A%2F%2Fremote.example.org%2Fdataset%2Fpage.html',
+        'https://proxy.example.org/?url=https%3A%2F%2Fremote.example.org%2Fdataset%2Fdata.ttl',
+      ]);
+      expect(result.hits).toHaveLength(2);
+      expect(result.hits.some((h) => h.content.includes('Proxy Demo'))).toBe(true);
+      expect(result.hits.some((h) => h.content.includes('ex:ds ex:ok "yes"'))).toBe(true);
+      expect(result.discovery.usedFallback).toBe(false);
+    } finally {
+      vi.stubGlobal('fetch', originalFetch);
+    }
+  });
+
+  it('falls back to scoped discovery when wrx throws on an HTML Signposting page', async () => {
+    vi.doMock('wrx', () => ({
+      extractAllRDF: vi.fn().mockRejectedValue(new Error('CORS preflight failed')),
+      parseHtmlDiscovery: vi.fn(() => ({
+        links: [
+          {
+            rel: ['describedby'],
+            href: 'https://signposting.example.org/graph.ttl',
+            type: 'text/turtle',
+          },
+        ],
+        embeddedRdf: [
+          {
+            content: '{"@context":"https://schema.org/","@type":"Dataset","name":"Embedded"}',
+            mime: 'application/ld+json',
+            format: 'jsonld',
+          },
+        ],
+        selfConceptualUri: null,
+      })),
+    }));
+
+    const fetchMock = vi.fn().mockImplementation(async (input: string | URL | Request) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url === 'https://signposting.example.org/landing') {
+        return new Response(
+          `<!DOCTYPE html><html><head>
+            <link rel="describedby" href="https://signposting.example.org/graph.ttl" type="text/turtle" />
+            <script type="application/ld+json">{"@context":"https://schema.org/","@type":"Dataset","name":"Embedded"}</script>
+          </head></html>`,
+          { status: 200, headers: { 'Content-Type': 'text/html' } },
+        );
+      }
+      if (url === 'https://signposting.example.org/graph.ttl') {
+        return new Response('@prefix ex: <https://example.org/> . ex:sp ex:ok "true" .', {
+          status: 200,
+          headers: { 'Content-Type': 'text/turtle' },
+        });
+      }
+      return new Response('Not found', { status: 404 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const { fetchRdfWithWrx } = await import('./source-rdf-fetch');
+    const result = await fetchRdfWithWrx('https://signposting.example.org/landing', {}, { mode: 'all' });
+
+    expect(result.hits).toHaveLength(2);
+    expect(result.hits.some((h) => h.content.includes('Embedded'))).toBe(true);
+    expect(result.hits.some((h) => h.content.includes('ex:sp ex:ok "true"'))).toBe(true);
+    expect(result.discovery.usedFallback).toBe(false);
+  });
+
+  it('throws a clear error when HTML response has no embedded RDF or reachable Signposting links', async () => {
+    vi.doMock('wrx', () => ({
+      extractRDF: vi.fn().mockResolvedValue(null),
+      parseHtmlDiscovery: vi.fn(() => ({
+        links: [],
+        embeddedRdf: [],
+        selfConceptualUri: null,
+      })),
+    }));
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response('<!DOCTYPE html><html><body><h1>Plain Page</h1></body></html>', {
+          status: 200,
+          headers: { 'Content-Type': 'text/html' },
+        }),
+      ),
+    );
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const { fetchRdfWithWrx } = await import('./source-rdf-fetch');
+    await expect(
+      fetchRdfWithWrx('https://plain.example.org/page.html', {}, { mode: 'first' }),
+    ).rejects.toThrow('No RDF metadata found at https://plain.example.org/page.html');
+  });
 });

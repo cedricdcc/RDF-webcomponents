@@ -26946,8 +26946,9 @@ function serializeQuads(quads) {
 
 // src/rdf-webcomponents/components/source-rdf-fetch.ts
 var RDF_ACCEPT2 = "text/turtle,application/n-triples,application/n-quads,application/rdf+xml,application/ld+json,text/html";
+var MAX_REDIRECTS = 5;
+var REDIRECT_STATUSES = /* @__PURE__ */ new Set([301, 302, 303, 307, 308]);
 var wrxModulePromise = null;
-var fetchProxyChain = Promise.resolve();
 function getOptionalExport(mod, key) {
   if (!mod) {
     return void 0;
@@ -27013,62 +27014,161 @@ function applyCorsProxy(targetUrl, corsProxy) {
   }
   return `${proxy}${encodeURIComponent(targetUrl)}`;
 }
-function withScopedFetch(corsProxy, customHeaders, capturedHtml, capturedLinkHeaders, fn) {
-  const needsWrapper = Boolean(corsProxy?.trim()) || Object.keys(customHeaders).length > 0 || typeof globalThis.fetch === "function";
-  if (!needsWrapper || typeof globalThis.fetch !== "function") {
-    return fn();
+function hasSameOrigin(targetUrl, referenceUrl) {
+  try {
+    return new URL(targetUrl).origin === new URL(referenceUrl).origin;
+  } catch {
+    return false;
   }
-  const run = async () => {
-    const originalFetch = globalThis.fetch;
-    globalThis.fetch = (async (input, init) => {
-      const rawUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-      const proxiedUrl = applyCorsProxy(rawUrl, corsProxy);
-      const mergedHeaders = new Headers(init?.headers);
-      for (const [k2, v2] of Object.entries(customHeaders)) {
-        if (!mergedHeaders.has(k2)) {
-          mergedHeaders.set(k2, v2);
-        }
-      }
-      if (typeof window !== "undefined" && mergedHeaders.has("user-agent")) {
-        mergedHeaders.delete("user-agent");
-      }
-      const nextInit = {
-        ...init,
-        headers: mergedHeaders
-      };
-      const response = await originalFetch(
-        typeof input === "string" || input instanceof URL || proxiedUrl !== rawUrl ? proxiedUrl : input,
-        nextInit
-      );
-      const linkHdr = response.headers?.get?.("link");
-      if (linkHdr) {
-        capturedLinkHeaders.push({ url: rawUrl, header: linkHdr });
-      }
-      const ct = (response.headers?.get?.("content-type") ?? "").toLowerCase();
-      if (ct.includes("text/html") || ct.includes("application/xhtml+xml")) {
-        try {
-          const cloned = response.clone();
-          const html = await cloned.text();
-          if (html) {
-            capturedHtml.push({ url: rawUrl, html });
-          }
-        } catch {
-        }
-      }
-      return response;
-    });
-    try {
-      return await fn();
-    } finally {
-      globalThis.fetch = originalFetch;
+}
+function buildRequestHeaders(baseHeaders, customHeaders, includeCustomHeaders) {
+  const result = {};
+  const setHeader = (key, value) => {
+    const lower = key.toLowerCase();
+    if (typeof window !== "undefined" && lower === "user-agent") {
+      return;
     }
+    for (const existingKey of Object.keys(result)) {
+      if (existingKey.toLowerCase() === lower) {
+        delete result[existingKey];
+      }
+    }
+    result[key] = value;
   };
-  const chained = fetchProxyChain.then(run, run);
-  fetchProxyChain = chained.then(
-    () => void 0,
-    () => void 0
-  );
-  return chained;
+  for (const [k2, v2] of Object.entries(baseHeaders)) {
+    setHeader(k2, v2);
+  }
+  if (includeCustomHeaders) {
+    for (const [k2, v2] of Object.entries(customHeaders)) {
+      setHeader(k2, v2);
+    }
+  }
+  return result;
+}
+function normalizeWrxLinkRelations(observations) {
+  if (!Array.isArray(observations) || observations.length === 0) {
+    return [];
+  }
+  const normalized = [];
+  for (const obs of observations) {
+    if (!obs?.href) {
+      continue;
+    }
+    const typeOpt = obs.options?.find((opt) => opt.name.toLowerCase() === "type")?.value;
+    const profileOpt = obs.options?.find((opt) => opt.name.toLowerCase() === "profile")?.value;
+    const rawOriginType = obs.origin?.type;
+    const origin = rawOriginType === "html" || rawOriginType === "link-header" || rawOriginType === "linkset" ? rawOriginType : rawOriginType ? "other" : void 0;
+    normalized.push({
+      rel: obs.rel || "related",
+      href: obs.href,
+      anchor: obs.anchor ?? obs.origin?.sourceUri,
+      title: obs.title,
+      type: typeOpt,
+      profile: profileOpt,
+      origin
+    });
+  }
+  return normalized;
+}
+var RDF_CONTENT_TYPES = /* @__PURE__ */ new Set([
+  "text/turtle",
+  "application/turtle",
+  "application/ld+json",
+  "application/rdf+xml",
+  "application/n-triples",
+  "application/n-quads",
+  "application/trig",
+  "text/n3"
+]);
+var RDF_FILE_EXTENSION_RE = /\.(ttl|nt|nq|nquads|rdf|owl|jsonld|n3|trig)(?:[?#]|$)/i;
+function baseContentType(contentType) {
+  if (!contentType) return "";
+  const semi = contentType.indexOf(";");
+  return (semi === -1 ? contentType : contentType.slice(0, semi)).trim().toLowerCase();
+}
+function isRdfContentType(contentType) {
+  return RDF_CONTENT_TYPES.has(baseContentType(contentType));
+}
+function isHtmlContentType(contentType) {
+  const ct = baseContentType(contentType);
+  return ct === "text/html" || ct === "application/xhtml+xml";
+}
+function looksLikeHtml(content) {
+  const trimmed = content.trim().toLowerCase();
+  if (!trimmed) return false;
+  return trimmed.startsWith("<!doctype html") || trimmed.startsWith("<html") || /^<\s*(html|head|body|!doctype)\b/i.test(trimmed);
+}
+function hasRdfFileExtension(url) {
+  return RDF_FILE_EXTENSION_RE.test(url.trim());
+}
+function isCandidateSignpostingLink(relTokens, type, href) {
+  if (relTokens.includes("describedby")) {
+    return true;
+  }
+  if (relTokens.includes("alternate")) {
+    return isRdfContentType(type ?? null) || hasRdfFileExtension(href);
+  }
+  return false;
+}
+async function fetchDirectScoped(sourceUrl, resolvedUrl, customHeaders, corsProxy, capturedHtml, capturedLinkHeaders) {
+  const hasCustomHeaders = Object.keys(customHeaders).length > 0;
+  const hasCorsProxy = Boolean(corsProxy?.trim());
+  const directTarget = applyCorsProxy(resolvedUrl, corsProxy);
+  const manualRedirects = hasCustomHeaders && !hasCorsProxy && typeof window === "undefined";
+  let currentUrl = directTarget;
+  let includeCustomHeaders = hasCustomHeaders;
+  let response = null;
+  for (let redirectCount = 0; redirectCount <= MAX_REDIRECTS; redirectCount++) {
+    const requestHeaders = buildRequestHeaders(
+      { Accept: RDF_ACCEPT2 },
+      customHeaders,
+      includeCustomHeaders
+    );
+    const requestInit = manualRedirects ? { headers: requestHeaders, redirect: "manual" } : { headers: requestHeaders };
+    try {
+      response = await fetch(currentUrl, requestInit);
+    } catch (error) {
+      if (error instanceof TypeError && typeof window !== "undefined" && !hasCorsProxy && /^https?:/i.test(resolvedUrl) && window.location?.href && !hasSameOrigin(resolvedUrl, window.location.href)) {
+        throw new Error(
+          `Failed to fetch ${sourceUrl}: blocked by browser CORS or network error. Try configuring a CORS proxy (e.g. https://corsproxy.io/?url=).`
+        );
+      }
+      throw error;
+    }
+    const linkHdr = response.headers?.get?.("link");
+    if (linkHdr) {
+      capturedLinkHeaders.push({
+        url: hasCorsProxy ? resolvedUrl : response.url || currentUrl,
+        header: linkHdr
+      });
+    }
+    if (manualRedirects && REDIRECT_STATUSES.has(response.status)) {
+      const location = response.headers?.get?.("location");
+      if (location && redirectCount < MAX_REDIRECTS) {
+        const nextUrl = new URL(location, currentUrl).toString();
+        includeCustomHeaders = hasSameOrigin(nextUrl, resolvedUrl);
+        currentUrl = nextUrl;
+        continue;
+      }
+    }
+    break;
+  }
+  if (!response || !response.ok) {
+    const status = response ? `${response.status} ${response.statusText}` : "no response";
+    throw new Error(`Failed to fetch ${sourceUrl}: ${status}`);
+  }
+  const content = await response.text();
+  const contentType = response.headers?.get?.("content-type") ?? null;
+  const finalUrl = hasCorsProxy ? sourceUrl : response.url || currentUrl || sourceUrl;
+  if (content && (isHtmlContentType(contentType) || looksLikeHtml(content))) {
+    capturedHtml.push({ url: hasCorsProxy ? resolvedUrl : finalUrl, html: content });
+  }
+  return {
+    content,
+    url: finalUrl,
+    contentType,
+    source: "direct-fetch"
+  };
 }
 function normalizeExtractedHit(raw, fallbackUrl) {
   if (typeof raw === "string" && raw.trim()) {
@@ -27092,7 +27192,7 @@ function normalizeExtractedHit(raw, fallbackUrl) {
   }
   return null;
 }
-function collectLinkRelations(wrx, capturedHtml, capturedLinkHeaders) {
+function collectLinkRelations(wrx, capturedHtml, capturedLinkHeaders, wrxRelations = []) {
   const relations = [];
   const seen = /* @__PURE__ */ new Set();
   const pushRelation = (rel) => {
@@ -27102,6 +27202,9 @@ function collectLinkRelations(wrx, capturedHtml, capturedLinkHeaders) {
       relations.push(rel);
     }
   };
+  for (const rel of wrxRelations) {
+    pushRelation(rel);
+  }
   const parseRfc8288LinkHeader2 = getOptionalExport(wrx, "parseRfc8288LinkHeader");
   if (parseRfc8288LinkHeader2) {
     for (const entry of capturedLinkHeaders) {
@@ -27143,9 +27246,351 @@ function collectLinkRelations(wrx, capturedHtml, capturedLinkHeaders) {
   }
   return relations;
 }
+function mergeTraceStep(trace, nextStep) {
+  const idx = trace.findIndex((step) => step.stage === nextStep.stage);
+  if (idx >= 0) {
+    if (nextStep.found || !trace[idx].found) {
+      trace[idx] = nextStep;
+    }
+  } else {
+    trace.push(nextStep);
+  }
+}
+async function discoverScopedRdf(sourceUrl, resolvedUrl, headers, params) {
+  const { mode, corsProxy, wrx, provenanceTurtle, logs, trace, wrxLinkRelations, bypassWrxForScopedFetch } = params;
+  let { conceptualUri } = params;
+  const hasCorsProxy = Boolean(corsProxy?.trim());
+  const capturedHtml = [];
+  const capturedLinkHeaders = [];
+  const initialHit = await fetchDirectScoped(
+    sourceUrl,
+    resolvedUrl,
+    headers,
+    corsProxy,
+    capturedHtml,
+    capturedLinkHeaders
+  );
+  const baseUri = hasCorsProxy ? resolvedUrl : initialHit.url || resolvedUrl;
+  const isHtml = isHtmlContentType(initialHit.contentType) || looksLikeHtml(initialHit.content);
+  const isRdf = isRdfContentType(initialHit.contentType) || !isHtml && initialHit.content.trim().length > 0;
+  const scopedHits = [];
+  const seenContent = /* @__PURE__ */ new Set();
+  const pushHit = (hit) => {
+    const key = `${hit.format ?? hit.contentType ?? ""}|${hit.content.trim()}`;
+    if (!seenContent.has(key)) {
+      seenContent.add(key);
+      scopedHits.push(hit);
+    }
+  };
+  if (isRdf) {
+    pushHit(initialHit);
+    mergeTraceStep(trace, {
+      stage: 1,
+      source: "content-negotiation",
+      label: "Stage 1: Direct Content Negotiation",
+      found: true,
+      hits: [
+        {
+          format: initialHit.contentType ?? "unknown",
+          url: initialHit.url,
+          chars: initialHit.content.length
+        }
+      ]
+    });
+  }
+  const parsedLinkRelations = [];
+  const candidateLinks = [];
+  const parseRfc8288LinkHeader2 = getOptionalExport(wrx, "parseRfc8288LinkHeader");
+  if (parseRfc8288LinkHeader2) {
+    for (const entry of capturedLinkHeaders) {
+      try {
+        const parsed = parseRfc8288LinkHeader2(entry.header, entry.url);
+        for (const item of parsed) {
+          parsedLinkRelations.push({
+            rel: item.rel.join(" ") || "related",
+            href: item.href,
+            anchor: item.anchor ?? entry.url,
+            title: item.title,
+            type: item.type,
+            origin: "link-header"
+          });
+          candidateLinks.push({
+            rel: item.rel,
+            href: item.href,
+            type: item.type,
+            source: "signposting-link-header"
+          });
+        }
+      } catch {
+      }
+    }
+  }
+  const parseHtmlDiscovery2 = getOptionalExport(wrx, "parseHtmlDiscovery");
+  const embeddedHits = [];
+  if (parseHtmlDiscovery2) {
+    for (const entry of capturedHtml) {
+      try {
+        const parsed = parseHtmlDiscovery2(entry.html, entry.url);
+        if (parsed.selfConceptualUri) {
+          conceptualUri = parsed.selfConceptualUri;
+        }
+        for (const item of parsed.links) {
+          parsedLinkRelations.push({
+            rel: item.rel.join(" ") || "related",
+            href: item.href,
+            anchor: entry.url,
+            title: item.title,
+            type: item.type,
+            profile: item.profile,
+            origin: "html"
+          });
+          candidateLinks.push({
+            rel: item.rel,
+            href: item.href,
+            type: item.type,
+            source: "signposting-html-link"
+          });
+        }
+        for (const embedded of parsed.embeddedRdf) {
+          if (embedded.content?.trim()) {
+            const hit = {
+              content: embedded.content,
+              url: entry.url,
+              contentType: embedded.mime,
+              format: embedded.format || embedded.mime,
+              source: "embedded-script"
+            };
+            pushHit(hit);
+            embeddedHits.push(hit);
+          }
+        }
+      } catch {
+      }
+    }
+  }
+  if (embeddedHits.length > 0) {
+    mergeTraceStep(trace, {
+      stage: 3,
+      source: "signposting-html-link",
+      label: "Stage 3: HTML Signposting & Embedded RDF",
+      found: true,
+      hits: embeddedHits.map((h3) => ({
+        format: h3.format ?? h3.contentType ?? "unknown",
+        url: h3.url,
+        chars: h3.content.length
+      }))
+    });
+  }
+  const MAX_TARGET_FETCHES = 8;
+  const visited = /* @__PURE__ */ new Set([resolvedUrl]);
+  let targetFetches = 0;
+  const linksetLinks = candidateLinks.filter((l3) => l3.rel.includes("linkset"));
+  if ((scopedHits.length === 0 || mode === "all") && linksetLinks.length > 0) {
+    const parseLinksetJson2 = getOptionalExport(wrx, "parseLinksetJson");
+    const parseLinksetText2 = getOptionalExport(wrx, "parseLinksetText");
+    for (const link of linksetLinks) {
+      if (mode === "first" && scopedHits.length > 0) break;
+      if (targetFetches >= MAX_TARGET_FETCHES) break;
+      let targetHref;
+      try {
+        targetHref = new URL(link.href, baseUri).toString();
+      } catch {
+        continue;
+      }
+      if (!/^https?:/i.test(targetHref) || visited.has(targetHref)) continue;
+      visited.add(targetHref);
+      targetFetches++;
+      try {
+        const targetHeaders = hasSameOrigin(targetHref, resolvedUrl) ? headers : {};
+        const linksetHit = await fetchDirectScoped(
+          targetHref,
+          targetHref,
+          targetHeaders,
+          corsProxy,
+          [],
+          []
+        );
+        const ct = baseContentType(linksetHit.contentType);
+        const trimmed = linksetHit.content.trim();
+        const entries = (ct.includes("json") || trimmed.startsWith("{") || trimmed.startsWith("[")) && parseLinksetJson2 ? parseLinksetJson2(linksetHit.content, targetHref) : parseLinksetText2 ? parseLinksetText2(linksetHit.content, targetHref) : [];
+        for (const entry of entries) {
+          parsedLinkRelations.push({
+            rel: entry.rel.join(" ") || "related",
+            href: entry.href,
+            anchor: entry.anchor ?? targetHref,
+            title: entry.title,
+            type: entry.type,
+            profile: entry.profile,
+            origin: "linkset"
+          });
+          candidateLinks.push({
+            rel: entry.rel,
+            href: entry.href,
+            type: entry.type,
+            source: "signposting-link-header"
+          });
+        }
+      } catch {
+      }
+    }
+  }
+  const stage2Hits = [];
+  const stage3LinkHits = [];
+  if (scopedHits.length === 0 || mode === "all") {
+    for (const link of candidateLinks) {
+      if (mode === "first" && scopedHits.length > 0) break;
+      if (targetFetches >= MAX_TARGET_FETCHES) break;
+      if (!isCandidateSignpostingLink(link.rel, link.type, link.href)) continue;
+      let targetHref;
+      try {
+        targetHref = new URL(link.href, baseUri).toString();
+      } catch {
+        continue;
+      }
+      if (!/^https?:/i.test(targetHref) || visited.has(targetHref)) continue;
+      visited.add(targetHref);
+      targetFetches++;
+      try {
+        const targetHeaders = hasSameOrigin(targetHref, resolvedUrl) ? headers : {};
+        const targetHit = await fetchDirectScoped(
+          targetHref,
+          targetHref,
+          targetHeaders,
+          corsProxy,
+          [],
+          []
+        );
+        const targetIsHtml = isHtmlContentType(targetHit.contentType) || looksLikeHtml(targetHit.content);
+        if (!targetIsHtml && targetHit.content.trim().length > 0) {
+          const resolvedHit = {
+            content: targetHit.content,
+            url: targetHit.url,
+            contentType: targetHit.contentType ?? link.type ?? null,
+            format: link.type ?? void 0,
+            source: link.source
+          };
+          pushHit(resolvedHit);
+          if (link.source === "signposting-link-header") {
+            stage2Hits.push(resolvedHit);
+          } else {
+            stage3LinkHits.push(resolvedHit);
+          }
+        }
+      } catch {
+      }
+    }
+  }
+  if (stage2Hits.length > 0) {
+    mergeTraceStep(trace, {
+      stage: 2,
+      source: "signposting-link-header",
+      label: "Stage 2: HTTP Link Header & Linkset Discovery",
+      found: true,
+      hits: stage2Hits.map((h3) => ({
+        format: h3.format ?? h3.contentType ?? "unknown",
+        url: h3.url,
+        chars: h3.content.length
+      }))
+    });
+  }
+  if (stage3LinkHits.length > 0) {
+    const combinedStage3 = [...embeddedHits, ...stage3LinkHits];
+    mergeTraceStep(trace, {
+      stage: 3,
+      source: "signposting-html-link",
+      label: "Stage 3: HTML Signposting & Embedded RDF",
+      found: true,
+      hits: combinedStage3.map((h3) => ({
+        format: h3.format ?? h3.contentType ?? "unknown",
+        url: h3.url,
+        chars: h3.content.length
+      }))
+    });
+  }
+  const linkRelations = collectLinkRelations(null, [], [], [
+    ...wrxLinkRelations,
+    ...parsedLinkRelations
+  ]);
+  if (scopedHits.length > 0) {
+    const firstFoundStep = trace.find((step) => step.found);
+    const matchedStage = firstFoundStep ? `Stage ${firstFoundStep.stage}: ${firstFoundStep.label}` : bypassWrxForScopedFetch ? "Scoped Discovery" : "Direct Discovery Fallback";
+    return {
+      hits: scopedHits,
+      discovery: {
+        mode,
+        matchedStage,
+        conceptualUri,
+        trace,
+        provenanceTurtle,
+        linkRelations,
+        hits: scopedHits.map((h3) => ({
+          url: h3.url,
+          format: h3.format ?? h3.contentType ?? "unknown",
+          mime: h3.contentType ?? void 0,
+          source: h3.source,
+          chars: h3.content.length
+        })),
+        logs,
+        usedFallback: false
+      }
+    };
+  }
+  if (isHtml) {
+    throw new Error(
+      `No RDF metadata found at ${sourceUrl} (response was HTML with no embedded RDF or reachable Signposting links)`
+    );
+  }
+  return {
+    hits: [initialHit],
+    discovery: {
+      mode,
+      matchedStage: bypassWrxForScopedFetch ? "Direct Fetch (Scoped)" : "Direct Fetch Fallback",
+      conceptualUri,
+      trace,
+      provenanceTurtle,
+      linkRelations,
+      hits: [
+        {
+          url: initialHit.url,
+          format: initialHit.contentType ?? "unknown",
+          mime: initialHit.contentType ?? void 0,
+          source: "direct-fetch",
+          chars: initialHit.content.length
+        }
+      ],
+      logs,
+      usedFallback: true
+    }
+  };
+}
 async function fetchRdfWithWrx(sourceUrl, headers, options) {
   const mode = options?.mode === "all" ? "all" : "first";
   const resolvedUrl = resolveBrowserUrl(sourceUrl);
+  if (/^(blob|data):/i.test(resolvedUrl)) {
+    const inlineHit = await fetchDirectScoped(sourceUrl, resolvedUrl, headers, void 0, [], []);
+    return {
+      hits: [inlineHit],
+      discovery: {
+        mode,
+        matchedStage: "Direct Fetch (Inline)",
+        conceptualUri: resolvedUrl,
+        trace: [],
+        provenanceTurtle: "",
+        linkRelations: [],
+        hits: [
+          {
+            url: inlineHit.url,
+            format: inlineHit.contentType ?? "unknown",
+            mime: inlineHit.contentType ?? void 0,
+            source: "direct-fetch",
+            chars: inlineHit.content.length
+          }
+        ],
+        logs: [],
+        usedFallback: false
+      }
+    };
+  }
   const timeout = options?.timeout ?? 8e3;
   const wrx = await getWrxModule();
   const logs = [];
@@ -27163,61 +27608,66 @@ async function fetchRdfWithWrx(sourceUrl, headers, options) {
     addLogListener2(logListener);
   }
   const hits = [];
+  const wrxLinkRelations = [];
   let trace = [];
   let provenanceTurtle = "";
   let matchedStage = "None";
   let conceptualUri = deriveConceptualUri2 ? deriveConceptualUri2(resolvedUrl) : resolvedUrl;
   let wrxThrew = false;
+  const hasCustomHeaders = Object.keys(headers).length > 0;
+  const hasCorsProxy = Boolean(options?.corsProxy?.trim());
+  const bypassWrxForScopedFetch = hasCustomHeaders || hasCorsProxy;
   try {
-    if (wrx && (mode === "all" ? extractAllRDF2 || extractRDF2 : extractRDF2)) {
-      await withScopedFetch(options?.corsProxy, headers, capturedHtml, capturedLinkHeaders, async () => {
-        if (mode === "all" && typeof extractAllRDF2 === "function") {
-          const overview = await extractAllRDF2(resolvedUrl, {
-            all: true,
-            timeout
-          });
-          trace = overview.trace ?? [];
-          provenanceTurtle = overview.provenance ?? "";
-          for (const item of overview.found ?? []) {
-            const hit = normalizeExtractedHit(item, sourceUrl);
-            if (hit) {
-              hits.push(hit);
-            }
-          }
-          const firstHitStep = trace.find((step) => step.found);
-          matchedStage = firstHitStep ? `Stage ${firstHitStep.stage}: ${firstHitStep.label}` : hits.length > 0 ? "wrx-all" : "None";
-          if (overview.found?.[0]?.uri) {
-            conceptualUri = overview.found[0].uri;
-          }
-        } else if (typeof extractRDF2 === "function") {
-          const extracted = await extractRDF2(resolvedUrl, { timeout });
-          const hit = normalizeExtractedHit(extracted, sourceUrl);
+    if (bypassWrxForScopedFetch) {
+    } else if (wrx && (mode === "all" ? extractAllRDF2 || extractRDF2 : extractRDF2)) {
+      if (mode === "all" && typeof extractAllRDF2 === "function") {
+        const overview = await extractAllRDF2(resolvedUrl, {
+          all: true,
+          timeout
+        });
+        trace = overview.trace ?? [];
+        provenanceTurtle = overview.provenance ?? "";
+        wrxLinkRelations.push(...normalizeWrxLinkRelations(overview.linkRelations));
+        for (const item of overview.found ?? []) {
+          const hit = normalizeExtractedHit(item, sourceUrl);
           if (hit) {
             hits.push(hit);
-            const rawObj = extracted && typeof extracted === "object" ? extracted : null;
-            provenanceTurtle = rawObj?.provenance ?? "";
-            matchedStage = rawObj?.source ?? "wrx-first";
-            if (rawObj?.uri) {
-              conceptualUri = rawObj.uri;
-            }
-            trace = [
-              {
-                stage: 1,
-                source: rawObj?.source ?? "wrx",
-                label: rawObj?.source ?? "wrx First-Hit Discovery",
-                found: true,
-                hits: [
-                  {
-                    format: hit.contentType ?? "unknown",
-                    url: hit.url,
-                    chars: hit.content.length
-                  }
-                ]
-              }
-            ];
           }
         }
-      });
+        const firstHitStep = trace.find((step) => step.found);
+        matchedStage = firstHitStep ? `Stage ${firstHitStep.stage}: ${firstHitStep.label}` : hits.length > 0 ? "wrx-all" : "None";
+        if (overview.found?.[0]?.uri) {
+          conceptualUri = overview.found[0].uri;
+        }
+      } else if (typeof extractRDF2 === "function") {
+        const extracted = await extractRDF2(resolvedUrl, { timeout });
+        const hit = normalizeExtractedHit(extracted, sourceUrl);
+        if (hit) {
+          hits.push(hit);
+          const rawObj = extracted && typeof extracted === "object" ? extracted : null;
+          provenanceTurtle = rawObj?.provenance ?? "";
+          wrxLinkRelations.push(...normalizeWrxLinkRelations(rawObj?.linkRelations));
+          matchedStage = rawObj?.source ?? "wrx-first";
+          if (rawObj?.uri) {
+            conceptualUri = rawObj.uri;
+          }
+          trace = [
+            {
+              stage: 1,
+              source: rawObj?.source ?? "wrx",
+              label: rawObj?.source ?? "wrx First-Hit Discovery",
+              found: true,
+              hits: [
+                {
+                  format: hit.contentType ?? "unknown",
+                  url: hit.url,
+                  chars: hit.content.length
+                }
+              ]
+            }
+          ];
+        }
+      }
     } else {
       console.warn(
         `[source-rdf][${getRuntimeLabel()}] wrx extractor is unavailable; using direct fetch for ${sourceUrl}.`
@@ -27234,8 +27684,13 @@ async function fetchRdfWithWrx(sourceUrl, headers, options) {
       removeLogListener2(logListener);
     }
   }
-  const linkRelations = collectLinkRelations(wrx, capturedHtml, capturedLinkHeaders);
   if (hits.length > 0) {
+    const linkRelations = collectLinkRelations(
+      wrx,
+      capturedHtml,
+      capturedLinkHeaders,
+      wrxLinkRelations
+    );
     const primary = hits[0];
     console.log(
       `[source-rdf][${getRuntimeLabel()}] wrx extracted RDF from ${sourceUrl} -> ${primary.url} (${primary.contentType ?? "unknown format"})`
@@ -27261,50 +27716,22 @@ async function fetchRdfWithWrx(sourceUrl, headers, options) {
       }
     };
   }
-  if (wrx && !wrxThrew) {
+  if (!bypassWrxForScopedFetch && wrx && !wrxThrew) {
     console.warn(
       `[source-rdf][${getRuntimeLabel()}] wrx returned invalid or no RDF content for ${sourceUrl}; falling back to direct fetch.`
     );
   }
-  const directTarget = applyCorsProxy(sourceUrl, options?.corsProxy);
-  const response = await fetch(directTarget, {
-    headers: {
-      Accept: RDF_ACCEPT2,
-      ...headers
-    }
+  return discoverScopedRdf(sourceUrl, resolvedUrl, headers, {
+    mode,
+    corsProxy: options?.corsProxy,
+    wrx,
+    conceptualUri,
+    provenanceTurtle,
+    logs,
+    trace,
+    wrxLinkRelations,
+    bypassWrxForScopedFetch
   });
-  if (!response.ok) {
-    throw new Error(`Failed to fetch ${sourceUrl}: ${response.status} ${response.statusText}`);
-  }
-  const fallbackContent = await response.text();
-  const fallbackHit = {
-    content: fallbackContent,
-    url: response.url || sourceUrl,
-    contentType: response.headers.get("Content-Type"),
-    source: "direct-fetch"
-  };
-  return {
-    hits: [fallbackHit],
-    discovery: {
-      mode,
-      matchedStage: "Direct Fetch Fallback",
-      conceptualUri,
-      trace,
-      provenanceTurtle,
-      linkRelations,
-      hits: [
-        {
-          url: fallbackHit.url,
-          format: fallbackHit.contentType ?? "unknown",
-          mime: fallbackHit.contentType ?? void 0,
-          source: "direct-fetch",
-          chars: fallbackHit.content.length
-        }
-      ],
-      logs,
-      usedFallback: true
-    }
-  };
 }
 
 // src/rdf-webcomponents/core/sparql-escape.ts
@@ -27574,6 +28001,7 @@ var SourceRdf = class extends i4 {
     this._error = null;
     this._cacheKey = "";
     this._discovery = null;
+    this._fetchSeq = 0;
   }
   get quads() {
     return this._quads;
@@ -27635,12 +28063,14 @@ var SourceRdf = class extends i4 {
     `;
   }
   async _fetchData() {
+    const seq = ++this._fetchSeq;
     this._loading = true;
     this._error = null;
     this._quads = [];
     this._emitEvent("triplestore-loading", { phase: "fetch" });
     try {
       const resolvedConfig = await this._resolveConfig();
+      if (seq !== this._fetchSeq) return;
       const merged = this._mergeWithAttributes(resolvedConfig.config);
       const warnings = [...resolvedConfig.warnings];
       const providedKeys = this._collectProvidedKeys(resolvedConfig.providedKeys);
@@ -27660,18 +28090,22 @@ var SourceRdf = class extends i4 {
           corsProxy: merged.corsProxy,
           timeout: merged.timeout
         });
+        if (seq !== this._fetchSeq) return;
         this._discovery = result.discovery;
         const mergedQuads = [];
         const seenQuadKeys = /* @__PURE__ */ new Set();
         const parseErrors = [];
         for (const hit of result.hits) {
+          const preferContentType = strategy === "wrx" || hit.source !== void 0 && hit.source !== "direct-fetch";
           const hitFormat = this._resolveResponseFormat(
             format,
             hit.url,
             hit.content,
-            hit.format ?? hit.contentType
+            hit.format ?? hit.contentType,
+            preferContentType
           );
           const parseResult = await parseRdf(hit.content, hitFormat, hit.url);
+          if (seq !== this._fetchSeq) return;
           if (parseResult.errors.length > 0) {
             parseErrors.push(`${hit.url}: ${parseResult.errors[0].message}`);
           }
@@ -27693,6 +28127,7 @@ var SourceRdf = class extends i4 {
       } else {
         const sparqlQuery = buildSparqlQuery(strategy, merged);
         const content = await this._executeSparqlConstruct(sourceUrl, sparqlQuery, headers);
+        if (seq !== this._fetchSeq) return;
         if (strategy === "sparql" && merged.subjectQuery) {
           if (!content.trim()) {
             throw new Error("subject-query returned an empty RDF graph");
@@ -27700,6 +28135,7 @@ var SourceRdf = class extends i4 {
         }
         format = this._resolveResponseFormat(format, sourceUrl, content, "text/turtle");
         const parseResult = await parseRdf(content, format, sourceUrl);
+        if (seq !== this._fetchSeq) return;
         if (parseResult.errors.length > 0) {
           throw new Error(`RDF parsing failed: ${parseResult.errors[0].message}`);
         }
@@ -27717,6 +28153,7 @@ var SourceRdf = class extends i4 {
       this._emitEvent("triplestore-ready", eventDetail);
       this.requestUpdate();
     } catch (error) {
+      if (seq !== this._fetchSeq) return;
       this._loading = false;
       this._error = error instanceof Error ? error.message : String(error);
       const eventDetail = {
@@ -27728,18 +28165,29 @@ var SourceRdf = class extends i4 {
       this.requestUpdate();
     }
   }
-  _resolveResponseFormat(explicitFormat, url, content, contentType) {
-    if (explicitFormat) {
-      return explicitFormat;
-    }
-    const ct = (contentType ?? "").toLowerCase();
+  _formatFromContentType(contentType) {
+    const ct = (contentType ?? "").toLowerCase().trim();
+    if (!ct) return null;
     if (ct.includes("turtle") || ct === "n3" || ct === "text/n3" || ct === "trig" || ct === "application/trig") {
       return "turtle";
     }
     if (ct.includes("n-triples") || ct === "ntriples") return "n-triples";
     if (ct.includes("n-quads") || ct === "nquads") return "n-quads";
     if (ct.includes("rdf+xml") || ct === "rdfxml") return "rdf-xml";
-    if (ct.includes("ld+json") || ct.includes("json")) return "json-ld";
+    if (ct.includes("ld+json") || ct === "jsonld" || ct.includes("json")) return "json-ld";
+    return null;
+  }
+  _resolveResponseFormat(explicitFormat, url, content, contentType, preferContentType = false) {
+    const fromContentType = this._formatFromContentType(contentType);
+    if (preferContentType && fromContentType) {
+      return fromContentType;
+    }
+    if (explicitFormat) {
+      return explicitFormat;
+    }
+    if (fromContentType) {
+      return fromContentType;
+    }
     return detectFormat(url, content);
   }
   async _resolveConfig() {

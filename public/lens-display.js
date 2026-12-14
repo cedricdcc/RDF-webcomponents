@@ -42058,13 +42058,20 @@ var isValidAttribute = purify.isValidAttribute.bind(purify);
 var version = purify.version;
 var removed = purify.removed;
 
-// src/rdf-webcomponents/components/lens-display.ts
-void registerUiSdkComponents();
-var ALLOWED_TEMPLATE_PROTOCOLS = /* @__PURE__ */ new Set(["http:", "https:", "blob:"]);
-var TEMPLATE_SANITIZE_CONFIG = {
-  ADD_TAGS: ["style"],
+// src/rdf-webcomponents/components/html-sanitizer.ts
+var FORBIDDEN_TAGS = [
+  "script",
+  "iframe",
+  "object",
+  "embed",
+  "applet",
+  "base",
+  "meta",
+  "link"
+];
+var BASE_SANITIZE_CONFIG = {
   ADD_ATTR: ["target"],
-  FORBID_TAGS: ["script", "iframe", "object", "embed"],
+  FORBID_ATTR: ["srcdoc"],
   FORCE_BODY: true,
   CUSTOM_ELEMENT_HANDLING: {
     tagNameCheck: /^ui-[a-z0-9-]+$/,
@@ -42072,8 +42079,32 @@ var TEMPLATE_SANITIZE_CONFIG = {
     allowCustomizedBuiltInElements: false
   }
 };
+var SANITIZE_CONFIG_WITH_STYLE = {
+  ...BASE_SANITIZE_CONFIG,
+  ADD_TAGS: ["style"],
+  FORBID_TAGS: FORBIDDEN_TAGS
+};
+var SANITIZE_CONFIG_WITHOUT_STYLE = {
+  ...BASE_SANITIZE_CONFIG,
+  ADD_TAGS: [],
+  FORBID_TAGS: [...FORBIDDEN_TAGS, "style"]
+};
+function sanitizeRenderedHtml(html2, options) {
+  if (!html2) {
+    return "";
+  }
+  const allowStyleTag = options?.allowStyleTag ?? true;
+  return browser_default.sanitize(
+    html2,
+    allowStyleTag ? SANITIZE_CONFIG_WITH_STYLE : SANITIZE_CONFIG_WITHOUT_STYLE
+  );
+}
+
+// src/rdf-webcomponents/components/lens-display.ts
+void registerUiSdkComponents();
+var ALLOWED_TEMPLATE_PROTOCOLS = /* @__PURE__ */ new Set(["http:", "https:", "blob:"]);
 function sanitizeTemplateHtml(renderedHtml) {
-  return browser_default.sanitize(renderedHtml, TEMPLATE_SANITIZE_CONFIG);
+  return sanitizeRenderedHtml(renderedHtml);
 }
 function validateTemplateUrl(rawUrl) {
   const trimmed = rawUrl.trim();
@@ -42139,7 +42170,7 @@ var TemplateEngine = class {
   render(template, data) {
     const items = Array.isArray(data) ? data : [data];
     const rendered2 = items.map((item) => this.renderItem(template, item)).join("");
-    return sanitizeTemplateHtml(rendered2);
+    return sanitizeRenderedHtml(rendered2);
   }
   /**
    * Renders a single item using a single-pass scanner so interpolated data
@@ -42194,7 +42225,7 @@ var TemplateEngine = class {
           const trimmedPath = rawPath.trim();
           const value = trimmedPath === "this" ? data : this.getNestedValue(data, trimmedPath);
           const rendered2 = pipes.length > 0 ? applyTemplatePipes(value, pipes.join("|")) : String(value ?? "");
-          parts.push(this.sanitizeHtml(rendered2));
+          parts.push(sanitizeRenderedHtml(rendered2));
           cursor = tripleBraceRe.lastIndex;
           continue;
         }
@@ -42417,18 +42448,6 @@ var TemplateEngine = class {
       }
     }
     return String(value);
-  }
-  /**
-   * Sanitizes HTML while preserving <ui-*> custom elements
-   */
-  sanitizeHtml(html2) {
-    return browser_default.sanitize(html2, {
-      CUSTOM_ELEMENT_HANDLING: {
-        tagNameCheck: /^ui-[a-z0-9-]+$/,
-        attributeNameCheck: /^(?!on|(?:formaction|srcdoc|dynsrc|lowsrc|ping|is)$)[a-z0-9-]+$/i,
-        allowCustomizedBuiltInElements: false
-      }
-    });
   }
   /**
    * Escapes HTML special characters

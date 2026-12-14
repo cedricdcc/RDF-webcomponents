@@ -57,7 +57,7 @@ const basePath = rawBasePath
     : `/${rawBasePath}`
   : '';
 const withBasePath = (path: string) => `${basePath}${path}`;
-const WEB_COMPONENTS_VERSION = '20261207-a2ui';
+const WEB_COMPONENTS_VERSION = '20261214-1';
 
 type SourceRdfElement = HTMLElement & {
   url?: string;

@@ -41,11 +41,13 @@ import {
 
 type RuntimeConfig = {
   dataUrl: string;
+  sourceConfig: string;
+  lensConfig: string;
   shapeUrl: string;
   templateUrl: string;
   shapeClass: string;
   multiple: boolean;
-  key: number;
+  sourceKey: number;
 };
 
 const rawBasePath = process.env.NEXT_PUBLIC_BASE_PATH?.trim() ?? "";
@@ -56,7 +58,7 @@ const basePath = rawBasePath
   : "";
 
 const withBasePath = (path: string) => `${basePath}${path}`;
-const WEB_COMPONENTS_VERSION = "20260311-1";
+const WEB_COMPONENTS_VERSION = "20261214-1";
 
 const DEMO_DATA = `@prefix ex: <http://example.org/> .
 @prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
@@ -324,7 +326,7 @@ export default function DemoPage() {
       const next = prev.map((b) => (b.id === id ? { ...b, widget } : b));
       const compiled = compileVisualBlocksToHtml(next);
       setTemplateInput(compiled);
-      runPipelineWithValues({ template: compiled });
+      runPipelineWithValues({ template: compiled, preserveSource: true });
       return next;
     });
   };
@@ -334,7 +336,7 @@ export default function DemoPage() {
       const next = prev.map((b) => (b.id === id ? { ...b, pipe: pipe || undefined } : b));
       const compiled = compileVisualBlocksToHtml(next);
       setTemplateInput(compiled);
-      runPipelineWithValues({ template: compiled });
+      runPipelineWithValues({ template: compiled, preserveSource: true });
       return next;
     });
   };
@@ -349,7 +351,7 @@ export default function DemoPage() {
     const classLabel = selectedClass ? selectedClass.split(/[#/]/).pop() || "Resource" : "Resource";
     const generated = buildUiSdkPresetTemplate(presetId, propsForClass, classLabel);
     setTemplateInput(generated);
-    runPipelineWithValues({ template: generated });
+    runPipelineWithValues({ template: generated, preserveSource: true });
     pushEvent(`Applied UI SDK template preset: ${presetId}`);
   };
 
@@ -366,7 +368,7 @@ export default function DemoPage() {
       const next = [...prev, newBlock];
       const compiled = compileVisualBlocksToHtml(next);
       setTemplateInput(compiled);
-      runPipelineWithValues({ template: compiled });
+      runPipelineWithValues({ template: compiled, preserveSource: true });
       return next;
     });
   };
@@ -376,7 +378,7 @@ export default function DemoPage() {
       const next = prev.filter(b => b.id !== id);
       const compiled = compileVisualBlocksToHtml(next);
       setTemplateInput(compiled);
-      runPipelineWithValues({ template: compiled });
+      runPipelineWithValues({ template: compiled, preserveSource: true });
       return next;
     });
   };
@@ -395,7 +397,7 @@ export default function DemoPage() {
       
       const compiled = compileVisualBlocksToHtml(next);
       setTemplateInput(compiled);
-      runPipelineWithValues({ template: compiled });
+      runPipelineWithValues({ template: compiled, preserveSource: true });
       return next;
     });
   };
@@ -413,7 +415,7 @@ export default function DemoPage() {
       });
       const compiled = compileVisualBlocksToHtml(next);
       setTemplateInput(compiled);
-      runPipelineWithValues({ template: compiled });
+      runPipelineWithValues({ template: compiled, preserveSource: true });
       return next;
     });
   };
@@ -448,7 +450,7 @@ export default function DemoPage() {
 
       const compiled = compileVisualBlocksToHtml(next);
       setTemplateInput(compiled);
-      runPipelineWithValues({ template: compiled });
+      runPipelineWithValues({ template: compiled, preserveSource: true });
       return next;
     });
 
@@ -458,42 +460,55 @@ export default function DemoPage() {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const templateTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const urlsRef = useRef<string[]>([]);
+  const runtimeRef = useRef<RuntimeConfig | null>(null);
 
-  const buildSourceConfigRdf = (sourceUrl: string) => {
+  const buildSourceConfigRdf = (
+    sourceUrl: string,
+    overrides?: {
+      strategy?: string;
+      format?: string;
+      discoveryMode?: WrxDiscoveryMode;
+      corsProxy?: string;
+    },
+  ) => {
+    const finalStrategy = overrides?.strategy ?? dataStrategy;
+    const finalFormat = overrides?.format !== undefined ? overrides.format : dataFormat;
+    const finalDiscoveryMode = overrides?.discoveryMode ?? wrxDiscoveryMode;
+    const finalCorsProxy = overrides?.corsProxy !== undefined ? overrides.corsProxy : wrxCorsProxy;
     const parsedDepth = Number(cbdDepth);
     return serializeSourceRdfConfig({
       url: sourceUrl.trim(),
-      strategy: dataStrategy,
-      format: dataFormat || undefined,
+      strategy: finalStrategy,
+      format: finalFormat || undefined,
       discoveryMode:
-        dataStrategy === "file" || dataStrategy === "wrx"
-          ? wrxDiscoveryMode
+        finalStrategy === "file" || finalStrategy === "wrx"
+          ? finalDiscoveryMode
           : undefined,
       corsProxy:
-        (dataStrategy === "file" || dataStrategy === "wrx") && wrxCorsProxy.trim()
-          ? wrxCorsProxy.trim()
+        (finalStrategy === "file" || finalStrategy === "wrx") && finalCorsProxy.trim()
+          ? finalCorsProxy.trim()
           : undefined,
       subjectClass:
-        dataStrategy === "sparql" &&
+        finalStrategy === "sparql" &&
         sparqlSelectorMode === "subjectClass" &&
         subjectClass.trim()
           ? subjectClass.trim()
           : undefined,
       subject:
-        (dataStrategy === "sparql" &&
+        (finalStrategy === "sparql" &&
           sparqlSelectorMode === "subject" &&
           subjectValue.trim()) ||
-        (dataStrategy === "cbd" && subjectValue.trim())
+        (finalStrategy === "cbd" && subjectValue.trim())
           ? subjectValue.trim()
           : undefined,
       subjectQuery:
-        dataStrategy === "sparql" &&
+        finalStrategy === "sparql" &&
         sparqlSelectorMode === "subjectQuery" &&
         subjectQuery.trim()
           ? subjectQuery.trim()
           : undefined,
       depth:
-        dataStrategy === "cbd" && Number.isFinite(parsedDepth) && parsedDepth > 0
+        finalStrategy === "cbd" && Number.isFinite(parsedDepth) && parsedDepth > 0
           ? Math.floor(parsedDepth)
           : undefined,
     });
@@ -814,9 +829,8 @@ ${fieldsHtml}  </article>
       setSelectedClass(activeClass);
       
       const currentShapeClassExists = availableClasses.includes(shapeClass);
-      const isDefaultShacl = shaclInput === DEMO_SHAPES;
       
-      if (!currentShapeClassExists || isDefaultShacl || shapeClass === "") {
+      if (!currentShapeClassExists || shapeClass === "") {
         setShapeClass(activeClass);
         setTargetClasses([activeClass]);
         const classData = classesData[activeClass];
@@ -830,13 +844,14 @@ ${fieldsHtml}  </article>
           const defaultBlocks = generateVisualBlocksForClass(activeClass, classData.properties);
           setVisualBlocks(defaultBlocks);
           
-          pushEvent(`Auto-applied class ${activeClass} to pipeline (fresh dataset or default config detected)`);
+          pushEvent(`Auto-applied class ${activeClass} to pipeline (new dataset schema detected)`);
 
-          // Auto-trigger live pipeline refresh immediately!
+          // Auto-trigger live lens/display refresh without re-fetching source-rdf
           runPipelineWithValues({
             shacl: shaclTemplate,
             template: newTemplate,
-            shapeCls: activeClass
+            shapeCls: activeClass,
+            preserveSource: true,
           });
         }
       } else {
@@ -853,12 +868,22 @@ ${fieldsHtml}  </article>
     template?: string;
     shapeCls?: string;
     mult?: boolean;
+    useRemote?: boolean;
+    dataUrl?: string;
+    strategy?: string;
+    format?: string;
+    discoveryMode?: WrxDiscoveryMode;
+    corsProxy?: string;
+    preserveSource?: boolean;
+    forceSourceReload?: boolean;
   } = {}) => {
     const finalRdf = params.rdf !== undefined ? params.rdf : rdfInput;
     const finalShacl = params.shacl !== undefined ? params.shacl : shaclInput;
     const finalTemplate = params.template !== undefined ? params.template : templateInput;
     const finalShapeCls = params.shapeCls !== undefined ? params.shapeCls : shapeClass;
     const finalMult = params.mult !== undefined ? params.mult : multiple;
+    const finalUseRemote = params.useRemote !== undefined ? params.useRemote : useRemoteData;
+    const finalRemoteDataUrl = params.dataUrl !== undefined ? params.dataUrl : remoteDataUrl;
 
     if (params.shapeCls !== undefined) {
       setShapeClass(params.shapeCls);
@@ -867,24 +892,50 @@ ${fieldsHtml}  </article>
       setMultiple(params.mult);
     }
 
-    const dataUrl = useRemoteData
-      ? remoteDataUrl.trim()
-      : getRdfBlobUrl(finalRdf);
     const shapeUrl = getShaclBlobUrl(finalShacl);
     const templateUrl = getTemplateBlobUrl(finalTemplate);
+    const nextLensConfig = buildLensConfigRdf(shapeUrl, finalShapeCls, finalMult);
 
-    setAdapterStatus("loading");
+    const prev = runtimeRef.current;
+    const shouldPreserve = Boolean(params.preserveSource && prev);
+    const nextDataUrl = shouldPreserve
+      ? prev!.dataUrl
+      : finalUseRemote
+        ? finalRemoteDataUrl.trim()
+        : getRdfBlobUrl(finalRdf);
+
+    const nextSourceConfig = shouldPreserve
+      ? prev!.sourceConfig
+      : buildSourceConfigRdf(nextDataUrl, {
+          strategy: params.strategy,
+          format: params.format,
+          discoveryMode: params.discoveryMode,
+          corsProxy: params.corsProxy,
+        });
+
+    const shouldReloadSource =
+      !prev ||
+      (!shouldPreserve &&
+        (params.forceSourceReload === true || nextSourceConfig !== prev.sourceConfig));
+
+    if (shouldReloadSource) {
+      setAdapterStatus("loading");
+    }
     setLensStatus("waiting");
     setDisplayStatus("waiting");
-    
-    setRuntime({
-      dataUrl,
+
+    const nextRuntime: RuntimeConfig = {
+      dataUrl: nextDataUrl,
+      sourceConfig: nextSourceConfig,
+      lensConfig: nextLensConfig,
       shapeUrl,
       templateUrl,
       shapeClass: finalShapeCls,
       multiple: finalMult,
-      key: Date.now()
-    });
+      sourceKey: !prev ? 1 : shouldReloadSource ? prev.sourceKey + 1 : prev.sourceKey,
+    };
+    runtimeRef.current = nextRuntime;
+    setRuntime(nextRuntime);
   };
 
   const applyClassToPipeline = (clazz: string) => {
@@ -905,11 +956,12 @@ ${fieldsHtml}  </article>
       
       pushEvent(`Configured pipeline for class ${clazz}`);
 
-      // Auto-trigger live pipeline refresh immediately!
+      // Auto-trigger live lens/display refresh without re-fetching source-rdf
       runPipelineWithValues({
         shacl: shaclTemplate,
         template: newTemplate,
-        shapeCls: clazz
+        shapeCls: clazz,
+        preserveSource: true,
       });
     }
   };
@@ -938,10 +990,11 @@ ${fieldsHtml}  </article>
     
     pushEvent(`Updated target classes: [${updatedClasses.map(c => c.split(/[#/]/).pop()).join(", ")}]`);
 
-    // Auto-trigger live pipeline refresh immediately!
+    // Auto-trigger live lens/display refresh without re-fetching source-rdf
     runPipelineWithValues({
       shacl: shaclTemplate,
-      template: newTemplate
+      template: newTemplate,
+      preserveSource: true,
     });
   };
 
@@ -954,6 +1007,9 @@ ${fieldsHtml}  </article>
     setRemoteDataUrl(withBasePath("/demo/people.ttl"));
     setDataFormat("turtle");
     setDataStrategy("file");
+    setWrxDiscoveryMode("first");
+    setWrxCorsProxy("");
+    setWrxDiscovery(null);
     setSparqlSelectorMode("subjectClass");
     setSubjectValue("");
     setSubjectClass("");
@@ -1211,64 +1267,88 @@ ${fieldsHtml}  </article>
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mounted, bundleLoaded, runtime]);
 
-  // Bubble-based event listening at the parent wrapper level
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
+  const eventHandlersRef = useRef<{
+    onAdapterReady: (event: Event) => void;
+    onAdapterLoading: (event: Event) => void;
+    onAdapterError: (event: Event) => void;
+    onShapesLoaded: (event: Event) => void;
+    onShapeProcessed: (event: Event) => void;
+    onShapeError: (event: Event) => void;
+    onRenderComplete: (event: Event) => void;
+    onRenderError: (event: Event) => void;
+  } | null>(null);
 
-    const onAdapterReady = (event: Event) => {
+  eventHandlersRef.current = {
+    onAdapterReady: (event: Event) => {
       const detail = (event as CustomEvent).detail;
       setAdapterStatus("ready");
       pushEvent("source-rdf: triplestore-ready", detail);
-      
-      const sourceElement = container.querySelector("source-rdf") as any;
+
+      const sourceElement = containerRef.current?.querySelector("source-rdf") as any;
       if (sourceElement) {
         const loadedQuads = sourceElement.quads || [];
         setQuads(loadedQuads);
         setWrxDiscovery(detail?.discovery ?? sourceElement.discovery ?? null);
         analyzeQuads(loadedQuads);
       }
-    };
-    const onAdapterLoading = (event: Event) => {
+    },
+    onAdapterLoading: (event: Event) => {
       const detail = (event as CustomEvent).detail;
       setAdapterStatus("loading");
       pushEvent("source-rdf: triplestore-loading", detail);
-    };
-    const onAdapterError = (event: Event) => {
+    },
+    onAdapterError: (event: Event) => {
       const detail = (event as CustomEvent).detail;
       setAdapterStatus("error");
+      const sourceElement = containerRef.current?.querySelector("source-rdf") as any;
+      if (sourceElement) {
+        setWrxDiscovery(sourceElement.discovery ?? null);
+      }
       pushEvent("source-rdf: triplestore-error", detail);
-    };
-
-    const onShapesLoaded = (event: Event) => {
+    },
+    onShapesLoaded: (event: Event) => {
       const detail = (event as CustomEvent).detail;
       setLensStatus("loading");
       pushEvent("rdf-lens: shapes-loaded", detail);
-    };
-    const onShapeProcessed = (event: Event) => {
+    },
+    onShapeProcessed: (event: Event) => {
       const detail = (event as CustomEvent).detail;
       setLensStatus("ready");
       if (detail && detail.data) {
         setLensExtractedJson(detail.data);
       }
       pushEvent("rdf-lens: shape-processed", detail);
-    };
-    const onShapeError = (event: Event) => {
+    },
+    onShapeError: (event: Event) => {
       const detail = (event as CustomEvent).detail;
       setLensStatus("error");
       pushEvent("rdf-lens: shape-error", detail);
-    };
-
-    const onRenderComplete = (event: Event) => {
+    },
+    onRenderComplete: (event: Event) => {
       const detail = (event as CustomEvent).detail;
       setDisplayStatus("ready");
       pushEvent("lens-display: render-complete", detail);
-    };
-    const onRenderError = (event: Event) => {
+    },
+    onRenderError: (event: Event) => {
       const detail = (event as CustomEvent).detail;
       setDisplayStatus("error");
       pushEvent("lens-display: render-error", detail);
-    };
+    },
+  };
+
+  // Bubble-based event listening at the parent wrapper level
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const onAdapterReady = (event: Event) => eventHandlersRef.current?.onAdapterReady(event);
+    const onAdapterLoading = (event: Event) => eventHandlersRef.current?.onAdapterLoading(event);
+    const onAdapterError = (event: Event) => eventHandlersRef.current?.onAdapterError(event);
+    const onShapesLoaded = (event: Event) => eventHandlersRef.current?.onShapesLoaded(event);
+    const onShapeProcessed = (event: Event) => eventHandlersRef.current?.onShapeProcessed(event);
+    const onShapeError = (event: Event) => eventHandlersRef.current?.onShapeError(event);
+    const onRenderComplete = (event: Event) => eventHandlersRef.current?.onRenderComplete(event);
+    const onRenderError = (event: Event) => eventHandlersRef.current?.onRenderError(event);
 
     container.addEventListener("triplestore-ready", onAdapterReady);
     container.addEventListener("triplestore-loading", onAdapterLoading);
@@ -1289,7 +1369,7 @@ ${fieldsHtml}  </article>
       container.removeEventListener("render-complete", onRenderComplete);
       container.removeEventListener("render-error", onRenderError);
     };
-  }, [mounted, runtime]);
+  }, [mounted, bundleLoaded]);
 
   return (
     <main className="min-h-screen bg-slate-50 text-slate-900 pb-16">
@@ -1452,9 +1532,19 @@ ${fieldsHtml}  </article>
                               key={preset.url}
                               type="button"
                               onClick={() => {
+                                setUseRemoteData(true);
                                 setRemoteDataUrl(preset.url);
                                 setDataStrategy("wrx");
                                 setWrxDiscoveryMode(preset.mode);
+                                setDataFormat("");
+                                runPipelineWithValues({
+                                  useRemote: true,
+                                  dataUrl: preset.url,
+                                  strategy: "wrx",
+                                  format: "",
+                                  discoveryMode: preset.mode,
+                                  forceSourceReload: true,
+                                });
                               }}
                               className={`px-2 py-0.5 rounded-full text-[10px] font-medium border cursor-pointer transition-colors ${
                                 remoteDataUrl === preset.url
@@ -1508,6 +1598,7 @@ ${fieldsHtml}  </article>
                                 setDataStrategy(next);
                                 if (next === "wrx") {
                                   setWrxDiscoveryMode("all");
+                                  setDataFormat("");
                                 }
                               }}
                             >
@@ -1525,6 +1616,7 @@ ${fieldsHtml}  </article>
                               value={dataFormat}
                               onChange={(e) => setDataFormat(e.target.value)}
                             >
+                              <option value="">auto (detect)</option>
                               <option value="turtle">turtle</option>
                               <option value="json-ld">json-ld</option>
                               <option value="rdf-xml">rdf-xml</option>
@@ -1655,7 +1747,7 @@ ${fieldsHtml}  </article>
                   <button
                     type="button"
                     onClick={() => {
-                      runPipelineWithValues();
+                      runPipelineWithValues({ forceSourceReload: true });
                       setStep1Tab("data");
                     }}
                     className="w-full flex items-center justify-center gap-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 px-4 py-3 text-xs font-bold text-white transition-all shadow-md active:scale-[0.98] cursor-pointer"
@@ -1906,7 +1998,14 @@ ${fieldsHtml}  </article>
                                           setUseRemoteData(true);
                                           setRemoteDataUrl(rel.href);
                                           setDataStrategy("wrx");
-                                          runPipelineWithValues({ dataUrl: rel.href, strategy: "wrx" });
+                                          setDataFormat("");
+                                          runPipelineWithValues({
+                                            useRemote: true,
+                                            dataUrl: rel.href,
+                                            strategy: "wrx",
+                                            format: "",
+                                            forceSourceReload: true,
+                                          });
                                         }}
                                         className="font-mono text-sky-700 underline truncate text-right cursor-pointer"
                                         title={`Load ${rel.href}`}
@@ -2042,7 +2141,7 @@ ${fieldsHtml}  </article>
                             onChange={(e) => {
                               const newVal = e.target.value;
                               setShapeClass(newVal);
-                              runPipelineWithValues({ shapeCls: newVal });
+                              runPipelineWithValues({ shapeCls: newVal, preserveSource: true });
                             }}
                           />
                         </label>
@@ -2058,7 +2157,7 @@ ${fieldsHtml}  </article>
                               onChange={(e) => {
                                 const newVal = e.target.checked;
                                 setMultiple(newVal);
-                                runPipelineWithValues({ mult: newVal });
+                                runPipelineWithValues({ mult: newVal, preserveSource: true });
                               }}
                             />
                             <label htmlFor="multipleMode" className="text-slate-600 select-none cursor-pointer">multiple extraction</label>
@@ -2184,7 +2283,7 @@ ${fieldsHtml}  </article>
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    runPipeline();
+                                    runPipelineWithValues({ preserveSource: true });
                                   }}
                                   className="flex-grow flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 px-4 py-2 text-xs font-semibold text-white transition-all active:scale-[0.98] cursor-pointer"
                                 >
@@ -2223,95 +2322,6 @@ ${fieldsHtml}  </article>
                         <p className="text-[10px] text-slate-400">
                           Edit the SHACL node shapes manually. Click Run Pipeline to compile updates.
                         </p>
-                      </div>
-                    ) : step1Tab === "wrx" ? (
-                      <div className="space-y-4 flex-1 flex flex-col">
-                        {!wrxDiscovery ? (
-                          <div className="flex flex-col items-center justify-center py-16 text-center border-2 border-dashed rounded-xl bg-slate-50 flex-1">
-                            <Search className="h-10 w-10 text-slate-300 mb-2" />
-                            <p className="text-sm font-bold text-slate-600">No wrx Discovery Run Yet</p>
-                            <p className="text-xs text-slate-400 max-w-xs mt-1">
-                              Fetch a remote or local preset URL with <code>wrx</code> or <code>file</code> strategy to inspect the 4-stage cascade, signposting links, and PROV-O provenance.
-                            </p>
-                          </div>
-                        ) : (
-                          <div className="space-y-4">
-                            <div className="flex flex-wrap gap-2 text-xs">
-                              <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
-                                Stage: {wrxDiscovery.matchedStage}
-                              </span>
-                              <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-mono">
-                                mode: {wrxDiscovery.mode}
-                              </span>
-                              <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-mono">
-                                {wrxDiscovery.hits.length} hit(s)
-                              </span>
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-2">
-                              {[1, 2, 3, 4].map((stageNum) => {
-                                const step = wrxDiscovery.trace.find((t) => t.stage === stageNum);
-                                const hitCount = step?.hits?.length ?? 0;
-                                return (
-                                  <div
-                                    key={stageNum}
-                                    className={`p-2.5 rounded-lg border text-xs ${
-                                      step?.found
-                                        ? "border-emerald-200 bg-emerald-50/70"
-                                        : "border-slate-200 bg-slate-50"
-                                    }`}
-                                  >
-                                    <div className="flex items-center justify-between font-semibold">
-                                      <span>Stage {stageNum}</span>
-                                      <span className="text-[10px] font-mono">
-                                        {step?.found ? `${hitCount} hit(s)` : step ? "0 hits" : "Skipped"}
-                                      </span>
-                                    </div>
-                                    <div className="text-[11px] text-slate-600 mt-0.5">
-                                      {step?.label ??
-                                        ["Content Negotiation", "HTTP Link Headers", "HTML Signposting", "Sitemap Discovery"][stageNum - 1]}
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
-
-                            {wrxDiscovery.linkRelations.length > 0 && (
-                              <div className="space-y-1.5">
-                                <span className="text-xs font-semibold text-slate-600">
-                                  Harvested Signposting Relations ({wrxDiscovery.linkRelations.length})
-                                </span>
-                                <div className="border rounded-lg overflow-hidden text-[11px]">
-                                  {wrxDiscovery.linkRelations.map((rel, i) => (
-                                    <div key={i} className="flex items-center justify-between gap-2 px-2.5 py-1.5 border-t first:border-t-0 bg-white">
-                                      <span className="font-mono font-bold text-indigo-700">{rel.rel}</span>
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          setUseRemoteData(true);
-                                          setRemoteDataUrl(rel.href);
-                                          setDataStrategy("wrx");
-                                          runPipelineWithValues({ dataUrl: rel.href, strategy: "wrx" });
-                                        }}
-                                        className="font-mono text-sky-700 underline truncate text-right cursor-pointer"
-                                        title={`Load ${rel.href}`}
-                                      >
-                                        {rel.href}
-                                      </button>
-                                    </div>
-                                  ))}
-                                </div>
-                              </div>
-                            )}
-
-                            <div className="space-y-1.5">
-                              <span className="text-xs font-semibold text-slate-600">PROV-O Provenance (Turtle)</span>
-                              <pre className="max-h-40 overflow-auto rounded-lg bg-slate-950 p-3 font-mono text-[10px] text-slate-200">
-                                {wrxDiscovery.provenanceTurtle || "# No PROV-O provenance generated for this source."}
-                              </pre>
-                            </div>
-                          </div>
-                        )}
                       </div>
                     ) : (
                       <div className="flex-1 flex flex-col">
@@ -2587,95 +2597,6 @@ ${fieldsHtml}  </article>
                           </div>
                         </div>
                       </div>
-                    ) : step1Tab === "wrx" ? (
-                      <div className="space-y-4 flex-1 flex flex-col">
-                        {!wrxDiscovery ? (
-                          <div className="flex flex-col items-center justify-center py-16 text-center border-2 border-dashed rounded-xl bg-slate-50 flex-1">
-                            <Search className="h-10 w-10 text-slate-300 mb-2" />
-                            <p className="text-sm font-bold text-slate-600">No wrx Discovery Run Yet</p>
-                            <p className="text-xs text-slate-400 max-w-xs mt-1">
-                              Fetch a remote or local preset URL with <code>wrx</code> or <code>file</code> strategy to inspect the 4-stage cascade, signposting links, and PROV-O provenance.
-                            </p>
-                          </div>
-                        ) : (
-                          <div className="space-y-4">
-                            <div className="flex flex-wrap gap-2 text-xs">
-                              <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
-                                Stage: {wrxDiscovery.matchedStage}
-                              </span>
-                              <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-mono">
-                                mode: {wrxDiscovery.mode}
-                              </span>
-                              <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-mono">
-                                {wrxDiscovery.hits.length} hit(s)
-                              </span>
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-2">
-                              {[1, 2, 3, 4].map((stageNum) => {
-                                const step = wrxDiscovery.trace.find((t) => t.stage === stageNum);
-                                const hitCount = step?.hits?.length ?? 0;
-                                return (
-                                  <div
-                                    key={stageNum}
-                                    className={`p-2.5 rounded-lg border text-xs ${
-                                      step?.found
-                                        ? "border-emerald-200 bg-emerald-50/70"
-                                        : "border-slate-200 bg-slate-50"
-                                    }`}
-                                  >
-                                    <div className="flex items-center justify-between font-semibold">
-                                      <span>Stage {stageNum}</span>
-                                      <span className="text-[10px] font-mono">
-                                        {step?.found ? `${hitCount} hit(s)` : step ? "0 hits" : "Skipped"}
-                                      </span>
-                                    </div>
-                                    <div className="text-[11px] text-slate-600 mt-0.5">
-                                      {step?.label ??
-                                        ["Content Negotiation", "HTTP Link Headers", "HTML Signposting", "Sitemap Discovery"][stageNum - 1]}
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
-
-                            {wrxDiscovery.linkRelations.length > 0 && (
-                              <div className="space-y-1.5">
-                                <span className="text-xs font-semibold text-slate-600">
-                                  Harvested Signposting Relations ({wrxDiscovery.linkRelations.length})
-                                </span>
-                                <div className="border rounded-lg overflow-hidden text-[11px]">
-                                  {wrxDiscovery.linkRelations.map((rel, i) => (
-                                    <div key={i} className="flex items-center justify-between gap-2 px-2.5 py-1.5 border-t first:border-t-0 bg-white">
-                                      <span className="font-mono font-bold text-indigo-700">{rel.rel}</span>
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          setUseRemoteData(true);
-                                          setRemoteDataUrl(rel.href);
-                                          setDataStrategy("wrx");
-                                          runPipelineWithValues({ dataUrl: rel.href, strategy: "wrx" });
-                                        }}
-                                        className="font-mono text-sky-700 underline truncate text-right cursor-pointer"
-                                        title={`Load ${rel.href}`}
-                                      >
-                                        {rel.href}
-                                      </button>
-                                    </div>
-                                  ))}
-                                </div>
-                              </div>
-                            )}
-
-                            <div className="space-y-1.5">
-                              <span className="text-xs font-semibold text-slate-600">PROV-O Provenance (Turtle)</span>
-                              <pre className="max-h-40 overflow-auto rounded-lg bg-slate-950 p-3 font-mono text-[10px] text-slate-200">
-                                {wrxDiscovery.provenanceTurtle || "# No PROV-O provenance generated for this source."}
-                              </pre>
-                            </div>
-                          </div>
-                        )}
-                      </div>
                     ) : (
                       <div className="space-y-4 flex-1 flex flex-col justify-between">
                         {/* INTERACTIVE TEMPLATE BUILDING BLOCKS */}
@@ -2800,7 +2721,7 @@ ${fieldsHtml}  </article>
                               <button
                                 type="button"
                                 onClick={() => {
-                                  runPipelineWithValues({ template: templateInput });
+                                  runPipelineWithValues({ template: templateInput, preserveSource: true });
                                   pushEvent("Re-ran live render pipeline with updated template");
                                 }}
                                 className="flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-700 transition-all cursor-pointer shadow-2xs"
@@ -2868,44 +2789,38 @@ ${fieldsHtml}  </article>
                       </div>
                     </div>
 
-                    {step3Tab === "render" ? (
-                      <div className="space-y-4 flex-1 flex flex-col justify-between">
-                        <div>
-                          <span className="text-xs font-semibold text-slate-600 block mb-2">Live Web Components Chain Output</span>
-                          <div className="min-h-[220px] rounded-xl border border-slate-200 bg-slate-50 p-4 shadow-inner">
-                            {mounted && bundleLoaded && runtime ? (
-                              <lens-display
-                                key={`playground-display-${runtime.key}`}
-                                template={runtime.templateUrl}
-                              >
-                                <rdf-lens
-                                  key={`playground-lens-${runtime.key}`}
-                                  config={buildLensConfigRdf(runtime.shapeUrl, runtime.shapeClass, runtime.multiple)}
-                                >
-                                  <source-rdf
-                                    key={`playground-source-${runtime.key}`}
-                                    config={buildSourceConfigRdf(runtime.dataUrl)}
-                                  ></source-rdf>
-                                </rdf-lens>
-                              </lens-display>
-                            ) : (
-                              <p className="text-sm text-muted-text italic text-center py-16">Waiting for pipeline parameters to execute...</p>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="pt-3 border-t">
-                          <button
-                            type="button"
-                            onClick={runPipeline}
-                            className="w-full flex items-center justify-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 px-4 py-2.5 text-xs font-bold text-white transition-all shadow-sm active:scale-[0.98] cursor-pointer"
-                          >
-                            <Zap className="h-3.5 w-3.5 text-amber-300 fill-amber-300" />
-                            Run Live Render Pipeline
-                          </button>
+                    <div className={step3Tab === "render" ? "space-y-4 flex-1 flex flex-col justify-between" : "hidden"}>
+                      <div>
+                        <span className="text-xs font-semibold text-slate-600 block mb-2">Live Web Components Chain Output</span>
+                        <div className="min-h-[220px] rounded-xl border border-slate-200 bg-slate-50 p-4 shadow-inner">
+                          {mounted && bundleLoaded && runtime ? (
+                            <lens-display template={runtime.templateUrl}>
+                              <rdf-lens config={runtime.lensConfig}>
+                                <source-rdf
+                                  key={`playground-source-${runtime.sourceKey}`}
+                                  config={runtime.sourceConfig}
+                                ></source-rdf>
+                              </rdf-lens>
+                            </lens-display>
+                          ) : (
+                            <p className="text-sm text-muted-text italic text-center py-16">Waiting for pipeline parameters to execute...</p>
+                          )}
                         </div>
                       </div>
-                    ) : step3Tab === "export" ? (
+
+                      <div className="pt-3 border-t">
+                        <button
+                          type="button"
+                          onClick={() => runPipelineWithValues({ forceSourceReload: true })}
+                          className="w-full flex items-center justify-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 px-4 py-2.5 text-xs font-bold text-white transition-all shadow-sm active:scale-[0.98] cursor-pointer"
+                        >
+                          <Zap className="h-3.5 w-3.5 text-amber-300 fill-amber-300" />
+                          Run Live Render Pipeline
+                        </button>
+                      </div>
+                    </div>
+
+                    {step3Tab === "export" ? (
                       <div className="space-y-4 flex-1 flex flex-col justify-between">
                         <div className="space-y-3">
                           <span className="text-xs font-semibold text-slate-600 block">Single-File Standalone HTML Exporter</span>
@@ -2941,96 +2856,7 @@ ${fieldsHtml}  </article>
                           </button>
                         </div>
                       </div>
-                    ) : step1Tab === "wrx" ? (
-                      <div className="space-y-4 flex-1 flex flex-col">
-                        {!wrxDiscovery ? (
-                          <div className="flex flex-col items-center justify-center py-16 text-center border-2 border-dashed rounded-xl bg-slate-50 flex-1">
-                            <Search className="h-10 w-10 text-slate-300 mb-2" />
-                            <p className="text-sm font-bold text-slate-600">No wrx Discovery Run Yet</p>
-                            <p className="text-xs text-slate-400 max-w-xs mt-1">
-                              Fetch a remote or local preset URL with <code>wrx</code> or <code>file</code> strategy to inspect the 4-stage cascade, signposting links, and PROV-O provenance.
-                            </p>
-                          </div>
-                        ) : (
-                          <div className="space-y-4">
-                            <div className="flex flex-wrap gap-2 text-xs">
-                              <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
-                                Stage: {wrxDiscovery.matchedStage}
-                              </span>
-                              <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-mono">
-                                mode: {wrxDiscovery.mode}
-                              </span>
-                              <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 font-mono">
-                                {wrxDiscovery.hits.length} hit(s)
-                              </span>
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-2">
-                              {[1, 2, 3, 4].map((stageNum) => {
-                                const step = wrxDiscovery.trace.find((t) => t.stage === stageNum);
-                                const hitCount = step?.hits?.length ?? 0;
-                                return (
-                                  <div
-                                    key={stageNum}
-                                    className={`p-2.5 rounded-lg border text-xs ${
-                                      step?.found
-                                        ? "border-emerald-200 bg-emerald-50/70"
-                                        : "border-slate-200 bg-slate-50"
-                                    }`}
-                                  >
-                                    <div className="flex items-center justify-between font-semibold">
-                                      <span>Stage {stageNum}</span>
-                                      <span className="text-[10px] font-mono">
-                                        {step?.found ? `${hitCount} hit(s)` : step ? "0 hits" : "Skipped"}
-                                      </span>
-                                    </div>
-                                    <div className="text-[11px] text-slate-600 mt-0.5">
-                                      {step?.label ??
-                                        ["Content Negotiation", "HTTP Link Headers", "HTML Signposting", "Sitemap Discovery"][stageNum - 1]}
-                                    </div>
-                                  </div>
-                                );
-                              })}
-                            </div>
-
-                            {wrxDiscovery.linkRelations.length > 0 && (
-                              <div className="space-y-1.5">
-                                <span className="text-xs font-semibold text-slate-600">
-                                  Harvested Signposting Relations ({wrxDiscovery.linkRelations.length})
-                                </span>
-                                <div className="border rounded-lg overflow-hidden text-[11px]">
-                                  {wrxDiscovery.linkRelations.map((rel, i) => (
-                                    <div key={i} className="flex items-center justify-between gap-2 px-2.5 py-1.5 border-t first:border-t-0 bg-white">
-                                      <span className="font-mono font-bold text-indigo-700">{rel.rel}</span>
-                                      <button
-                                        type="button"
-                                        onClick={() => {
-                                          setUseRemoteData(true);
-                                          setRemoteDataUrl(rel.href);
-                                          setDataStrategy("wrx");
-                                          runPipelineWithValues({ dataUrl: rel.href, strategy: "wrx" });
-                                        }}
-                                        className="font-mono text-sky-700 underline truncate text-right cursor-pointer"
-                                        title={`Load ${rel.href}`}
-                                      >
-                                        {rel.href}
-                                      </button>
-                                    </div>
-                                  ))}
-                                </div>
-                              </div>
-                            )}
-
-                            <div className="space-y-1.5">
-                              <span className="text-xs font-semibold text-slate-600">PROV-O Provenance (Turtle)</span>
-                              <pre className="max-h-40 overflow-auto rounded-lg bg-slate-950 p-3 font-mono text-[10px] text-slate-200">
-                                {wrxDiscovery.provenanceTurtle || "# No PROV-O provenance generated for this source."}
-                              </pre>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    ) : (
+                    ) : step3Tab === "console" ? (
                       <div className="flex-1 flex flex-col">
                         <p className="text-[10px] text-slate-500 mb-2">
                           Debug log stream specifically tuned for <code>lens-display</code> interpolation and template compilation events.
@@ -3047,7 +2873,7 @@ ${fieldsHtml}  </article>
                           )}
                         </div>
                       </div>
-                    )}
+                    ) : null}
                   </div>
                 </div>
               </div>
@@ -3068,7 +2894,7 @@ ${fieldsHtml}  </article>
               <div className="flex gap-3">
                 <button
                   type="button"
-                  onClick={runPipeline}
+                  onClick={() => runPipelineWithValues({ forceSourceReload: true })}
                   className="flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-all active:scale-[0.98] cursor-pointer"
                 >
                   <Zap className="h-4 w-4 fill-indigo-100 text-indigo-600" />
@@ -3121,7 +2947,7 @@ ${fieldsHtml}  </article>
         onApplyTemplate={({ blocks, templateHtml }) => {
           setVisualBlocks(blocks);
           setTemplateInput(templateHtml);
-          runPipelineWithValues({ template: templateHtml });
+          runPipelineWithValues({ template: templateHtml, preserveSource: true });
           setStep3Tab("render");
           pushEvent("lens-display: ai-template-applied", {
             blocksCount: blocks.length,

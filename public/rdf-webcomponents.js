@@ -58271,8 +58271,9 @@ function serializeQuads(quads) {
 
 // src/rdf-webcomponents/components/source-rdf-fetch.ts
 var RDF_ACCEPT2 = "text/turtle,application/n-triples,application/n-quads,application/rdf+xml,application/ld+json,text/html";
+var MAX_REDIRECTS = 5;
+var REDIRECT_STATUSES = /* @__PURE__ */ new Set([301, 302, 303, 307, 308]);
 var wrxModulePromise = null;
-var fetchProxyChain = Promise.resolve();
 function getOptionalExport(mod, key) {
   if (!mod) {
     return void 0;
@@ -58338,62 +58339,161 @@ function applyCorsProxy(targetUrl, corsProxy) {
   }
   return `${proxy}${encodeURIComponent(targetUrl)}`;
 }
-function withScopedFetch(corsProxy, customHeaders, capturedHtml, capturedLinkHeaders, fn) {
-  const needsWrapper = Boolean(corsProxy?.trim()) || Object.keys(customHeaders).length > 0 || typeof globalThis.fetch === "function";
-  if (!needsWrapper || typeof globalThis.fetch !== "function") {
-    return fn();
+function hasSameOrigin(targetUrl, referenceUrl) {
+  try {
+    return new URL(targetUrl).origin === new URL(referenceUrl).origin;
+  } catch {
+    return false;
   }
-  const run = async () => {
-    const originalFetch = globalThis.fetch;
-    globalThis.fetch = (async (input, init) => {
-      const rawUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-      const proxiedUrl = applyCorsProxy(rawUrl, corsProxy);
-      const mergedHeaders = new Headers(init?.headers);
-      for (const [k2, v4] of Object.entries(customHeaders)) {
-        if (!mergedHeaders.has(k2)) {
-          mergedHeaders.set(k2, v4);
-        }
-      }
-      if (typeof window !== "undefined" && mergedHeaders.has("user-agent")) {
-        mergedHeaders.delete("user-agent");
-      }
-      const nextInit = {
-        ...init,
-        headers: mergedHeaders
-      };
-      const response = await originalFetch(
-        typeof input === "string" || input instanceof URL || proxiedUrl !== rawUrl ? proxiedUrl : input,
-        nextInit
-      );
-      const linkHdr = response.headers?.get?.("link");
-      if (linkHdr) {
-        capturedLinkHeaders.push({ url: rawUrl, header: linkHdr });
-      }
-      const ct = (response.headers?.get?.("content-type") ?? "").toLowerCase();
-      if (ct.includes("text/html") || ct.includes("application/xhtml+xml")) {
-        try {
-          const cloned = response.clone();
-          const html2 = await cloned.text();
-          if (html2) {
-            capturedHtml.push({ url: rawUrl, html: html2 });
-          }
-        } catch {
-        }
-      }
-      return response;
-    });
-    try {
-      return await fn();
-    } finally {
-      globalThis.fetch = originalFetch;
+}
+function buildRequestHeaders(baseHeaders, customHeaders, includeCustomHeaders) {
+  const result = {};
+  const setHeader = (key, value) => {
+    const lower = key.toLowerCase();
+    if (typeof window !== "undefined" && lower === "user-agent") {
+      return;
     }
+    for (const existingKey of Object.keys(result)) {
+      if (existingKey.toLowerCase() === lower) {
+        delete result[existingKey];
+      }
+    }
+    result[key] = value;
   };
-  const chained = fetchProxyChain.then(run, run);
-  fetchProxyChain = chained.then(
-    () => void 0,
-    () => void 0
-  );
-  return chained;
+  for (const [k2, v4] of Object.entries(baseHeaders)) {
+    setHeader(k2, v4);
+  }
+  if (includeCustomHeaders) {
+    for (const [k2, v4] of Object.entries(customHeaders)) {
+      setHeader(k2, v4);
+    }
+  }
+  return result;
+}
+function normalizeWrxLinkRelations(observations) {
+  if (!Array.isArray(observations) || observations.length === 0) {
+    return [];
+  }
+  const normalized = [];
+  for (const obs of observations) {
+    if (!obs?.href) {
+      continue;
+    }
+    const typeOpt = obs.options?.find((opt) => opt.name.toLowerCase() === "type")?.value;
+    const profileOpt = obs.options?.find((opt) => opt.name.toLowerCase() === "profile")?.value;
+    const rawOriginType = obs.origin?.type;
+    const origin = rawOriginType === "html" || rawOriginType === "link-header" || rawOriginType === "linkset" ? rawOriginType : rawOriginType ? "other" : void 0;
+    normalized.push({
+      rel: obs.rel || "related",
+      href: obs.href,
+      anchor: obs.anchor ?? obs.origin?.sourceUri,
+      title: obs.title,
+      type: typeOpt,
+      profile: profileOpt,
+      origin
+    });
+  }
+  return normalized;
+}
+var RDF_CONTENT_TYPES = /* @__PURE__ */ new Set([
+  "text/turtle",
+  "application/turtle",
+  "application/ld+json",
+  "application/rdf+xml",
+  "application/n-triples",
+  "application/n-quads",
+  "application/trig",
+  "text/n3"
+]);
+var RDF_FILE_EXTENSION_RE = /\.(ttl|nt|nq|nquads|rdf|owl|jsonld|n3|trig)(?:[?#]|$)/i;
+function baseContentType(contentType) {
+  if (!contentType) return "";
+  const semi = contentType.indexOf(";");
+  return (semi === -1 ? contentType : contentType.slice(0, semi)).trim().toLowerCase();
+}
+function isRdfContentType(contentType) {
+  return RDF_CONTENT_TYPES.has(baseContentType(contentType));
+}
+function isHtmlContentType(contentType) {
+  const ct = baseContentType(contentType);
+  return ct === "text/html" || ct === "application/xhtml+xml";
+}
+function looksLikeHtml(content) {
+  const trimmed = content.trim().toLowerCase();
+  if (!trimmed) return false;
+  return trimmed.startsWith("<!doctype html") || trimmed.startsWith("<html") || /^<\s*(html|head|body|!doctype)\b/i.test(trimmed);
+}
+function hasRdfFileExtension(url) {
+  return RDF_FILE_EXTENSION_RE.test(url.trim());
+}
+function isCandidateSignpostingLink(relTokens, type, href) {
+  if (relTokens.includes("describedby")) {
+    return true;
+  }
+  if (relTokens.includes("alternate")) {
+    return isRdfContentType(type ?? null) || hasRdfFileExtension(href);
+  }
+  return false;
+}
+async function fetchDirectScoped(sourceUrl, resolvedUrl, customHeaders, corsProxy, capturedHtml, capturedLinkHeaders) {
+  const hasCustomHeaders = Object.keys(customHeaders).length > 0;
+  const hasCorsProxy = Boolean(corsProxy?.trim());
+  const directTarget = applyCorsProxy(resolvedUrl, corsProxy);
+  const manualRedirects = hasCustomHeaders && !hasCorsProxy && typeof window === "undefined";
+  let currentUrl = directTarget;
+  let includeCustomHeaders = hasCustomHeaders;
+  let response = null;
+  for (let redirectCount = 0; redirectCount <= MAX_REDIRECTS; redirectCount++) {
+    const requestHeaders = buildRequestHeaders(
+      { Accept: RDF_ACCEPT2 },
+      customHeaders,
+      includeCustomHeaders
+    );
+    const requestInit = manualRedirects ? { headers: requestHeaders, redirect: "manual" } : { headers: requestHeaders };
+    try {
+      response = await fetch(currentUrl, requestInit);
+    } catch (error) {
+      if (error instanceof TypeError && typeof window !== "undefined" && !hasCorsProxy && /^https?:/i.test(resolvedUrl) && window.location?.href && !hasSameOrigin(resolvedUrl, window.location.href)) {
+        throw new Error(
+          `Failed to fetch ${sourceUrl}: blocked by browser CORS or network error. Try configuring a CORS proxy (e.g. https://corsproxy.io/?url=).`
+        );
+      }
+      throw error;
+    }
+    const linkHdr = response.headers?.get?.("link");
+    if (linkHdr) {
+      capturedLinkHeaders.push({
+        url: hasCorsProxy ? resolvedUrl : response.url || currentUrl,
+        header: linkHdr
+      });
+    }
+    if (manualRedirects && REDIRECT_STATUSES.has(response.status)) {
+      const location = response.headers?.get?.("location");
+      if (location && redirectCount < MAX_REDIRECTS) {
+        const nextUrl = new URL(location, currentUrl).toString();
+        includeCustomHeaders = hasSameOrigin(nextUrl, resolvedUrl);
+        currentUrl = nextUrl;
+        continue;
+      }
+    }
+    break;
+  }
+  if (!response || !response.ok) {
+    const status = response ? `${response.status} ${response.statusText}` : "no response";
+    throw new Error(`Failed to fetch ${sourceUrl}: ${status}`);
+  }
+  const content = await response.text();
+  const contentType = response.headers?.get?.("content-type") ?? null;
+  const finalUrl = hasCorsProxy ? sourceUrl : response.url || currentUrl || sourceUrl;
+  if (content && (isHtmlContentType(contentType) || looksLikeHtml(content))) {
+    capturedHtml.push({ url: hasCorsProxy ? resolvedUrl : finalUrl, html: content });
+  }
+  return {
+    content,
+    url: finalUrl,
+    contentType,
+    source: "direct-fetch"
+  };
 }
 function normalizeExtractedHit(raw, fallbackUrl) {
   if (typeof raw === "string" && raw.trim()) {
@@ -58417,7 +58517,7 @@ function normalizeExtractedHit(raw, fallbackUrl) {
   }
   return null;
 }
-function collectLinkRelations(wrx, capturedHtml, capturedLinkHeaders) {
+function collectLinkRelations(wrx, capturedHtml, capturedLinkHeaders, wrxRelations = []) {
   const relations = [];
   const seen = /* @__PURE__ */ new Set();
   const pushRelation = (rel) => {
@@ -58427,6 +58527,9 @@ function collectLinkRelations(wrx, capturedHtml, capturedLinkHeaders) {
       relations.push(rel);
     }
   };
+  for (const rel of wrxRelations) {
+    pushRelation(rel);
+  }
   const parseRfc8288LinkHeader2 = getOptionalExport(wrx, "parseRfc8288LinkHeader");
   if (parseRfc8288LinkHeader2) {
     for (const entry of capturedLinkHeaders) {
@@ -58468,9 +58571,351 @@ function collectLinkRelations(wrx, capturedHtml, capturedLinkHeaders) {
   }
   return relations;
 }
+function mergeTraceStep(trace, nextStep) {
+  const idx = trace.findIndex((step) => step.stage === nextStep.stage);
+  if (idx >= 0) {
+    if (nextStep.found || !trace[idx].found) {
+      trace[idx] = nextStep;
+    }
+  } else {
+    trace.push(nextStep);
+  }
+}
+async function discoverScopedRdf(sourceUrl, resolvedUrl, headers, params) {
+  const { mode, corsProxy, wrx, provenanceTurtle, logs, trace, wrxLinkRelations, bypassWrxForScopedFetch } = params;
+  let { conceptualUri } = params;
+  const hasCorsProxy = Boolean(corsProxy?.trim());
+  const capturedHtml = [];
+  const capturedLinkHeaders = [];
+  const initialHit = await fetchDirectScoped(
+    sourceUrl,
+    resolvedUrl,
+    headers,
+    corsProxy,
+    capturedHtml,
+    capturedLinkHeaders
+  );
+  const baseUri = hasCorsProxy ? resolvedUrl : initialHit.url || resolvedUrl;
+  const isHtml = isHtmlContentType(initialHit.contentType) || looksLikeHtml(initialHit.content);
+  const isRdf = isRdfContentType(initialHit.contentType) || !isHtml && initialHit.content.trim().length > 0;
+  const scopedHits = [];
+  const seenContent = /* @__PURE__ */ new Set();
+  const pushHit = (hit) => {
+    const key = `${hit.format ?? hit.contentType ?? ""}|${hit.content.trim()}`;
+    if (!seenContent.has(key)) {
+      seenContent.add(key);
+      scopedHits.push(hit);
+    }
+  };
+  if (isRdf) {
+    pushHit(initialHit);
+    mergeTraceStep(trace, {
+      stage: 1,
+      source: "content-negotiation",
+      label: "Stage 1: Direct Content Negotiation",
+      found: true,
+      hits: [
+        {
+          format: initialHit.contentType ?? "unknown",
+          url: initialHit.url,
+          chars: initialHit.content.length
+        }
+      ]
+    });
+  }
+  const parsedLinkRelations = [];
+  const candidateLinks = [];
+  const parseRfc8288LinkHeader2 = getOptionalExport(wrx, "parseRfc8288LinkHeader");
+  if (parseRfc8288LinkHeader2) {
+    for (const entry of capturedLinkHeaders) {
+      try {
+        const parsed2 = parseRfc8288LinkHeader2(entry.header, entry.url);
+        for (const item of parsed2) {
+          parsedLinkRelations.push({
+            rel: item.rel.join(" ") || "related",
+            href: item.href,
+            anchor: item.anchor ?? entry.url,
+            title: item.title,
+            type: item.type,
+            origin: "link-header"
+          });
+          candidateLinks.push({
+            rel: item.rel,
+            href: item.href,
+            type: item.type,
+            source: "signposting-link-header"
+          });
+        }
+      } catch {
+      }
+    }
+  }
+  const parseHtmlDiscovery2 = getOptionalExport(wrx, "parseHtmlDiscovery");
+  const embeddedHits = [];
+  if (parseHtmlDiscovery2) {
+    for (const entry of capturedHtml) {
+      try {
+        const parsed2 = parseHtmlDiscovery2(entry.html, entry.url);
+        if (parsed2.selfConceptualUri) {
+          conceptualUri = parsed2.selfConceptualUri;
+        }
+        for (const item of parsed2.links) {
+          parsedLinkRelations.push({
+            rel: item.rel.join(" ") || "related",
+            href: item.href,
+            anchor: entry.url,
+            title: item.title,
+            type: item.type,
+            profile: item.profile,
+            origin: "html"
+          });
+          candidateLinks.push({
+            rel: item.rel,
+            href: item.href,
+            type: item.type,
+            source: "signposting-html-link"
+          });
+        }
+        for (const embedded of parsed2.embeddedRdf) {
+          if (embedded.content?.trim()) {
+            const hit = {
+              content: embedded.content,
+              url: entry.url,
+              contentType: embedded.mime,
+              format: embedded.format || embedded.mime,
+              source: "embedded-script"
+            };
+            pushHit(hit);
+            embeddedHits.push(hit);
+          }
+        }
+      } catch {
+      }
+    }
+  }
+  if (embeddedHits.length > 0) {
+    mergeTraceStep(trace, {
+      stage: 3,
+      source: "signposting-html-link",
+      label: "Stage 3: HTML Signposting & Embedded RDF",
+      found: true,
+      hits: embeddedHits.map((h7) => ({
+        format: h7.format ?? h7.contentType ?? "unknown",
+        url: h7.url,
+        chars: h7.content.length
+      }))
+    });
+  }
+  const MAX_TARGET_FETCHES = 8;
+  const visited = /* @__PURE__ */ new Set([resolvedUrl]);
+  let targetFetches = 0;
+  const linksetLinks = candidateLinks.filter((l4) => l4.rel.includes("linkset"));
+  if ((scopedHits.length === 0 || mode === "all") && linksetLinks.length > 0) {
+    const parseLinksetJson2 = getOptionalExport(wrx, "parseLinksetJson");
+    const parseLinksetText2 = getOptionalExport(wrx, "parseLinksetText");
+    for (const link of linksetLinks) {
+      if (mode === "first" && scopedHits.length > 0) break;
+      if (targetFetches >= MAX_TARGET_FETCHES) break;
+      let targetHref;
+      try {
+        targetHref = new URL(link.href, baseUri).toString();
+      } catch {
+        continue;
+      }
+      if (!/^https?:/i.test(targetHref) || visited.has(targetHref)) continue;
+      visited.add(targetHref);
+      targetFetches++;
+      try {
+        const targetHeaders = hasSameOrigin(targetHref, resolvedUrl) ? headers : {};
+        const linksetHit = await fetchDirectScoped(
+          targetHref,
+          targetHref,
+          targetHeaders,
+          corsProxy,
+          [],
+          []
+        );
+        const ct = baseContentType(linksetHit.contentType);
+        const trimmed = linksetHit.content.trim();
+        const entries2 = (ct.includes("json") || trimmed.startsWith("{") || trimmed.startsWith("[")) && parseLinksetJson2 ? parseLinksetJson2(linksetHit.content, targetHref) : parseLinksetText2 ? parseLinksetText2(linksetHit.content, targetHref) : [];
+        for (const entry of entries2) {
+          parsedLinkRelations.push({
+            rel: entry.rel.join(" ") || "related",
+            href: entry.href,
+            anchor: entry.anchor ?? targetHref,
+            title: entry.title,
+            type: entry.type,
+            profile: entry.profile,
+            origin: "linkset"
+          });
+          candidateLinks.push({
+            rel: entry.rel,
+            href: entry.href,
+            type: entry.type,
+            source: "signposting-link-header"
+          });
+        }
+      } catch {
+      }
+    }
+  }
+  const stage2Hits = [];
+  const stage3LinkHits = [];
+  if (scopedHits.length === 0 || mode === "all") {
+    for (const link of candidateLinks) {
+      if (mode === "first" && scopedHits.length > 0) break;
+      if (targetFetches >= MAX_TARGET_FETCHES) break;
+      if (!isCandidateSignpostingLink(link.rel, link.type, link.href)) continue;
+      let targetHref;
+      try {
+        targetHref = new URL(link.href, baseUri).toString();
+      } catch {
+        continue;
+      }
+      if (!/^https?:/i.test(targetHref) || visited.has(targetHref)) continue;
+      visited.add(targetHref);
+      targetFetches++;
+      try {
+        const targetHeaders = hasSameOrigin(targetHref, resolvedUrl) ? headers : {};
+        const targetHit = await fetchDirectScoped(
+          targetHref,
+          targetHref,
+          targetHeaders,
+          corsProxy,
+          [],
+          []
+        );
+        const targetIsHtml = isHtmlContentType(targetHit.contentType) || looksLikeHtml(targetHit.content);
+        if (!targetIsHtml && targetHit.content.trim().length > 0) {
+          const resolvedHit = {
+            content: targetHit.content,
+            url: targetHit.url,
+            contentType: targetHit.contentType ?? link.type ?? null,
+            format: link.type ?? void 0,
+            source: link.source
+          };
+          pushHit(resolvedHit);
+          if (link.source === "signposting-link-header") {
+            stage2Hits.push(resolvedHit);
+          } else {
+            stage3LinkHits.push(resolvedHit);
+          }
+        }
+      } catch {
+      }
+    }
+  }
+  if (stage2Hits.length > 0) {
+    mergeTraceStep(trace, {
+      stage: 2,
+      source: "signposting-link-header",
+      label: "Stage 2: HTTP Link Header & Linkset Discovery",
+      found: true,
+      hits: stage2Hits.map((h7) => ({
+        format: h7.format ?? h7.contentType ?? "unknown",
+        url: h7.url,
+        chars: h7.content.length
+      }))
+    });
+  }
+  if (stage3LinkHits.length > 0) {
+    const combinedStage3 = [...embeddedHits, ...stage3LinkHits];
+    mergeTraceStep(trace, {
+      stage: 3,
+      source: "signposting-html-link",
+      label: "Stage 3: HTML Signposting & Embedded RDF",
+      found: true,
+      hits: combinedStage3.map((h7) => ({
+        format: h7.format ?? h7.contentType ?? "unknown",
+        url: h7.url,
+        chars: h7.content.length
+      }))
+    });
+  }
+  const linkRelations = collectLinkRelations(null, [], [], [
+    ...wrxLinkRelations,
+    ...parsedLinkRelations
+  ]);
+  if (scopedHits.length > 0) {
+    const firstFoundStep = trace.find((step) => step.found);
+    const matchedStage = firstFoundStep ? `Stage ${firstFoundStep.stage}: ${firstFoundStep.label}` : bypassWrxForScopedFetch ? "Scoped Discovery" : "Direct Discovery Fallback";
+    return {
+      hits: scopedHits,
+      discovery: {
+        mode,
+        matchedStage,
+        conceptualUri,
+        trace,
+        provenanceTurtle,
+        linkRelations,
+        hits: scopedHits.map((h7) => ({
+          url: h7.url,
+          format: h7.format ?? h7.contentType ?? "unknown",
+          mime: h7.contentType ?? void 0,
+          source: h7.source,
+          chars: h7.content.length
+        })),
+        logs,
+        usedFallback: false
+      }
+    };
+  }
+  if (isHtml) {
+    throw new Error(
+      `No RDF metadata found at ${sourceUrl} (response was HTML with no embedded RDF or reachable Signposting links)`
+    );
+  }
+  return {
+    hits: [initialHit],
+    discovery: {
+      mode,
+      matchedStage: bypassWrxForScopedFetch ? "Direct Fetch (Scoped)" : "Direct Fetch Fallback",
+      conceptualUri,
+      trace,
+      provenanceTurtle,
+      linkRelations,
+      hits: [
+        {
+          url: initialHit.url,
+          format: initialHit.contentType ?? "unknown",
+          mime: initialHit.contentType ?? void 0,
+          source: "direct-fetch",
+          chars: initialHit.content.length
+        }
+      ],
+      logs,
+      usedFallback: true
+    }
+  };
+}
 async function fetchRdfWithWrx(sourceUrl, headers, options) {
   const mode = options?.mode === "all" ? "all" : "first";
   const resolvedUrl = resolveBrowserUrl(sourceUrl);
+  if (/^(blob|data):/i.test(resolvedUrl)) {
+    const inlineHit = await fetchDirectScoped(sourceUrl, resolvedUrl, headers, void 0, [], []);
+    return {
+      hits: [inlineHit],
+      discovery: {
+        mode,
+        matchedStage: "Direct Fetch (Inline)",
+        conceptualUri: resolvedUrl,
+        trace: [],
+        provenanceTurtle: "",
+        linkRelations: [],
+        hits: [
+          {
+            url: inlineHit.url,
+            format: inlineHit.contentType ?? "unknown",
+            mime: inlineHit.contentType ?? void 0,
+            source: "direct-fetch",
+            chars: inlineHit.content.length
+          }
+        ],
+        logs: [],
+        usedFallback: false
+      }
+    };
+  }
   const timeout = options?.timeout ?? 8e3;
   const wrx = await getWrxModule();
   const logs = [];
@@ -58488,61 +58933,66 @@ async function fetchRdfWithWrx(sourceUrl, headers, options) {
     addLogListener2(logListener);
   }
   const hits = [];
+  const wrxLinkRelations = [];
   let trace = [];
   let provenanceTurtle = "";
   let matchedStage = "None";
   let conceptualUri = deriveConceptualUri2 ? deriveConceptualUri2(resolvedUrl) : resolvedUrl;
   let wrxThrew = false;
+  const hasCustomHeaders = Object.keys(headers).length > 0;
+  const hasCorsProxy = Boolean(options?.corsProxy?.trim());
+  const bypassWrxForScopedFetch = hasCustomHeaders || hasCorsProxy;
   try {
-    if (wrx && (mode === "all" ? extractAllRDF2 || extractRDF2 : extractRDF2)) {
-      await withScopedFetch(options?.corsProxy, headers, capturedHtml, capturedLinkHeaders, async () => {
-        if (mode === "all" && typeof extractAllRDF2 === "function") {
-          const overview = await extractAllRDF2(resolvedUrl, {
-            all: true,
-            timeout
-          });
-          trace = overview.trace ?? [];
-          provenanceTurtle = overview.provenance ?? "";
-          for (const item of overview.found ?? []) {
-            const hit = normalizeExtractedHit(item, sourceUrl);
-            if (hit) {
-              hits.push(hit);
-            }
-          }
-          const firstHitStep = trace.find((step) => step.found);
-          matchedStage = firstHitStep ? `Stage ${firstHitStep.stage}: ${firstHitStep.label}` : hits.length > 0 ? "wrx-all" : "None";
-          if (overview.found?.[0]?.uri) {
-            conceptualUri = overview.found[0].uri;
-          }
-        } else if (typeof extractRDF2 === "function") {
-          const extracted = await extractRDF2(resolvedUrl, { timeout });
-          const hit = normalizeExtractedHit(extracted, sourceUrl);
+    if (bypassWrxForScopedFetch) {
+    } else if (wrx && (mode === "all" ? extractAllRDF2 || extractRDF2 : extractRDF2)) {
+      if (mode === "all" && typeof extractAllRDF2 === "function") {
+        const overview = await extractAllRDF2(resolvedUrl, {
+          all: true,
+          timeout
+        });
+        trace = overview.trace ?? [];
+        provenanceTurtle = overview.provenance ?? "";
+        wrxLinkRelations.push(...normalizeWrxLinkRelations(overview.linkRelations));
+        for (const item of overview.found ?? []) {
+          const hit = normalizeExtractedHit(item, sourceUrl);
           if (hit) {
             hits.push(hit);
-            const rawObj = extracted && typeof extracted === "object" ? extracted : null;
-            provenanceTurtle = rawObj?.provenance ?? "";
-            matchedStage = rawObj?.source ?? "wrx-first";
-            if (rawObj?.uri) {
-              conceptualUri = rawObj.uri;
-            }
-            trace = [
-              {
-                stage: 1,
-                source: rawObj?.source ?? "wrx",
-                label: rawObj?.source ?? "wrx First-Hit Discovery",
-                found: true,
-                hits: [
-                  {
-                    format: hit.contentType ?? "unknown",
-                    url: hit.url,
-                    chars: hit.content.length
-                  }
-                ]
-              }
-            ];
           }
         }
-      });
+        const firstHitStep = trace.find((step) => step.found);
+        matchedStage = firstHitStep ? `Stage ${firstHitStep.stage}: ${firstHitStep.label}` : hits.length > 0 ? "wrx-all" : "None";
+        if (overview.found?.[0]?.uri) {
+          conceptualUri = overview.found[0].uri;
+        }
+      } else if (typeof extractRDF2 === "function") {
+        const extracted = await extractRDF2(resolvedUrl, { timeout });
+        const hit = normalizeExtractedHit(extracted, sourceUrl);
+        if (hit) {
+          hits.push(hit);
+          const rawObj = extracted && typeof extracted === "object" ? extracted : null;
+          provenanceTurtle = rawObj?.provenance ?? "";
+          wrxLinkRelations.push(...normalizeWrxLinkRelations(rawObj?.linkRelations));
+          matchedStage = rawObj?.source ?? "wrx-first";
+          if (rawObj?.uri) {
+            conceptualUri = rawObj.uri;
+          }
+          trace = [
+            {
+              stage: 1,
+              source: rawObj?.source ?? "wrx",
+              label: rawObj?.source ?? "wrx First-Hit Discovery",
+              found: true,
+              hits: [
+                {
+                  format: hit.contentType ?? "unknown",
+                  url: hit.url,
+                  chars: hit.content.length
+                }
+              ]
+            }
+          ];
+        }
+      }
     } else {
       console.warn(
         `[source-rdf][${getRuntimeLabel()}] wrx extractor is unavailable; using direct fetch for ${sourceUrl}.`
@@ -58559,8 +59009,13 @@ async function fetchRdfWithWrx(sourceUrl, headers, options) {
       removeLogListener2(logListener);
     }
   }
-  const linkRelations = collectLinkRelations(wrx, capturedHtml, capturedLinkHeaders);
   if (hits.length > 0) {
+    const linkRelations = collectLinkRelations(
+      wrx,
+      capturedHtml,
+      capturedLinkHeaders,
+      wrxLinkRelations
+    );
     const primary = hits[0];
     console.log(
       `[source-rdf][${getRuntimeLabel()}] wrx extracted RDF from ${sourceUrl} -> ${primary.url} (${primary.contentType ?? "unknown format"})`
@@ -58586,50 +59041,22 @@ async function fetchRdfWithWrx(sourceUrl, headers, options) {
       }
     };
   }
-  if (wrx && !wrxThrew) {
+  if (!bypassWrxForScopedFetch && wrx && !wrxThrew) {
     console.warn(
       `[source-rdf][${getRuntimeLabel()}] wrx returned invalid or no RDF content for ${sourceUrl}; falling back to direct fetch.`
     );
   }
-  const directTarget = applyCorsProxy(sourceUrl, options?.corsProxy);
-  const response = await fetch(directTarget, {
-    headers: {
-      Accept: RDF_ACCEPT2,
-      ...headers
-    }
+  return discoverScopedRdf(sourceUrl, resolvedUrl, headers, {
+    mode,
+    corsProxy: options?.corsProxy,
+    wrx,
+    conceptualUri,
+    provenanceTurtle,
+    logs,
+    trace,
+    wrxLinkRelations,
+    bypassWrxForScopedFetch
   });
-  if (!response.ok) {
-    throw new Error(`Failed to fetch ${sourceUrl}: ${response.status} ${response.statusText}`);
-  }
-  const fallbackContent = await response.text();
-  const fallbackHit = {
-    content: fallbackContent,
-    url: response.url || sourceUrl,
-    contentType: response.headers.get("Content-Type"),
-    source: "direct-fetch"
-  };
-  return {
-    hits: [fallbackHit],
-    discovery: {
-      mode,
-      matchedStage: "Direct Fetch Fallback",
-      conceptualUri,
-      trace,
-      provenanceTurtle,
-      linkRelations,
-      hits: [
-        {
-          url: fallbackHit.url,
-          format: fallbackHit.contentType ?? "unknown",
-          mime: fallbackHit.contentType ?? void 0,
-          source: "direct-fetch",
-          chars: fallbackHit.content.length
-        }
-      ],
-      logs,
-      usedFallback: true
-    }
-  };
 }
 
 // src/rdf-webcomponents/core/sparql-escape.ts
@@ -58908,6 +59335,7 @@ var SourceRdf = class extends i4 {
     this._error = null;
     this._cacheKey = "";
     this._discovery = null;
+    this._fetchSeq = 0;
   }
   get quads() {
     return this._quads;
@@ -58969,12 +59397,14 @@ var SourceRdf = class extends i4 {
     `;
   }
   async _fetchData() {
+    const seq = ++this._fetchSeq;
     this._loading = true;
     this._error = null;
     this._quads = [];
     this._emitEvent("triplestore-loading", { phase: "fetch" });
     try {
       const resolvedConfig = await this._resolveConfig();
+      if (seq !== this._fetchSeq) return;
       const merged = this._mergeWithAttributes(resolvedConfig.config);
       const warnings = [...resolvedConfig.warnings];
       const providedKeys = this._collectProvidedKeys(resolvedConfig.providedKeys);
@@ -58994,18 +59424,22 @@ var SourceRdf = class extends i4 {
           corsProxy: merged.corsProxy,
           timeout: merged.timeout
         });
+        if (seq !== this._fetchSeq) return;
         this._discovery = result.discovery;
         const mergedQuads = [];
         const seenQuadKeys = /* @__PURE__ */ new Set();
         const parseErrors = [];
         for (const hit of result.hits) {
+          const preferContentType = strategy === "wrx" || hit.source !== void 0 && hit.source !== "direct-fetch";
           const hitFormat = this._resolveResponseFormat(
             format,
             hit.url,
             hit.content,
-            hit.format ?? hit.contentType
+            hit.format ?? hit.contentType,
+            preferContentType
           );
           const parseResult = await parseRdf(hit.content, hitFormat, hit.url);
+          if (seq !== this._fetchSeq) return;
           if (parseResult.errors.length > 0) {
             parseErrors.push(`${hit.url}: ${parseResult.errors[0].message}`);
           }
@@ -59027,6 +59461,7 @@ var SourceRdf = class extends i4 {
       } else {
         const sparqlQuery = buildSparqlQuery(strategy, merged);
         const content = await this._executeSparqlConstruct(sourceUrl, sparqlQuery, headers);
+        if (seq !== this._fetchSeq) return;
         if (strategy === "sparql" && merged.subjectQuery) {
           if (!content.trim()) {
             throw new Error("subject-query returned an empty RDF graph");
@@ -59034,6 +59469,7 @@ var SourceRdf = class extends i4 {
         }
         format = this._resolveResponseFormat(format, sourceUrl, content, "text/turtle");
         const parseResult = await parseRdf(content, format, sourceUrl);
+        if (seq !== this._fetchSeq) return;
         if (parseResult.errors.length > 0) {
           throw new Error(`RDF parsing failed: ${parseResult.errors[0].message}`);
         }
@@ -59051,6 +59487,7 @@ var SourceRdf = class extends i4 {
       this._emitEvent("triplestore-ready", eventDetail);
       this.requestUpdate();
     } catch (error) {
+      if (seq !== this._fetchSeq) return;
       this._loading = false;
       this._error = error instanceof Error ? error.message : String(error);
       const eventDetail = {
@@ -59062,18 +59499,29 @@ var SourceRdf = class extends i4 {
       this.requestUpdate();
     }
   }
-  _resolveResponseFormat(explicitFormat, url, content, contentType) {
-    if (explicitFormat) {
-      return explicitFormat;
-    }
-    const ct = (contentType ?? "").toLowerCase();
+  _formatFromContentType(contentType) {
+    const ct = (contentType ?? "").toLowerCase().trim();
+    if (!ct) return null;
     if (ct.includes("turtle") || ct === "n3" || ct === "text/n3" || ct === "trig" || ct === "application/trig") {
       return "turtle";
     }
     if (ct.includes("n-triples") || ct === "ntriples") return "n-triples";
     if (ct.includes("n-quads") || ct === "nquads") return "n-quads";
     if (ct.includes("rdf+xml") || ct === "rdfxml") return "rdf-xml";
-    if (ct.includes("ld+json") || ct.includes("json")) return "json-ld";
+    if (ct.includes("ld+json") || ct === "jsonld" || ct.includes("json")) return "json-ld";
+    return null;
+  }
+  _resolveResponseFormat(explicitFormat, url, content, contentType, preferContentType = false) {
+    const fromContentType = this._formatFromContentType(contentType);
+    if (preferContentType && fromContentType) {
+      return fromContentType;
+    }
+    if (explicitFormat) {
+      return explicitFormat;
+    }
+    if (fromContentType) {
+      return fromContentType;
+    }
     return detectFormat(url, content);
   }
   async _resolveConfig() {
@@ -62245,13 +62693,20 @@ var isValidAttribute = purify.isValidAttribute.bind(purify);
 var version = purify.version;
 var removed = purify.removed;
 
-// src/rdf-webcomponents/components/lens-display.ts
-void registerUiSdkComponents();
-var ALLOWED_TEMPLATE_PROTOCOLS = /* @__PURE__ */ new Set(["http:", "https:", "blob:"]);
-var TEMPLATE_SANITIZE_CONFIG = {
-  ADD_TAGS: ["style"],
+// src/rdf-webcomponents/components/html-sanitizer.ts
+var FORBIDDEN_TAGS = [
+  "script",
+  "iframe",
+  "object",
+  "embed",
+  "applet",
+  "base",
+  "meta",
+  "link"
+];
+var BASE_SANITIZE_CONFIG = {
   ADD_ATTR: ["target"],
-  FORBID_TAGS: ["script", "iframe", "object", "embed"],
+  FORBID_ATTR: ["srcdoc"],
   FORCE_BODY: true,
   CUSTOM_ELEMENT_HANDLING: {
     tagNameCheck: /^ui-[a-z0-9-]+$/,
@@ -62259,9 +62714,30 @@ var TEMPLATE_SANITIZE_CONFIG = {
     allowCustomizedBuiltInElements: false
   }
 };
-function sanitizeTemplateHtml(renderedHtml) {
-  return browser_default.sanitize(renderedHtml, TEMPLATE_SANITIZE_CONFIG);
+var SANITIZE_CONFIG_WITH_STYLE = {
+  ...BASE_SANITIZE_CONFIG,
+  ADD_TAGS: ["style"],
+  FORBID_TAGS: FORBIDDEN_TAGS
+};
+var SANITIZE_CONFIG_WITHOUT_STYLE = {
+  ...BASE_SANITIZE_CONFIG,
+  ADD_TAGS: [],
+  FORBID_TAGS: [...FORBIDDEN_TAGS, "style"]
+};
+function sanitizeRenderedHtml(html2, options) {
+  if (!html2) {
+    return "";
+  }
+  const allowStyleTag = options?.allowStyleTag ?? true;
+  return browser_default.sanitize(
+    html2,
+    allowStyleTag ? SANITIZE_CONFIG_WITH_STYLE : SANITIZE_CONFIG_WITHOUT_STYLE
+  );
 }
+
+// src/rdf-webcomponents/components/lens-display.ts
+void registerUiSdkComponents();
+var ALLOWED_TEMPLATE_PROTOCOLS = /* @__PURE__ */ new Set(["http:", "https:", "blob:"]);
 function validateTemplateUrl(rawUrl) {
   const trimmed = rawUrl.trim();
   if (!trimmed) {
@@ -62326,7 +62802,7 @@ var TemplateEngine = class {
   render(template, data) {
     const items = Array.isArray(data) ? data : [data];
     const rendered2 = items.map((item) => this.renderItem(template, item)).join("");
-    return sanitizeTemplateHtml(rendered2);
+    return sanitizeRenderedHtml(rendered2);
   }
   /**
    * Renders a single item using a single-pass scanner so interpolated data
@@ -62381,7 +62857,7 @@ var TemplateEngine = class {
           const trimmedPath = rawPath.trim();
           const value = trimmedPath === "this" ? data : this.getNestedValue(data, trimmedPath);
           const rendered2 = pipes.length > 0 ? applyTemplatePipes(value, pipes.join("|")) : String(value ?? "");
-          parts.push(this.sanitizeHtml(rendered2));
+          parts.push(sanitizeRenderedHtml(rendered2));
           cursor = tripleBraceRe.lastIndex;
           continue;
         }
@@ -62604,18 +63080,6 @@ var TemplateEngine = class {
       }
     }
     return String(value);
-  }
-  /**
-   * Sanitizes HTML while preserving <ui-*> custom elements
-   */
-  sanitizeHtml(html2) {
-    return browser_default.sanitize(html2, {
-      CUSTOM_ELEMENT_HANDLING: {
-        tagNameCheck: /^ui-[a-z0-9-]+$/,
-        attributeNameCheck: /^(?!on|(?:formaction|srcdoc|dynsrc|lowsrc|ping|is)$)[a-z0-9-]+$/i,
-        allowCustomizedBuiltInElements: false
-      }
-    });
   }
   /**
    * Escapes HTML special characters
@@ -112402,6 +112866,234 @@ A2uiDisplay = __decorateClass([
   t3("a2ui-display")
 ], A2uiDisplay);
 
+// src/rdf-webcomponents/core/turtle-serializer.ts
+init_src();
+var RDF_TYPE7 = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
+var XSD_NS = "http://www.w3.org/2001/XMLSchema#";
+var SHACL_NS = "http://www.w3.org/ns/shacl#";
+var EXAMPLE_NS = "http://example.org/";
+var SOURCE_RDF_NS2 = "https://cedricdcc.github.io/RDF-webcomponents/ns/source-rdf.ttl#";
+var RDF_LENS_NS2 = "https://cedricdcc.github.io/RDF-webcomponents/ns/rdf-lens.ttl#";
+var LENS_DISPLAY_NS2 = "https://cedricdcc.github.io/RDF-webcomponents/ns/lens-display.ttl#";
+var A2UI_DISPLAY_NS2 = "https://cedricdcc.github.io/RDF-webcomponents/ns/a2ui-display.ttl#";
+var FORBIDDEN_IRI_CHARS2 = /[\u0000-\u0020<>"{}|^`\\]/;
+var DEFAULT_IRI_SCHEME = /^(https?|urn|blob):/i;
+function isValidTurtleIri(value) {
+  return value.length > 0 && !FORBIDDEN_IRI_CHARS2.test(value);
+}
+function assertValidTurtleIri(value) {
+  if (!isValidTurtleIri(value)) {
+    throw new Error(
+      `Invalid Turtle IRI: contains forbidden IRIREF characters or is empty (${JSON.stringify(value)})`
+    );
+  }
+  return value;
+}
+function safeNamedNode(iri) {
+  return N3DataFactory_default.namedNode(assertValidTurtleIri(iri));
+}
+function iriOrLiteral(value, options) {
+  const schemes = options?.schemes ?? DEFAULT_IRI_SCHEME;
+  if (schemes.test(value) && isValidTurtleIri(value)) {
+    return N3DataFactory_default.namedNode(value);
+  }
+  return N3DataFactory_default.literal(value);
+}
+function booleanLiteral(value) {
+  return N3DataFactory_default.literal(
+    value ? "true" : "false",
+    N3DataFactory_default.namedNode(`${XSD_NS}boolean`)
+  );
+}
+function numberLiteral(value) {
+  if (!Number.isFinite(value)) {
+    throw new Error(`Invalid numeric literal for Turtle serialization: ${String(value)}`);
+  }
+  const datatype = Number.isInteger(value) ? `${XSD_NS}integer` : `${XSD_NS}double`;
+  return N3DataFactory_default.literal(String(value), N3DataFactory_default.namedNode(datatype));
+}
+function serializeTurtle(prefixes2, write) {
+  const writer = new N3Writer({ prefixes: prefixes2 });
+  write(writer, N3DataFactory_default);
+  let serialized = "";
+  let writeError = null;
+  writer.end((error, result) => {
+    if (error) {
+      writeError = error;
+      return;
+    }
+    serialized = result;
+  });
+  if (writeError) {
+    throw writeError;
+  }
+  return serialized.trim();
+}
+function serializeSourceRdfConfig(config) {
+  const entries2 = [];
+  if (config.url) entries2.push(["url", iriOrLiteral(config.url)]);
+  if (config.format) entries2.push(["format", N3DataFactory_default.literal(config.format)]);
+  if (config.strategy) entries2.push(["strategy", N3DataFactory_default.literal(config.strategy)]);
+  if (config.subject) entries2.push(["subject", iriOrLiteral(config.subject)]);
+  if (config.subjectQuery) entries2.push(["subjectQuery", N3DataFactory_default.literal(config.subjectQuery)]);
+  if (config.subjectClass) entries2.push(["subjectClass", iriOrLiteral(config.subjectClass)]);
+  if (typeof config.depth === "number" && Number.isFinite(config.depth)) {
+    entries2.push(["depth", numberLiteral(config.depth)]);
+  }
+  if (config.cache) entries2.push(["cache", N3DataFactory_default.literal(config.cache)]);
+  if (typeof config.cacheTtl === "number" && Number.isFinite(config.cacheTtl)) {
+    entries2.push(["cacheTtl", numberLiteral(config.cacheTtl)]);
+  }
+  if (typeof config.shared === "boolean") entries2.push(["shared", booleanLiteral(config.shared)]);
+  if (config.headers) entries2.push(["headers", N3DataFactory_default.literal(JSON.stringify(config.headers))]);
+  if (config.discoveryMode) entries2.push(["discoveryMode", N3DataFactory_default.literal(config.discoveryMode)]);
+  if (config.corsProxy) entries2.push(["corsProxy", N3DataFactory_default.literal(config.corsProxy)]);
+  if (typeof config.timeout === "number" && Number.isFinite(config.timeout)) {
+    entries2.push(["timeout", numberLiteral(config.timeout)]);
+  }
+  if (entries2.length === 0) {
+    return "";
+  }
+  return serializeTurtle({ srdf: SOURCE_RDF_NS2 }, (writer, df) => {
+    const subject2 = df.blankNode();
+    writer.addQuad(subject2, df.namedNode(RDF_TYPE7), df.namedNode(`${SOURCE_RDF_NS2}SourceRdfConfig`));
+    for (const [key, object2] of entries2) {
+      writer.addQuad(subject2, df.namedNode(`${SOURCE_RDF_NS2}${key}`), object2);
+    }
+  });
+}
+function serializeRdfLensConfig(config) {
+  const entries2 = [];
+  if (config.shapeFile) entries2.push(["shapeFile", iriOrLiteral(config.shapeFile)]);
+  if (config.shapeClass) entries2.push(["shapeClass", iriOrLiteral(config.shapeClass)]);
+  if (config.shapes) entries2.push(["shapes", N3DataFactory_default.literal(config.shapes)]);
+  if (typeof config.strict === "boolean") entries2.push(["strict", booleanLiteral(config.strict)]);
+  if (typeof config.multiple === "boolean") entries2.push(["multiple", booleanLiteral(config.multiple)]);
+  if (config.subject) entries2.push(["subject", iriOrLiteral(config.subject)]);
+  if (entries2.length === 0) {
+    return "";
+  }
+  return serializeTurtle({ lrdf: RDF_LENS_NS2 }, (writer, df) => {
+    const subject2 = df.blankNode();
+    writer.addQuad(subject2, df.namedNode(RDF_TYPE7), df.namedNode(`${RDF_LENS_NS2}RdfLensConfig`));
+    for (const [key, object2] of entries2) {
+      writer.addQuad(subject2, df.namedNode(`${RDF_LENS_NS2}${key}`), object2);
+    }
+  });
+}
+function serializeLensDisplayConfig(config) {
+  const entries2 = [];
+  if (config.theme) entries2.push(["theme", N3DataFactory_default.literal(config.theme)]);
+  if (config.class) entries2.push(["class", N3DataFactory_default.literal(config.class)]);
+  if (entries2.length === 0) {
+    return "";
+  }
+  return serializeTurtle({ drdf: LENS_DISPLAY_NS2 }, (writer, df) => {
+    const subject2 = df.blankNode();
+    writer.addQuad(subject2, df.namedNode(RDF_TYPE7), df.namedNode(`${LENS_DISPLAY_NS2}LensDisplayConfig`));
+    for (const [key, object2] of entries2) {
+      writer.addQuad(subject2, df.namedNode(`${LENS_DISPLAY_NS2}${key}`), object2);
+    }
+  });
+}
+function serializeA2uiDisplayConfig(config) {
+  const entries2 = [];
+  if (config.mode) entries2.push(["mode", N3DataFactory_default.literal(config.mode)]);
+  if (config.theme) entries2.push(["theme", N3DataFactory_default.literal(config.theme)]);
+  if (typeof config.followLinks === "boolean") {
+    entries2.push(["followLinks", booleanLiteral(config.followLinks)]);
+  }
+  if (config.class) entries2.push(["class", N3DataFactory_default.literal(config.class)]);
+  if (typeof config.maxItems === "number" && Number.isFinite(config.maxItems)) {
+    entries2.push(["maxItems", numberLiteral(config.maxItems)]);
+  }
+  if (entries2.length === 0) {
+    return "";
+  }
+  return serializeTurtle({ ardf: A2UI_DISPLAY_NS2 }, (writer, df) => {
+    const subject2 = df.blankNode();
+    writer.addQuad(subject2, df.namedNode(RDF_TYPE7), df.namedNode(`${A2UI_DISPLAY_NS2}A2uiDisplayConfig`));
+    for (const [key, object2] of entries2) {
+      writer.addQuad(subject2, df.namedNode(`${A2UI_DISPLAY_NS2}${key}`), object2);
+    }
+  });
+}
+var SHACL_PREFIXES = {
+  sh: SHACL_NS,
+  ex: EXAMPLE_NS,
+  xsd: XSD_NS
+};
+function expandShaclTerm(value) {
+  const trimmed = value.trim();
+  const prefixMatch = /^([A-Za-z][A-Za-z0-9_-]*):(.*)$/.exec(trimmed);
+  if (prefixMatch) {
+    const [, prefix2, local] = prefixMatch;
+    const ns = SHACL_PREFIXES[prefix2];
+    if (ns) {
+      const expanded = `${ns}${local}`;
+      if (isValidTurtleIri(expanded)) {
+        return N3DataFactory_default.namedNode(expanded);
+      }
+    }
+  }
+  return iriOrLiteral(trimmed);
+}
+function serializeShaclNodeShape(input) {
+  const rawLocalName = input.primaryClass.split(/[#/]/).pop() || "Shape";
+  const safeLocalName = rawLocalName.replace(/[^A-Za-z0-9_-]/g, "") || "Shape";
+  const shapeNode = safeNamedNode(`${EXAMPLE_NS}${safeLocalName}Shape`);
+  const classes = input.targetClasses.length > 0 ? input.targetClasses : [input.primaryClass];
+  return serializeTurtle(SHACL_PREFIXES, (writer, df) => {
+    writer.addQuad(shapeNode, df.namedNode(RDF_TYPE7), df.namedNode(`${SHACL_NS}NodeShape`));
+    for (const clazz of classes) {
+      writer.addQuad(shapeNode, df.namedNode(`${SHACL_NS}targetClass`), expandShaclTerm(clazz));
+    }
+    if (input.properties.length === 0) {
+      writer.addQuad(shapeNode, df.namedNode(`${SHACL_NS}property`), writer.blank([]));
+      return;
+    }
+    for (const prop of input.properties) {
+      const observedType = prop.observedType ?? "";
+      let datatypeNode;
+      if (observedType.startsWith(XSD_NS) && isValidTurtleIri(observedType)) {
+        datatypeNode = df.namedNode(observedType);
+      } else if (observedType === "IRI") {
+        datatypeNode = df.namedNode(`${XSD_NS}anyURI`);
+      } else {
+        datatypeNode = df.namedNode(`${XSD_NS}string`);
+      }
+      const minCount = prop.minCount ?? 1;
+      const maxCount = prop.maxCount ?? 1;
+      writer.addQuad(
+        shapeNode,
+        df.namedNode(`${SHACL_NS}property`),
+        writer.blank([
+          {
+            predicate: df.namedNode(`${SHACL_NS}name`),
+            object: df.literal(prop.name)
+          },
+          {
+            predicate: df.namedNode(`${SHACL_NS}path`),
+            object: expandShaclTerm(prop.path)
+          },
+          {
+            predicate: df.namedNode(`${SHACL_NS}datatype`),
+            object: datatypeNode
+          },
+          {
+            predicate: df.namedNode(`${SHACL_NS}minCount`),
+            object: numberLiteral(minCount)
+          },
+          {
+            predicate: df.namedNode(`${SHACL_NS}maxCount`),
+            object: numberLiteral(maxCount)
+          }
+        ])
+      );
+    }
+  });
+}
+
 // src/rdf-webcomponents/components/link-orchestration.ts
 var ORCHESTRATED_ATTR = "data-orchestrated";
 var ORCHESTRATOR_OWNER_ATTR = "data-orchestrator-owner";
@@ -112921,42 +113613,10 @@ var LinkOrchestration = class extends i4 {
     }
   }
   _buildAdapterConfigRdf(config) {
-    const triples = [];
-    if (config.url) triples.push(`srdf:url ${this._iriOrString(config.url)}`);
-    if (config.format) triples.push(`srdf:format ${this._ttlString(config.format)}`);
-    if (config.strategy) triples.push(`srdf:strategy ${this._ttlString(config.strategy)}`);
-    if (config.subject) triples.push(`srdf:subject ${this._iriOrString(config.subject)}`);
-    if (config.subjectQuery) triples.push(`srdf:subjectQuery ${this._ttlString(config.subjectQuery)}`);
-    if (config.subjectClass) triples.push(`srdf:subjectClass ${this._iriOrString(config.subjectClass)}`);
     if (config.depth !== void 0) {
-      const depth = assertValidCbdDepth(config.depth);
-      triples.push(`srdf:depth ${depth}`);
+      assertValidCbdDepth(config.depth);
     }
-    if (config.cache) triples.push(`srdf:cache ${this._ttlString(config.cache)}`);
-    if (typeof config.cacheTtl === "number") triples.push(`srdf:cacheTtl ${config.cacheTtl}`);
-    if (typeof config.shared === "boolean") triples.push(`srdf:shared ${config.shared}`);
-    if (config.headers) triples.push(`srdf:headers ${this._ttlString(JSON.stringify(config.headers))}`);
-    if (config.discoveryMode) triples.push(`srdf:discoveryMode ${this._ttlString(config.discoveryMode)}`);
-    if (config.corsProxy) triples.push(`srdf:corsProxy ${this._ttlString(config.corsProxy)}`);
-    if (typeof config.timeout === "number") triples.push(`srdf:timeout ${config.timeout}`);
-    if (triples.length === 0) {
-      return "";
-    }
-    return [
-      "@prefix srdf: <https://cedricdcc.github.io/RDF-webcomponents/ns/source-rdf.ttl#> .",
-      "",
-      `[] a srdf:SourceRdfConfig ;
-  ${triples.join(" ;\n  ")} .`
-    ].join("\n");
-  }
-  _ttlString(value) {
-    return `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n")}"`;
-  }
-  _iriOrString(value) {
-    if (/^https?:\/\//i.test(value)) {
-      return `<${value}>`;
-    }
-    return this._ttlString(value);
+    return serializeSourceRdfConfig(config);
   }
   _applyLensConfig(lens, config) {
     if (!config) {
@@ -112968,22 +113628,7 @@ var LinkOrchestration = class extends i4 {
     }
   }
   _buildLensConfigRdf(config) {
-    const triples = [];
-    if (config.shapeFile) triples.push(`lrdf:shapeFile ${this._iriOrString(config.shapeFile)}`);
-    if (config.shapeClass) triples.push(`lrdf:shapeClass ${this._iriOrString(config.shapeClass)}`);
-    if (config.shapes) triples.push(`lrdf:shapes ${this._ttlString(config.shapes)}`);
-    if (typeof config.strict === "boolean") triples.push(`lrdf:strict ${config.strict}`);
-    if (typeof config.multiple === "boolean") triples.push(`lrdf:multiple ${config.multiple}`);
-    if (config.subject) triples.push(`lrdf:subject ${this._iriOrString(config.subject)}`);
-    if (triples.length === 0) {
-      return "";
-    }
-    return [
-      "@prefix lrdf: <https://cedricdcc.github.io/RDF-webcomponents/ns/rdf-lens.ttl#> .",
-      "",
-      `[] a lrdf:RdfLensConfig ;
-  ${triples.join(" ;\n  ")} .`
-    ].join("\n");
+    return serializeRdfLensConfig(config);
   }
   _applyDisplayConfig(display2, config) {
     if (!config) {
@@ -113017,37 +113662,22 @@ var LinkOrchestration = class extends i4 {
         display2.removeAttribute("follow-links");
       }
     }
-    const triples = [];
-    if (config.mode) triples.push(`ardf:mode ${this._ttlString(config.mode)}`);
-    if (config.theme) triples.push(`ardf:theme ${this._ttlString(config.theme)}`);
-    if (typeof config.followLinks === "boolean") triples.push(`ardf:followLinks ${config.followLinks}`);
-    if (config.class) triples.push(`ardf:class ${this._ttlString(config.class)}`);
-    if (triples.length > 0) {
-      display2.setAttribute(
-        "config",
-        [
-          "@prefix ardf: <https://cedricdcc.github.io/RDF-webcomponents/ns/a2ui-display.ttl#> .",
-          "",
-          `[] a ardf:A2uiDisplayConfig ;
-  ${triples.join(" ;\n  ")} .`
-        ].join("\n")
-      );
+    const rdfConfig = serializeA2uiDisplayConfig({
+      mode: config.mode,
+      theme: config.theme,
+      followLinks: config.followLinks,
+      class: config.class
+    });
+    if (rdfConfig) {
+      display2.setAttribute("config", rdfConfig);
     }
     return void 0;
   }
   _buildDisplayConfigRdf(config) {
-    const triples = [];
-    if (config.theme) triples.push(`drdf:theme ${this._ttlString(config.theme)}`);
-    if (config.class) triples.push(`drdf:class ${this._ttlString(config.class)}`);
-    if (triples.length === 0) {
-      return "";
-    }
-    return [
-      "@prefix drdf: <https://cedricdcc.github.io/RDF-webcomponents/ns/lens-display.ttl#> .",
-      "",
-      `[] a drdf:LensDisplayConfig ;
-  ${triples.join(" ;\n  ")} .`
-    ].join("\n");
+    return serializeLensDisplayConfig({
+      theme: config.theme,
+      class: config.class
+    });
   }
   _awaitPipeline(display2) {
     return new Promise((resolve, reject) => {
@@ -114155,11 +114785,21 @@ export {
   WorkerMessenger,
   analyzeQuads,
   analyzeStructuredData,
+  assertValidTurtleIri,
   createRdfA2uiProcessor,
   detectFormat,
   getAcceptHeader,
   getRdfA2uiSchemaCatalog,
+  iriOrLiteral,
+  isValidTurtleIri,
   parseRdf,
+  safeNamedNode,
+  serializeA2uiDisplayConfig,
+  serializeLensDisplayConfig,
+  serializeRdfLensConfig,
+  serializeShaclNodeShape,
+  serializeSourceRdfConfig,
+  serializeTurtle,
   summarizeAnalysisForLlm,
   synthesizeA2uiFromAnalysis,
   validateA2uiMessagesAgainstCatalog
