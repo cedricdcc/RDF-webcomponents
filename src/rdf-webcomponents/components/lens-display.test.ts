@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TemplateEngine, shouldShowLensDisplayEmptyState } from './lens-display';
 
@@ -116,6 +118,71 @@ describe('TemplateEngine', () => {
     expect(rendered).toContain('Safe');
   });
 
+  it('strips javascript: URIs from org-card.html while preserving styles and safe markup', () => {
+    const orgCardTemplate = readFileSync(
+      join(process.cwd(), 'public/demo/org-card.html'),
+      'utf8',
+    );
+    const data = { items: [{ name: 'Example Org', url: 'javascript:void(0)' }] };
+    const rendered = engine.render(orgCardTemplate, data);
+
+    expect(rendered).toContain('Example Org');
+    expect(rendered).toContain('<style>');
+    expect(rendered).toContain('.org-card');
+    expect(rendered).not.toMatch(/href\s*=\s*["']?\s*javascript:/i);
+  });
+
+  it('strips mixed-case, entity-encoded, vbscript:, and unsafe data: URIs across URL attributes', () => {
+    const template = `
+      <a id="js" href="{{jsUrl}}">JS</a>
+      <a id="mixed" href="{{mixedUrl}}">Mixed</a>
+      <a id="entity-raw" href="{{{entityUrl}}}">Entity Raw</a>
+      <a id="entity-literal" href="&#106;avascript:void(0)">Entity Literal</a>
+      <a id="entity-escaped" href="{{entityUrl}}">Entity Escaped</a>
+      <a id="vbs" href="{{vbsUrl}}">VBS</a>
+      <a id="data" href="{{dataUrl}}">Data</a>
+      <img id="img" src="{{jsUrl}}" />
+      <form action="{{jsUrl}}"><button formaction="{{vbsUrl}}">Submit</button></form>
+      <ui-accordion-item value="safe" onclick="alert(1)" href="{{jsUrl}}">Item</ui-accordion-item>
+    `;
+    const rendered = engine.render(template, {
+      jsUrl: 'javascript:void(0)',
+      mixedUrl: 'JaVaScRiPt:void(0)',
+      entityUrl: '&#106;avascript:void(0)',
+      vbsUrl: 'vbscript:msgbox(1)',
+      dataUrl: 'data:text/html,<script>alert(1)</script>',
+    });
+
+    expect(rendered).not.toMatch(/\b(?:href|src|action|formaction)\s*=\s*["']?\s*(?:javascript|vbscript|data):/i);
+    expect(rendered).not.toContain('&#106;avascript:');
+    expect(rendered).not.toContain('onclick=');
+    expect(rendered).toContain('<ui-accordion-item value="safe">Item</ui-accordion-item>');
+  });
+
+  it('preserves safe URL schemes and relative/fragment links in href attributes', () => {
+    const template = `
+      <a href="{{httpsUrl}}" target="_blank">HTTPS</a>
+      <a href="{{httpUrl}}">HTTP</a>
+      <a href="{{mailtoUrl}}">Mailto</a>
+      <a href="{{relUrl}}">Relative</a>
+      <a href="{{hashUrl}}">Fragment</a>
+    `;
+    const rendered = engine.render(template, {
+      httpsUrl: 'https://example.org',
+      httpUrl: 'http://example.org',
+      mailtoUrl: 'mailto:user@example.org',
+      relUrl: '/relative/path',
+      hashUrl: '#section',
+    });
+
+    expect(rendered).toContain('href="https://example.org"');
+    expect(rendered).toContain('target="_blank"');
+    expect(rendered).toContain('href="http://example.org"');
+    expect(rendered).toContain('href="mailto:user@example.org"');
+    expect(rendered).toContain('href="/relative/path"');
+    expect(rendered).toContain('href="#section"');
+  });
+
   it('does not re-evaluate template expressions interpolated via ${data.field}', () => {
     const out1 = engine.render('<div>${data.publicTitle}</div>', {
       publicTitle: '{{internalNote}}',
@@ -199,7 +266,7 @@ describe('TemplateEngine', () => {
   it('preserves literal unmatched braces in static CSS, JSON snippets, and unclosed tags', () => {
     const template = `
       <style>@media (min-width: 600px) { .card { color: red; }}</style>
-      <script type="application/json">{"a": {"b": 1}}</script>
+      <pre class="json">{"a": {"b": 1}}</pre>
       <p>{{name}}</p>
       <span>{{unclosed</span>
       <span>{{{unclosedTriple</span>
@@ -217,16 +284,16 @@ describe('TemplateEngine', () => {
   it('escapes HTML special characters in primitive {{this}} loop interpolation', () => {
     const marker = '<b data-canary="unescaped-this">tag</b>';
     const rendered = engine.render(
-      '<div>{{#each tags}}<span>{{this}}</span>{{/each}}</div>',
+      '<div>{{#each tags}}<span data-val="{{this}}">{{this}}</span>{{/each}}</div>',
       { tags: [marker, `a & b 'single' "double"`] },
     );
 
     expect(rendered).not.toContain(marker);
     expect(rendered).toContain(
-      '<span>&lt;b data-canary="unescaped-this"&gt;tag&lt;/b&gt;</span>',
+      '<span data-val="<b data-canary=&quot;unescaped-this&quot;>tag</b>">&lt;b data-canary="unescaped-this"&gt;tag&lt;/b&gt;</span>',
     );
     expect(rendered).toContain(
-      `<span>a &amp; b 'single' "double"</span>`,
+      '<span data-val="a &amp; b \'single\' &quot;double&quot;">a &amp; b \'single\' "double"</span>',
     );
   });
 

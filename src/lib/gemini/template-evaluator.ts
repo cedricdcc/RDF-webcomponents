@@ -8,29 +8,12 @@
  * - Dot notation for nested properties (e.g. {{address.city}})
  */
 
-import DOMPurify from 'isomorphic-dompurify';
 import { applyTemplatePipes, evaluateIfCondition } from '../../rdf-webcomponents/components/template-pipes';
 import { UI_SDK_THEME_CSS } from '../../rdf-webcomponents/components/ui-sdk-theme';
+import { sanitizeRenderedHtml } from '../../rdf-webcomponents/components/html-sanitizer';
 
 const ALLOWED_LOCAL_BUNDLE_REGEX =
   /^\/(?:[a-zA-Z0-9_-]+\/)?(?:lens-display|rdf-webcomponents|a2ui-display|link-orchestration|rdf-lens|source-rdf)\.js(?:\?v=[a-zA-Z0-9._-]+)?$/;
-
-const FORBIDDEN_PREVIEW_TAGS = [
-  'script',
-  'iframe',
-  'object',
-  'embed',
-  'applet',
-  'base',
-  'meta',
-  'link',
-];
-
-const CUSTOM_ELEMENT_HANDLING = {
-  tagNameCheck: /^ui-/,
-  attributeNameCheck: /^(?!on)[a-z0-9-]+$/i,
-  allowCustomizedBuiltInElements: true,
-};
 
 export function escapeHtml(str: string): string {
   return str
@@ -43,25 +26,14 @@ export function escapeHtml(str: string): string {
 
 /**
  * Sanitizes HTML fragments for template preview rendering.
- * Allows safe HTML and <ui-*> custom elements (without on* event handlers),
- * optionally preserving <style> blocks for template layouts, while stripping
- * <script>, event handlers, <iframe>, <object>, and javascript: URIs.
+ * Delegates to the shared DOMPurify sanitizer so both template engines
+ * enforce identical security policies.
  */
 export function sanitizeTemplateHtml(
   html: string,
   options?: { allowStyleTag?: boolean },
 ): string {
-  if (!html) return '';
-  const allowStyleTag = options?.allowStyleTag ?? true;
-  return DOMPurify.sanitize(html, {
-    FORCE_BODY: true,
-    ADD_TAGS: allowStyleTag ? ['style'] : [],
-    FORBID_TAGS: allowStyleTag
-      ? FORBIDDEN_PREVIEW_TAGS
-      : [...FORBIDDEN_PREVIEW_TAGS, 'style'],
-    FORBID_ATTR: ['srcdoc'],
-    CUSTOM_ELEMENT_HANDLING,
-  });
+  return sanitizeRenderedHtml(html, options);
 }
 
 /**
@@ -448,7 +420,7 @@ export function evaluateMustacheTemplate(templateHtml: string, jsonData: any): s
     isRoot: true,
     rootItems: items,
   });
-  return sanitizeTemplateHtml(rendered, { allowStyleTag: true });
+  return sanitizeRenderedHtml(rendered, { allowStyleTag: true });
 }
 
 /**

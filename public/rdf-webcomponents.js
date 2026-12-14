@@ -58271,8 +58271,9 @@ function serializeQuads(quads) {
 
 // src/rdf-webcomponents/components/source-rdf-fetch.ts
 var RDF_ACCEPT2 = "text/turtle,application/n-triples,application/n-quads,application/rdf+xml,application/ld+json,text/html";
+var MAX_REDIRECTS = 5;
+var REDIRECT_STATUSES = /* @__PURE__ */ new Set([301, 302, 303, 307, 308]);
 var wrxModulePromise = null;
-var fetchProxyChain = Promise.resolve();
 function getOptionalExport(mod, key) {
   if (!mod) {
     return void 0;
@@ -58338,62 +58339,161 @@ function applyCorsProxy(targetUrl, corsProxy) {
   }
   return `${proxy}${encodeURIComponent(targetUrl)}`;
 }
-function withScopedFetch(corsProxy, customHeaders, capturedHtml, capturedLinkHeaders, fn) {
-  const needsWrapper = Boolean(corsProxy?.trim()) || Object.keys(customHeaders).length > 0 || typeof globalThis.fetch === "function";
-  if (!needsWrapper || typeof globalThis.fetch !== "function") {
-    return fn();
+function hasSameOrigin(targetUrl, referenceUrl) {
+  try {
+    return new URL(targetUrl).origin === new URL(referenceUrl).origin;
+  } catch {
+    return false;
   }
-  const run = async () => {
-    const originalFetch = globalThis.fetch;
-    globalThis.fetch = (async (input, init) => {
-      const rawUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-      const proxiedUrl = applyCorsProxy(rawUrl, corsProxy);
-      const mergedHeaders = new Headers(init?.headers);
-      for (const [k2, v4] of Object.entries(customHeaders)) {
-        if (!mergedHeaders.has(k2)) {
-          mergedHeaders.set(k2, v4);
-        }
-      }
-      if (typeof window !== "undefined" && mergedHeaders.has("user-agent")) {
-        mergedHeaders.delete("user-agent");
-      }
-      const nextInit = {
-        ...init,
-        headers: mergedHeaders
-      };
-      const response = await originalFetch(
-        typeof input === "string" || input instanceof URL || proxiedUrl !== rawUrl ? proxiedUrl : input,
-        nextInit
-      );
-      const linkHdr = response.headers?.get?.("link");
-      if (linkHdr) {
-        capturedLinkHeaders.push({ url: rawUrl, header: linkHdr });
-      }
-      const ct = (response.headers?.get?.("content-type") ?? "").toLowerCase();
-      if (ct.includes("text/html") || ct.includes("application/xhtml+xml")) {
-        try {
-          const cloned = response.clone();
-          const html2 = await cloned.text();
-          if (html2) {
-            capturedHtml.push({ url: rawUrl, html: html2 });
-          }
-        } catch {
-        }
-      }
-      return response;
-    });
-    try {
-      return await fn();
-    } finally {
-      globalThis.fetch = originalFetch;
+}
+function buildRequestHeaders(baseHeaders, customHeaders, includeCustomHeaders) {
+  const result = {};
+  const setHeader = (key, value) => {
+    const lower = key.toLowerCase();
+    if (typeof window !== "undefined" && lower === "user-agent") {
+      return;
     }
+    for (const existingKey of Object.keys(result)) {
+      if (existingKey.toLowerCase() === lower) {
+        delete result[existingKey];
+      }
+    }
+    result[key] = value;
   };
-  const chained = fetchProxyChain.then(run, run);
-  fetchProxyChain = chained.then(
-    () => void 0,
-    () => void 0
-  );
-  return chained;
+  for (const [k2, v4] of Object.entries(baseHeaders)) {
+    setHeader(k2, v4);
+  }
+  if (includeCustomHeaders) {
+    for (const [k2, v4] of Object.entries(customHeaders)) {
+      setHeader(k2, v4);
+    }
+  }
+  return result;
+}
+function normalizeWrxLinkRelations(observations) {
+  if (!Array.isArray(observations) || observations.length === 0) {
+    return [];
+  }
+  const normalized = [];
+  for (const obs of observations) {
+    if (!obs?.href) {
+      continue;
+    }
+    const typeOpt = obs.options?.find((opt) => opt.name.toLowerCase() === "type")?.value;
+    const profileOpt = obs.options?.find((opt) => opt.name.toLowerCase() === "profile")?.value;
+    const rawOriginType = obs.origin?.type;
+    const origin = rawOriginType === "html" || rawOriginType === "link-header" || rawOriginType === "linkset" ? rawOriginType : rawOriginType ? "other" : void 0;
+    normalized.push({
+      rel: obs.rel || "related",
+      href: obs.href,
+      anchor: obs.anchor ?? obs.origin?.sourceUri,
+      title: obs.title,
+      type: typeOpt,
+      profile: profileOpt,
+      origin
+    });
+  }
+  return normalized;
+}
+var RDF_CONTENT_TYPES = /* @__PURE__ */ new Set([
+  "text/turtle",
+  "application/turtle",
+  "application/ld+json",
+  "application/rdf+xml",
+  "application/n-triples",
+  "application/n-quads",
+  "application/trig",
+  "text/n3"
+]);
+var RDF_FILE_EXTENSION_RE = /\.(ttl|nt|nq|nquads|rdf|owl|jsonld|n3|trig)(?:[?#]|$)/i;
+function baseContentType(contentType) {
+  if (!contentType) return "";
+  const semi = contentType.indexOf(";");
+  return (semi === -1 ? contentType : contentType.slice(0, semi)).trim().toLowerCase();
+}
+function isRdfContentType(contentType) {
+  return RDF_CONTENT_TYPES.has(baseContentType(contentType));
+}
+function isHtmlContentType(contentType) {
+  const ct = baseContentType(contentType);
+  return ct === "text/html" || ct === "application/xhtml+xml";
+}
+function looksLikeHtml(content) {
+  const trimmed = content.trim().toLowerCase();
+  if (!trimmed) return false;
+  return trimmed.startsWith("<!doctype html") || trimmed.startsWith("<html") || /^<\s*(html|head|body|!doctype)\b/i.test(trimmed);
+}
+function hasRdfFileExtension(url) {
+  return RDF_FILE_EXTENSION_RE.test(url.trim());
+}
+function isCandidateSignpostingLink(relTokens, type, href) {
+  if (relTokens.includes("describedby")) {
+    return true;
+  }
+  if (relTokens.includes("alternate")) {
+    return isRdfContentType(type ?? null) || hasRdfFileExtension(href);
+  }
+  return false;
+}
+async function fetchDirectScoped(sourceUrl, resolvedUrl, customHeaders, corsProxy, capturedHtml, capturedLinkHeaders) {
+  const hasCustomHeaders = Object.keys(customHeaders).length > 0;
+  const hasCorsProxy = Boolean(corsProxy?.trim());
+  const directTarget = applyCorsProxy(resolvedUrl, corsProxy);
+  const manualRedirects = hasCustomHeaders && !hasCorsProxy && typeof window === "undefined";
+  let currentUrl = directTarget;
+  let includeCustomHeaders = hasCustomHeaders;
+  let response = null;
+  for (let redirectCount = 0; redirectCount <= MAX_REDIRECTS; redirectCount++) {
+    const requestHeaders = buildRequestHeaders(
+      { Accept: RDF_ACCEPT2 },
+      customHeaders,
+      includeCustomHeaders
+    );
+    const requestInit = manualRedirects ? { headers: requestHeaders, redirect: "manual" } : { headers: requestHeaders };
+    try {
+      response = await fetch(currentUrl, requestInit);
+    } catch (error) {
+      if (error instanceof TypeError && typeof window !== "undefined" && !hasCorsProxy && /^https?:/i.test(resolvedUrl) && window.location?.href && !hasSameOrigin(resolvedUrl, window.location.href)) {
+        throw new Error(
+          `Failed to fetch ${sourceUrl}: blocked by browser CORS or network error. Try configuring a CORS proxy (e.g. https://corsproxy.io/?url=).`
+        );
+      }
+      throw error;
+    }
+    const linkHdr = response.headers?.get?.("link");
+    if (linkHdr) {
+      capturedLinkHeaders.push({
+        url: hasCorsProxy ? resolvedUrl : response.url || currentUrl,
+        header: linkHdr
+      });
+    }
+    if (manualRedirects && REDIRECT_STATUSES.has(response.status)) {
+      const location = response.headers?.get?.("location");
+      if (location && redirectCount < MAX_REDIRECTS) {
+        const nextUrl = new URL(location, currentUrl).toString();
+        includeCustomHeaders = hasSameOrigin(nextUrl, resolvedUrl);
+        currentUrl = nextUrl;
+        continue;
+      }
+    }
+    break;
+  }
+  if (!response || !response.ok) {
+    const status = response ? `${response.status} ${response.statusText}` : "no response";
+    throw new Error(`Failed to fetch ${sourceUrl}: ${status}`);
+  }
+  const content = await response.text();
+  const contentType = response.headers?.get?.("content-type") ?? null;
+  const finalUrl = hasCorsProxy ? sourceUrl : response.url || currentUrl || sourceUrl;
+  if (content && (isHtmlContentType(contentType) || looksLikeHtml(content))) {
+    capturedHtml.push({ url: hasCorsProxy ? resolvedUrl : finalUrl, html: content });
+  }
+  return {
+    content,
+    url: finalUrl,
+    contentType,
+    source: "direct-fetch"
+  };
 }
 function normalizeExtractedHit(raw, fallbackUrl) {
   if (typeof raw === "string" && raw.trim()) {
@@ -58417,7 +58517,7 @@ function normalizeExtractedHit(raw, fallbackUrl) {
   }
   return null;
 }
-function collectLinkRelations(wrx, capturedHtml, capturedLinkHeaders) {
+function collectLinkRelations(wrx, capturedHtml, capturedLinkHeaders, wrxRelations = []) {
   const relations = [];
   const seen = /* @__PURE__ */ new Set();
   const pushRelation = (rel) => {
@@ -58427,6 +58527,9 @@ function collectLinkRelations(wrx, capturedHtml, capturedLinkHeaders) {
       relations.push(rel);
     }
   };
+  for (const rel of wrxRelations) {
+    pushRelation(rel);
+  }
   const parseRfc8288LinkHeader2 = getOptionalExport(wrx, "parseRfc8288LinkHeader");
   if (parseRfc8288LinkHeader2) {
     for (const entry of capturedLinkHeaders) {
@@ -58468,9 +58571,351 @@ function collectLinkRelations(wrx, capturedHtml, capturedLinkHeaders) {
   }
   return relations;
 }
+function mergeTraceStep(trace, nextStep) {
+  const idx = trace.findIndex((step) => step.stage === nextStep.stage);
+  if (idx >= 0) {
+    if (nextStep.found || !trace[idx].found) {
+      trace[idx] = nextStep;
+    }
+  } else {
+    trace.push(nextStep);
+  }
+}
+async function discoverScopedRdf(sourceUrl, resolvedUrl, headers, params) {
+  const { mode, corsProxy, wrx, provenanceTurtle, logs, trace, wrxLinkRelations, bypassWrxForScopedFetch } = params;
+  let { conceptualUri } = params;
+  const hasCorsProxy = Boolean(corsProxy?.trim());
+  const capturedHtml = [];
+  const capturedLinkHeaders = [];
+  const initialHit = await fetchDirectScoped(
+    sourceUrl,
+    resolvedUrl,
+    headers,
+    corsProxy,
+    capturedHtml,
+    capturedLinkHeaders
+  );
+  const baseUri = hasCorsProxy ? resolvedUrl : initialHit.url || resolvedUrl;
+  const isHtml = isHtmlContentType(initialHit.contentType) || looksLikeHtml(initialHit.content);
+  const isRdf = isRdfContentType(initialHit.contentType) || !isHtml && initialHit.content.trim().length > 0;
+  const scopedHits = [];
+  const seenContent = /* @__PURE__ */ new Set();
+  const pushHit = (hit) => {
+    const key = `${hit.format ?? hit.contentType ?? ""}|${hit.content.trim()}`;
+    if (!seenContent.has(key)) {
+      seenContent.add(key);
+      scopedHits.push(hit);
+    }
+  };
+  if (isRdf) {
+    pushHit(initialHit);
+    mergeTraceStep(trace, {
+      stage: 1,
+      source: "content-negotiation",
+      label: "Stage 1: Direct Content Negotiation",
+      found: true,
+      hits: [
+        {
+          format: initialHit.contentType ?? "unknown",
+          url: initialHit.url,
+          chars: initialHit.content.length
+        }
+      ]
+    });
+  }
+  const parsedLinkRelations = [];
+  const candidateLinks = [];
+  const parseRfc8288LinkHeader2 = getOptionalExport(wrx, "parseRfc8288LinkHeader");
+  if (parseRfc8288LinkHeader2) {
+    for (const entry of capturedLinkHeaders) {
+      try {
+        const parsed2 = parseRfc8288LinkHeader2(entry.header, entry.url);
+        for (const item of parsed2) {
+          parsedLinkRelations.push({
+            rel: item.rel.join(" ") || "related",
+            href: item.href,
+            anchor: item.anchor ?? entry.url,
+            title: item.title,
+            type: item.type,
+            origin: "link-header"
+          });
+          candidateLinks.push({
+            rel: item.rel,
+            href: item.href,
+            type: item.type,
+            source: "signposting-link-header"
+          });
+        }
+      } catch {
+      }
+    }
+  }
+  const parseHtmlDiscovery2 = getOptionalExport(wrx, "parseHtmlDiscovery");
+  const embeddedHits = [];
+  if (parseHtmlDiscovery2) {
+    for (const entry of capturedHtml) {
+      try {
+        const parsed2 = parseHtmlDiscovery2(entry.html, entry.url);
+        if (parsed2.selfConceptualUri) {
+          conceptualUri = parsed2.selfConceptualUri;
+        }
+        for (const item of parsed2.links) {
+          parsedLinkRelations.push({
+            rel: item.rel.join(" ") || "related",
+            href: item.href,
+            anchor: entry.url,
+            title: item.title,
+            type: item.type,
+            profile: item.profile,
+            origin: "html"
+          });
+          candidateLinks.push({
+            rel: item.rel,
+            href: item.href,
+            type: item.type,
+            source: "signposting-html-link"
+          });
+        }
+        for (const embedded of parsed2.embeddedRdf) {
+          if (embedded.content?.trim()) {
+            const hit = {
+              content: embedded.content,
+              url: entry.url,
+              contentType: embedded.mime,
+              format: embedded.format || embedded.mime,
+              source: "embedded-script"
+            };
+            pushHit(hit);
+            embeddedHits.push(hit);
+          }
+        }
+      } catch {
+      }
+    }
+  }
+  if (embeddedHits.length > 0) {
+    mergeTraceStep(trace, {
+      stage: 3,
+      source: "signposting-html-link",
+      label: "Stage 3: HTML Signposting & Embedded RDF",
+      found: true,
+      hits: embeddedHits.map((h7) => ({
+        format: h7.format ?? h7.contentType ?? "unknown",
+        url: h7.url,
+        chars: h7.content.length
+      }))
+    });
+  }
+  const MAX_TARGET_FETCHES = 8;
+  const visited = /* @__PURE__ */ new Set([resolvedUrl]);
+  let targetFetches = 0;
+  const linksetLinks = candidateLinks.filter((l4) => l4.rel.includes("linkset"));
+  if ((scopedHits.length === 0 || mode === "all") && linksetLinks.length > 0) {
+    const parseLinksetJson2 = getOptionalExport(wrx, "parseLinksetJson");
+    const parseLinksetText2 = getOptionalExport(wrx, "parseLinksetText");
+    for (const link of linksetLinks) {
+      if (mode === "first" && scopedHits.length > 0) break;
+      if (targetFetches >= MAX_TARGET_FETCHES) break;
+      let targetHref;
+      try {
+        targetHref = new URL(link.href, baseUri).toString();
+      } catch {
+        continue;
+      }
+      if (!/^https?:/i.test(targetHref) || visited.has(targetHref)) continue;
+      visited.add(targetHref);
+      targetFetches++;
+      try {
+        const targetHeaders = hasSameOrigin(targetHref, resolvedUrl) ? headers : {};
+        const linksetHit = await fetchDirectScoped(
+          targetHref,
+          targetHref,
+          targetHeaders,
+          corsProxy,
+          [],
+          []
+        );
+        const ct = baseContentType(linksetHit.contentType);
+        const trimmed = linksetHit.content.trim();
+        const entries2 = (ct.includes("json") || trimmed.startsWith("{") || trimmed.startsWith("[")) && parseLinksetJson2 ? parseLinksetJson2(linksetHit.content, targetHref) : parseLinksetText2 ? parseLinksetText2(linksetHit.content, targetHref) : [];
+        for (const entry of entries2) {
+          parsedLinkRelations.push({
+            rel: entry.rel.join(" ") || "related",
+            href: entry.href,
+            anchor: entry.anchor ?? targetHref,
+            title: entry.title,
+            type: entry.type,
+            profile: entry.profile,
+            origin: "linkset"
+          });
+          candidateLinks.push({
+            rel: entry.rel,
+            href: entry.href,
+            type: entry.type,
+            source: "signposting-link-header"
+          });
+        }
+      } catch {
+      }
+    }
+  }
+  const stage2Hits = [];
+  const stage3LinkHits = [];
+  if (scopedHits.length === 0 || mode === "all") {
+    for (const link of candidateLinks) {
+      if (mode === "first" && scopedHits.length > 0) break;
+      if (targetFetches >= MAX_TARGET_FETCHES) break;
+      if (!isCandidateSignpostingLink(link.rel, link.type, link.href)) continue;
+      let targetHref;
+      try {
+        targetHref = new URL(link.href, baseUri).toString();
+      } catch {
+        continue;
+      }
+      if (!/^https?:/i.test(targetHref) || visited.has(targetHref)) continue;
+      visited.add(targetHref);
+      targetFetches++;
+      try {
+        const targetHeaders = hasSameOrigin(targetHref, resolvedUrl) ? headers : {};
+        const targetHit = await fetchDirectScoped(
+          targetHref,
+          targetHref,
+          targetHeaders,
+          corsProxy,
+          [],
+          []
+        );
+        const targetIsHtml = isHtmlContentType(targetHit.contentType) || looksLikeHtml(targetHit.content);
+        if (!targetIsHtml && targetHit.content.trim().length > 0) {
+          const resolvedHit = {
+            content: targetHit.content,
+            url: targetHit.url,
+            contentType: targetHit.contentType ?? link.type ?? null,
+            format: link.type ?? void 0,
+            source: link.source
+          };
+          pushHit(resolvedHit);
+          if (link.source === "signposting-link-header") {
+            stage2Hits.push(resolvedHit);
+          } else {
+            stage3LinkHits.push(resolvedHit);
+          }
+        }
+      } catch {
+      }
+    }
+  }
+  if (stage2Hits.length > 0) {
+    mergeTraceStep(trace, {
+      stage: 2,
+      source: "signposting-link-header",
+      label: "Stage 2: HTTP Link Header & Linkset Discovery",
+      found: true,
+      hits: stage2Hits.map((h7) => ({
+        format: h7.format ?? h7.contentType ?? "unknown",
+        url: h7.url,
+        chars: h7.content.length
+      }))
+    });
+  }
+  if (stage3LinkHits.length > 0) {
+    const combinedStage3 = [...embeddedHits, ...stage3LinkHits];
+    mergeTraceStep(trace, {
+      stage: 3,
+      source: "signposting-html-link",
+      label: "Stage 3: HTML Signposting & Embedded RDF",
+      found: true,
+      hits: combinedStage3.map((h7) => ({
+        format: h7.format ?? h7.contentType ?? "unknown",
+        url: h7.url,
+        chars: h7.content.length
+      }))
+    });
+  }
+  const linkRelations = collectLinkRelations(null, [], [], [
+    ...wrxLinkRelations,
+    ...parsedLinkRelations
+  ]);
+  if (scopedHits.length > 0) {
+    const firstFoundStep = trace.find((step) => step.found);
+    const matchedStage = firstFoundStep ? `Stage ${firstFoundStep.stage}: ${firstFoundStep.label}` : bypassWrxForScopedFetch ? "Scoped Discovery" : "Direct Discovery Fallback";
+    return {
+      hits: scopedHits,
+      discovery: {
+        mode,
+        matchedStage,
+        conceptualUri,
+        trace,
+        provenanceTurtle,
+        linkRelations,
+        hits: scopedHits.map((h7) => ({
+          url: h7.url,
+          format: h7.format ?? h7.contentType ?? "unknown",
+          mime: h7.contentType ?? void 0,
+          source: h7.source,
+          chars: h7.content.length
+        })),
+        logs,
+        usedFallback: false
+      }
+    };
+  }
+  if (isHtml) {
+    throw new Error(
+      `No RDF metadata found at ${sourceUrl} (response was HTML with no embedded RDF or reachable Signposting links)`
+    );
+  }
+  return {
+    hits: [initialHit],
+    discovery: {
+      mode,
+      matchedStage: bypassWrxForScopedFetch ? "Direct Fetch (Scoped)" : "Direct Fetch Fallback",
+      conceptualUri,
+      trace,
+      provenanceTurtle,
+      linkRelations,
+      hits: [
+        {
+          url: initialHit.url,
+          format: initialHit.contentType ?? "unknown",
+          mime: initialHit.contentType ?? void 0,
+          source: "direct-fetch",
+          chars: initialHit.content.length
+        }
+      ],
+      logs,
+      usedFallback: true
+    }
+  };
+}
 async function fetchRdfWithWrx(sourceUrl, headers, options) {
   const mode = options?.mode === "all" ? "all" : "first";
   const resolvedUrl = resolveBrowserUrl(sourceUrl);
+  if (/^(blob|data):/i.test(resolvedUrl)) {
+    const inlineHit = await fetchDirectScoped(sourceUrl, resolvedUrl, headers, void 0, [], []);
+    return {
+      hits: [inlineHit],
+      discovery: {
+        mode,
+        matchedStage: "Direct Fetch (Inline)",
+        conceptualUri: resolvedUrl,
+        trace: [],
+        provenanceTurtle: "",
+        linkRelations: [],
+        hits: [
+          {
+            url: inlineHit.url,
+            format: inlineHit.contentType ?? "unknown",
+            mime: inlineHit.contentType ?? void 0,
+            source: "direct-fetch",
+            chars: inlineHit.content.length
+          }
+        ],
+        logs: [],
+        usedFallback: false
+      }
+    };
+  }
   const timeout = options?.timeout ?? 8e3;
   const wrx = await getWrxModule();
   const logs = [];
@@ -58488,61 +58933,66 @@ async function fetchRdfWithWrx(sourceUrl, headers, options) {
     addLogListener2(logListener);
   }
   const hits = [];
+  const wrxLinkRelations = [];
   let trace = [];
   let provenanceTurtle = "";
   let matchedStage = "None";
   let conceptualUri = deriveConceptualUri2 ? deriveConceptualUri2(resolvedUrl) : resolvedUrl;
   let wrxThrew = false;
+  const hasCustomHeaders = Object.keys(headers).length > 0;
+  const hasCorsProxy = Boolean(options?.corsProxy?.trim());
+  const bypassWrxForScopedFetch = hasCustomHeaders || hasCorsProxy;
   try {
-    if (wrx && (mode === "all" ? extractAllRDF2 || extractRDF2 : extractRDF2)) {
-      await withScopedFetch(options?.corsProxy, headers, capturedHtml, capturedLinkHeaders, async () => {
-        if (mode === "all" && typeof extractAllRDF2 === "function") {
-          const overview = await extractAllRDF2(resolvedUrl, {
-            all: true,
-            timeout
-          });
-          trace = overview.trace ?? [];
-          provenanceTurtle = overview.provenance ?? "";
-          for (const item of overview.found ?? []) {
-            const hit = normalizeExtractedHit(item, sourceUrl);
-            if (hit) {
-              hits.push(hit);
-            }
-          }
-          const firstHitStep = trace.find((step) => step.found);
-          matchedStage = firstHitStep ? `Stage ${firstHitStep.stage}: ${firstHitStep.label}` : hits.length > 0 ? "wrx-all" : "None";
-          if (overview.found?.[0]?.uri) {
-            conceptualUri = overview.found[0].uri;
-          }
-        } else if (typeof extractRDF2 === "function") {
-          const extracted = await extractRDF2(resolvedUrl, { timeout });
-          const hit = normalizeExtractedHit(extracted, sourceUrl);
+    if (bypassWrxForScopedFetch) {
+    } else if (wrx && (mode === "all" ? extractAllRDF2 || extractRDF2 : extractRDF2)) {
+      if (mode === "all" && typeof extractAllRDF2 === "function") {
+        const overview = await extractAllRDF2(resolvedUrl, {
+          all: true,
+          timeout
+        });
+        trace = overview.trace ?? [];
+        provenanceTurtle = overview.provenance ?? "";
+        wrxLinkRelations.push(...normalizeWrxLinkRelations(overview.linkRelations));
+        for (const item of overview.found ?? []) {
+          const hit = normalizeExtractedHit(item, sourceUrl);
           if (hit) {
             hits.push(hit);
-            const rawObj = extracted && typeof extracted === "object" ? extracted : null;
-            provenanceTurtle = rawObj?.provenance ?? "";
-            matchedStage = rawObj?.source ?? "wrx-first";
-            if (rawObj?.uri) {
-              conceptualUri = rawObj.uri;
-            }
-            trace = [
-              {
-                stage: 1,
-                source: rawObj?.source ?? "wrx",
-                label: rawObj?.source ?? "wrx First-Hit Discovery",
-                found: true,
-                hits: [
-                  {
-                    format: hit.contentType ?? "unknown",
-                    url: hit.url,
-                    chars: hit.content.length
-                  }
-                ]
-              }
-            ];
           }
         }
-      });
+        const firstHitStep = trace.find((step) => step.found);
+        matchedStage = firstHitStep ? `Stage ${firstHitStep.stage}: ${firstHitStep.label}` : hits.length > 0 ? "wrx-all" : "None";
+        if (overview.found?.[0]?.uri) {
+          conceptualUri = overview.found[0].uri;
+        }
+      } else if (typeof extractRDF2 === "function") {
+        const extracted = await extractRDF2(resolvedUrl, { timeout });
+        const hit = normalizeExtractedHit(extracted, sourceUrl);
+        if (hit) {
+          hits.push(hit);
+          const rawObj = extracted && typeof extracted === "object" ? extracted : null;
+          provenanceTurtle = rawObj?.provenance ?? "";
+          wrxLinkRelations.push(...normalizeWrxLinkRelations(rawObj?.linkRelations));
+          matchedStage = rawObj?.source ?? "wrx-first";
+          if (rawObj?.uri) {
+            conceptualUri = rawObj.uri;
+          }
+          trace = [
+            {
+              stage: 1,
+              source: rawObj?.source ?? "wrx",
+              label: rawObj?.source ?? "wrx First-Hit Discovery",
+              found: true,
+              hits: [
+                {
+                  format: hit.contentType ?? "unknown",
+                  url: hit.url,
+                  chars: hit.content.length
+                }
+              ]
+            }
+          ];
+        }
+      }
     } else {
       console.warn(
         `[source-rdf][${getRuntimeLabel()}] wrx extractor is unavailable; using direct fetch for ${sourceUrl}.`
@@ -58559,8 +59009,13 @@ async function fetchRdfWithWrx(sourceUrl, headers, options) {
       removeLogListener2(logListener);
     }
   }
-  const linkRelations = collectLinkRelations(wrx, capturedHtml, capturedLinkHeaders);
   if (hits.length > 0) {
+    const linkRelations = collectLinkRelations(
+      wrx,
+      capturedHtml,
+      capturedLinkHeaders,
+      wrxLinkRelations
+    );
     const primary = hits[0];
     console.log(
       `[source-rdf][${getRuntimeLabel()}] wrx extracted RDF from ${sourceUrl} -> ${primary.url} (${primary.contentType ?? "unknown format"})`
@@ -58586,50 +59041,22 @@ async function fetchRdfWithWrx(sourceUrl, headers, options) {
       }
     };
   }
-  if (wrx && !wrxThrew) {
+  if (!bypassWrxForScopedFetch && wrx && !wrxThrew) {
     console.warn(
       `[source-rdf][${getRuntimeLabel()}] wrx returned invalid or no RDF content for ${sourceUrl}; falling back to direct fetch.`
     );
   }
-  const directTarget = applyCorsProxy(sourceUrl, options?.corsProxy);
-  const response = await fetch(directTarget, {
-    headers: {
-      Accept: RDF_ACCEPT2,
-      ...headers
-    }
+  return discoverScopedRdf(sourceUrl, resolvedUrl, headers, {
+    mode,
+    corsProxy: options?.corsProxy,
+    wrx,
+    conceptualUri,
+    provenanceTurtle,
+    logs,
+    trace,
+    wrxLinkRelations,
+    bypassWrxForScopedFetch
   });
-  if (!response.ok) {
-    throw new Error(`Failed to fetch ${sourceUrl}: ${response.status} ${response.statusText}`);
-  }
-  const fallbackContent = await response.text();
-  const fallbackHit = {
-    content: fallbackContent,
-    url: response.url || sourceUrl,
-    contentType: response.headers.get("Content-Type"),
-    source: "direct-fetch"
-  };
-  return {
-    hits: [fallbackHit],
-    discovery: {
-      mode,
-      matchedStage: "Direct Fetch Fallback",
-      conceptualUri,
-      trace,
-      provenanceTurtle,
-      linkRelations,
-      hits: [
-        {
-          url: fallbackHit.url,
-          format: fallbackHit.contentType ?? "unknown",
-          mime: fallbackHit.contentType ?? void 0,
-          source: "direct-fetch",
-          chars: fallbackHit.content.length
-        }
-      ],
-      logs,
-      usedFallback: true
-    }
-  };
 }
 
 // src/rdf-webcomponents/core/sparql-escape.ts
@@ -59152,6 +59579,7 @@ var SourceRdf = class extends i4 {
     this._cacheKey = "";
     this._discovery = null;
     this._liveRegion = new LiveRegionController(this);
+    this._fetchSeq = 0;
   }
   get quads() {
     return this._quads;
@@ -59221,6 +59649,7 @@ var SourceRdf = class extends i4 {
     }
   }
   async _fetchData() {
+    const seq = ++this._fetchSeq;
     this._setLoadingState(true);
     this._error = null;
     this._quads = [];
@@ -59229,6 +59658,7 @@ var SourceRdf = class extends i4 {
     this.requestUpdate();
     try {
       const resolvedConfig = await this._resolveConfig();
+      if (seq !== this._fetchSeq) return;
       const merged = this._mergeWithAttributes(resolvedConfig.config);
       const warnings = [...resolvedConfig.warnings];
       const providedKeys = this._collectProvidedKeys(resolvedConfig.providedKeys);
@@ -59248,18 +59678,22 @@ var SourceRdf = class extends i4 {
           corsProxy: merged.corsProxy,
           timeout: merged.timeout
         });
+        if (seq !== this._fetchSeq) return;
         this._discovery = result.discovery;
         const mergedQuads = [];
         const seenQuadKeys = /* @__PURE__ */ new Set();
         const parseErrors = [];
         for (const hit of result.hits) {
+          const preferContentType = strategy === "wrx" || hit.source !== void 0 && hit.source !== "direct-fetch";
           const hitFormat = this._resolveResponseFormat(
             format,
             hit.url,
             hit.content,
-            hit.format ?? hit.contentType
+            hit.format ?? hit.contentType,
+            preferContentType
           );
           const parseResult = await parseRdf(hit.content, hitFormat, hit.url);
+          if (seq !== this._fetchSeq) return;
           if (parseResult.errors.length > 0) {
             parseErrors.push(`${hit.url}: ${parseResult.errors[0].message}`);
           }
@@ -59281,6 +59715,7 @@ var SourceRdf = class extends i4 {
       } else {
         const sparqlQuery = buildSparqlQuery(strategy, merged);
         const content = await this._executeSparqlConstruct(sourceUrl, sparqlQuery, headers);
+        if (seq !== this._fetchSeq) return;
         if (strategy === "sparql" && merged.subjectQuery) {
           if (!content.trim()) {
             throw new Error("subject-query returned an empty RDF graph");
@@ -59288,6 +59723,7 @@ var SourceRdf = class extends i4 {
         }
         format = this._resolveResponseFormat(format, sourceUrl, content, "text/turtle");
         const parseResult = await parseRdf(content, format, sourceUrl);
+        if (seq !== this._fetchSeq) return;
         if (parseResult.errors.length > 0) {
           throw new Error(`RDF parsing failed: ${parseResult.errors[0].message}`);
         }
@@ -59313,6 +59749,7 @@ var SourceRdf = class extends i4 {
       this._emitEvent("triplestore-ready", eventDetail);
       this.requestUpdate();
     } catch (error) {
+      if (seq !== this._fetchSeq) return;
       this._setLoadingState(false);
       this._error = error instanceof Error ? error.message : String(error);
       const eventDetail = {
@@ -59327,18 +59764,29 @@ var SourceRdf = class extends i4 {
       this.requestUpdate();
     }
   }
-  _resolveResponseFormat(explicitFormat, url, content, contentType) {
-    if (explicitFormat) {
-      return explicitFormat;
-    }
-    const ct = (contentType ?? "").toLowerCase();
+  _formatFromContentType(contentType) {
+    const ct = (contentType ?? "").toLowerCase().trim();
+    if (!ct) return null;
     if (ct.includes("turtle") || ct === "n3" || ct === "text/n3" || ct === "trig" || ct === "application/trig") {
       return "turtle";
     }
     if (ct.includes("n-triples") || ct === "ntriples") return "n-triples";
     if (ct.includes("n-quads") || ct === "nquads") return "n-quads";
     if (ct.includes("rdf+xml") || ct === "rdfxml") return "rdf-xml";
-    if (ct.includes("ld+json") || ct.includes("json")) return "json-ld";
+    if (ct.includes("ld+json") || ct === "jsonld" || ct.includes("json")) return "json-ld";
+    return null;
+  }
+  _resolveResponseFormat(explicitFormat, url, content, contentType, preferContentType = false) {
+    const fromContentType = this._formatFromContentType(contentType);
+    if (preferContentType && fromContentType) {
+      return fromContentType;
+    }
+    if (explicitFormat) {
+      return explicitFormat;
+    }
+    if (fromContentType) {
+      return fromContentType;
+    }
     return detectFormat(url, content);
   }
   async _resolveConfig() {
@@ -61107,13 +61555,33 @@ var UI_SDK_THEME_CSS = `
   ui-dialog {
     display: inline-block;
   }
+  ui-tabs-tab button:focus-visible,
+  ui-accordion-trigger button:focus-visible,
+  ui-collapsible-trigger button:focus-visible,
+  ui-popover-trigger button:focus-visible,
+  ui-dialog-trigger button:focus-visible,
+  ui-tooltip-trigger button:focus-visible,
+  ui-hover-card-trigger button:focus-visible,
+  ui-dialog-close button:focus-visible,
+  ui-popover-close button:focus-visible,
+  ui-carousel-previous button:focus-visible,
+  ui-carousel-next button:focus-visible,
+  ui-segmented-control-item button:focus-visible,
+  ui-pagination-link button:focus-visible,
+  ui-pagination-previous button:focus-visible,
+  ui-pagination-next button:focus-visible,
+  ui-rating-item:focus-visible {
+    outline: 2px solid var(--rdf-a2ui-focus-ring, var(--rdf-focus-ring, #0369a1));
+    outline-offset: 2px;
+  }
+
   ui-popover-trigger button,
   ui-dialog-trigger button,
   ui-tooltip-trigger button,
   ui-hover-card-trigger button {
-    border: 1px solid #cbd5e1;
-    background: #f8fafc;
-    color: #0369a1;
+    border: 1px solid var(--rdf-a2ui-border, #cbd5e1);
+    background: var(--rdf-a2ui-surface-subtle, #f8fafc);
+    color: var(--rdf-a2ui-link, var(--rdf-link, #0369a1));
     border-radius: 0.4rem;
     padding: 0.25rem 0.55rem;
     font-size: 0.78rem;
@@ -61195,7 +61663,7 @@ var UI_SDK_THEME_CSS = `
     height: 40px;
     border-radius: 9999px;
     overflow: hidden;
-    background: linear-gradient(135deg, #0284c7, #6366f1);
+    background: var(--rdf-a2ui-avatar-bg, linear-gradient(135deg, #0369a1, #4338ca));
     color: #ffffff;
     font-weight: 700;
     font-size: 0.85rem;
@@ -61225,7 +61693,7 @@ var UI_SDK_THEME_CSS = `
   ui-progress-label {
     font-size: 0.76rem;
     font-weight: 600;
-    color: #475569;
+    color: var(--rdf-a2ui-muted, var(--rdf-muted, #475569));
     display: flex;
     justify-content: space-between;
   }
@@ -61235,7 +61703,7 @@ var UI_SDK_THEME_CSS = `
     width: 100%;
     height: 8px;
     border-radius: 9999px;
-    background: #e2e8f0;
+    background: var(--rdf-a2ui-border, #cbd5e1);
     overflow: hidden;
   }
   ui-meter-indicator,
@@ -61243,7 +61711,7 @@ var UI_SDK_THEME_CSS = `
     display: block;
     height: 100%;
     border-radius: 9999px;
-    background: linear-gradient(90deg, #0284c7, #14b8a6);
+    background: linear-gradient(90deg, #0369a1, #0f766e);
     width: var(--ui-meter-percent, var(--ui-progress-percent, 60%));
   }
 
@@ -61255,11 +61723,11 @@ var UI_SDK_THEME_CSS = `
   ui-rating-item {
     cursor: pointer;
     font-size: 1rem;
-    color: #cbd5e1;
+    color: var(--rdf-a2ui-rating-empty, var(--rdf-rating-empty, #64748b));
   }
   ui-rating-item[data-filled],
   ui-rating-item[aria-checked="true"] {
-    color: #f59e0b;
+    color: var(--rdf-a2ui-rating-filled, var(--rdf-rating-filled, #b45309));
   }
 
   ui-timeline {
@@ -61286,19 +61754,19 @@ var UI_SDK_THEME_CSS = `
     display: block;
     font-family: ui-monospace, monospace;
     font-size: 0.72rem;
-    color: #0369a1;
+    color: var(--rdf-a2ui-accent, var(--rdf-accent, #0369a1));
     font-weight: 600;
   }
   ui-timeline-title {
     display: block;
     font-size: 0.85rem;
     font-weight: 600;
-    color: #0f172a;
+    color: var(--rdf-a2ui-fg, var(--rdf-fg, #0f172a));
   }
   ui-timeline-description {
     display: block;
     font-size: 0.78rem;
-    color: #475569;
+    color: var(--rdf-a2ui-muted, var(--rdf-muted, #475569));
   }
 
   ui-carousel {
@@ -62523,17 +62991,20 @@ var isValidAttribute = purify.isValidAttribute.bind(purify);
 var version = purify.version;
 var removed = purify.removed;
 
-// src/rdf-webcomponents/components/lens-display.ts
-function shouldShowLensDisplayEmptyState(data, loading2, error, configError) {
-  const isEmpty = !data || Array.isArray(data) && data.length === 0;
-  return isEmpty && !loading2 && !error && !configError;
-}
-void registerUiSdkComponents();
-var ALLOWED_TEMPLATE_PROTOCOLS = /* @__PURE__ */ new Set(["http:", "https:", "blob:"]);
-var TEMPLATE_SANITIZE_CONFIG = {
-  ADD_TAGS: ["style"],
+// src/rdf-webcomponents/components/html-sanitizer.ts
+var FORBIDDEN_TAGS = [
+  "script",
+  "iframe",
+  "object",
+  "embed",
+  "applet",
+  "base",
+  "meta",
+  "link"
+];
+var BASE_SANITIZE_CONFIG = {
   ADD_ATTR: ["target"],
-  FORBID_TAGS: ["script", "iframe", "object", "embed"],
+  FORBID_ATTR: ["srcdoc"],
   FORCE_BODY: true,
   CUSTOM_ELEMENT_HANDLING: {
     tagNameCheck: /^ui-[a-z0-9-]+$/,
@@ -62541,9 +63012,34 @@ var TEMPLATE_SANITIZE_CONFIG = {
     allowCustomizedBuiltInElements: false
   }
 };
-function sanitizeTemplateHtml(renderedHtml) {
-  return browser_default.sanitize(renderedHtml, TEMPLATE_SANITIZE_CONFIG);
+var SANITIZE_CONFIG_WITH_STYLE = {
+  ...BASE_SANITIZE_CONFIG,
+  ADD_TAGS: ["style"],
+  FORBID_TAGS: FORBIDDEN_TAGS
+};
+var SANITIZE_CONFIG_WITHOUT_STYLE = {
+  ...BASE_SANITIZE_CONFIG,
+  ADD_TAGS: [],
+  FORBID_TAGS: [...FORBIDDEN_TAGS, "style"]
+};
+function sanitizeRenderedHtml(html2, options) {
+  if (!html2) {
+    return "";
+  }
+  const allowStyleTag = options?.allowStyleTag ?? true;
+  return browser_default.sanitize(
+    html2,
+    allowStyleTag ? SANITIZE_CONFIG_WITH_STYLE : SANITIZE_CONFIG_WITHOUT_STYLE
+  );
 }
+
+// src/rdf-webcomponents/components/lens-display.ts
+function shouldShowLensDisplayEmptyState(data, loading2, error, configError) {
+  const isEmpty = !data || Array.isArray(data) && data.length === 0;
+  return isEmpty && !loading2 && !error && !configError;
+}
+void registerUiSdkComponents();
+var ALLOWED_TEMPLATE_PROTOCOLS = /* @__PURE__ */ new Set(["http:", "https:", "blob:"]);
 function validateTemplateUrl(rawUrl) {
   const trimmed = rawUrl.trim();
   if (!trimmed) {
@@ -62608,7 +63104,7 @@ var TemplateEngine = class {
   render(template, data) {
     const items = Array.isArray(data) ? data : [data];
     const rendered2 = items.map((item) => this.renderItem(template, item)).join("");
-    return sanitizeTemplateHtml(rendered2);
+    return sanitizeRenderedHtml(rendered2);
   }
   /**
    * Renders a single item using a single-pass scanner so interpolated data
@@ -62663,7 +63159,7 @@ var TemplateEngine = class {
           const trimmedPath = rawPath.trim();
           const value = trimmedPath === "this" ? data : this.getNestedValue(data, trimmedPath);
           const rendered2 = pipes.length > 0 ? applyTemplatePipes(value, pipes.join("|")) : String(value ?? "");
-          parts.push(this.sanitizeHtml(rendered2));
+          parts.push(sanitizeRenderedHtml(rendered2));
           cursor = tripleBraceRe.lastIndex;
           continue;
         }
@@ -62886,18 +63382,6 @@ var TemplateEngine = class {
       }
     }
     return String(value);
-  }
-  /**
-   * Sanitizes HTML while preserving <ui-*> custom elements
-   */
-  sanitizeHtml(html2) {
-    return browser_default.sanitize(html2, {
-      CUSTOM_ELEMENT_HANDLING: {
-        tagNameCheck: /^ui-[a-z0-9-]+$/,
-        attributeNameCheck: /^(?!on|(?:formaction|srcdoc|dynsrc|lowsrc|ping|is)$)[a-z0-9-]+$/i,
-        allowCustomizedBuiltInElements: false
-      }
-    });
   }
   /**
    * Escapes HTML special characters
@@ -63298,6 +63782,27 @@ LensDisplay.styles = [
   i`
     :host {
       display: block;
+      --rdf-surface: var(--rdf-a2ui-surface, #ffffff);
+      --rdf-surface-subtle: var(--rdf-a2ui-surface-subtle, #f8fafc);
+      --rdf-border: var(--rdf-a2ui-border, #cbd5e1);
+      --rdf-fg: var(--rdf-a2ui-fg, #0f172a);
+      --rdf-muted: var(--rdf-a2ui-muted, #475569);
+      --rdf-link: var(--rdf-a2ui-link, #0369a1);
+      --rdf-focus-ring: var(--rdf-a2ui-focus-ring, #0369a1);
+      --rdf-error-color: var(--rdf-error-fg, #b91c1c);
+      --rdf-error-bg: var(--rdf-a2ui-error-bg, #fef2f2);
+    }
+
+    :host([theme='dark']) {
+      --rdf-surface: #0f172a;
+      --rdf-surface-subtle: #1e293b;
+      --rdf-border: #475569;
+      --rdf-fg: #f8fafc;
+      --rdf-muted: #cbd5e1;
+      --rdf-link: #38bdf8;
+      --rdf-focus-ring: #38bdf8;
+      --rdf-error-color: #fecaca;
+      --rdf-error-bg: #450a0a;
     }
     
     :host([hidden]) {
@@ -63308,7 +63813,7 @@ LensDisplay.styles = [
     .rdf-container {
       font-family: system-ui, -apple-system, sans-serif;
       line-height: 1.5;
-      color: #333;
+      color: var(--rdf-fg, #0f172a);
     }
     
     .rdf-loading {
@@ -63316,7 +63821,7 @@ LensDisplay.styles = [
       align-items: center;
       justify-content: center;
       padding: 1rem;
-      color: var(--rdf-loading-color, #666);
+      color: var(--rdf-loading-color, var(--rdf-muted, #475569));
     }
     
     .rdf-error {
@@ -63325,31 +63830,32 @@ LensDisplay.styles = [
       align-items: center;
       justify-content: center;
       padding: 1rem;
-      color: var(--rdf-error-color, #c00);
-      background: var(--rdf-error-bg, #fee);
+      color: var(--rdf-error-color, #b91c1c);
+      background: var(--rdf-error-bg, #fef2f2);
       border-radius: 4px;
     }
     
     .rdf-empty {
       text-align: center;
       padding: 2rem;
-      color: #999;
+      color: var(--rdf-muted, #475569);
     }
     
     /* Card styles */
     .rdf-card {
-      border: 1px solid #e0e0e0;
+      border: 1px solid var(--rdf-border, #cbd5e1);
       border-radius: 8px;
       padding: 1rem;
       margin-bottom: 1rem;
-      background: #fff;
+      background: var(--rdf-surface, #ffffff);
+      color: var(--rdf-fg, #0f172a);
       box-shadow: 0 2px 4px rgba(0,0,0,0.1);
     }
     
     .rdf-card-title {
       margin: 0 0 1rem;
       font-size: 1.25rem;
-      color: #333;
+      color: var(--rdf-fg, #0f172a);
     }
     
     .rdf-card-content {
@@ -63380,11 +63886,11 @@ LensDisplay.styles = [
     
     .rdf-list-item {
       padding: 0.75rem;
-      border-bottom: 1px solid #eee;
+      border-bottom: 1px solid var(--rdf-border, #e2e8f0);
     }
     
     .rdf-list-item:hover {
-      background: #f5f5f5;
+      background: var(--rdf-surface-subtle, #f8fafc);
     }
     
     /* Table styles */
@@ -63397,11 +63903,12 @@ LensDisplay.styles = [
     .rdf-table td {
       padding: 0.75rem;
       text-align: left;
-      border-bottom: 1px solid #eee;
+      border-bottom: 1px solid var(--rdf-border, #e2e8f0);
     }
     
     .rdf-table th {
-      background: #f5f5f5;
+      background: var(--rdf-surface-subtle, #f8fafc);
+      color: var(--rdf-fg, #0f172a);
       font-weight: 500;
     }
     
@@ -111324,7 +111831,7 @@ var RdfTimelineElement = class extends A2uiLitElement {
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.04em;
-      color: var(--rdf-a2ui-muted, #64748b);
+      color: var(--rdf-a2ui-muted, #475569);
       margin: 0 0 0.55rem;
     }
     .rdf-timeline-track {
@@ -111344,10 +111851,17 @@ var RdfTimelineElement = class extends A2uiLitElement {
       cursor: pointer;
       color: var(--rdf-a2ui-fg, #0f172a);
     }
+    .rdf-timeline-chip:focus-visible {
+      outline: 2px solid var(--rdf-a2ui-focus-ring, #0369a1);
+      outline-offset: 2px;
+    }
     .rdf-timeline-date {
       font-family: ui-monospace, monospace;
       font-weight: 700;
-      color: #0369a1;
+      color: var(--rdf-a2ui-accent, #0369a1);
+    }
+    .rdf-timeline-predicate {
+      color: var(--rdf-a2ui-muted, #475569);
     }
   `;
   }
@@ -111371,7 +111885,7 @@ var RdfTimelineElement = class extends A2uiLitElement {
               >
                 <span class="rdf-timeline-date">${ev.date}</span>
                 <span>${ev.entityLabel}</span>
-                <span style="opacity:.65">(${ev.predicateLabel})</span>
+                <span class="rdf-timeline-predicate">(${ev.predicateLabel})</span>
               </button>
             `
     )}
@@ -111445,9 +111959,14 @@ var RdfEntityGridElement = class extends RdfReactiveElement {
       transition: border-color 0.15s ease, box-shadow 0.15s ease;
       outline: none;
     }
-    .rdf-card:focus-visible,
+    .rdf-card:focus-visible {
+      outline: 2px solid var(--rdf-a2ui-focus-ring, #0369a1);
+      outline-offset: 2px;
+      border-color: var(--rdf-a2ui-accent-border, #0284c7);
+      box-shadow: 0 4px 14px rgba(2, 132, 199, 0.12);
+    }
     .rdf-card:hover {
-      border-color: #0284c7;
+      border-color: var(--rdf-a2ui-accent-border, #0284c7);
       box-shadow: 0 4px 14px rgba(2, 132, 199, 0.12);
     }
     .rdf-card-head {
@@ -111462,7 +111981,7 @@ var RdfEntityGridElement = class extends RdfReactiveElement {
       object-fit: cover;
       flex-shrink: 0;
       border: 1px solid var(--rdf-a2ui-border, #e2e8f0);
-      background: #f1f5f9;
+      background: var(--rdf-a2ui-surface-subtle, #f1f5f9);
     }
     .rdf-card-title {
       margin: 0;
@@ -111474,7 +111993,7 @@ var RdfEntityGridElement = class extends RdfReactiveElement {
     .rdf-card-id {
       font-family: ui-monospace, monospace;
       font-size: 0.7rem;
-      color: var(--rdf-a2ui-muted, #64748b);
+      color: var(--rdf-a2ui-muted, #475569);
       word-break: break-all;
     }
     .rdf-badges {
@@ -111488,8 +112007,8 @@ var RdfEntityGridElement = class extends RdfReactiveElement {
       border-radius: 9999px;
       font-size: 0.7rem;
       font-weight: 600;
-      background: #e0f2fe;
-      color: #0369a1;
+      background: var(--rdf-a2ui-badge-bg, #e0f2fe);
+      color: var(--rdf-a2ui-badge-fg, #0369a1);
     }
     .rdf-card-desc {
       margin: 0;
@@ -111516,7 +112035,7 @@ var RdfEntityGridElement = class extends RdfReactiveElement {
       align-items: baseline;
     }
     .rdf-prop-key {
-      color: var(--rdf-a2ui-muted, #64748b);
+      color: var(--rdf-a2ui-muted, #475569);
       font-weight: 600;
       flex-shrink: 0;
     }
@@ -111526,8 +112045,8 @@ var RdfEntityGridElement = class extends RdfReactiveElement {
     }
     .rdf-iri-btn {
       border: none;
-      background: #f0fdfa;
-      color: #0f766e;
+      background: var(--rdf-a2ui-chip-bg, #f0fdfa);
+      color: var(--rdf-a2ui-chip-fg, #0f766e);
       border-radius: 0.35rem;
       padding: 0.1rem 0.38rem;
       font-size: 0.72rem;
@@ -111537,7 +112056,13 @@ var RdfEntityGridElement = class extends RdfReactiveElement {
       text-underline-offset: 2px;
     }
     .rdf-iri-btn:hover {
-      background: #ccfbf1;
+      background: var(--rdf-a2ui-chip-hover, #ccfbf1);
+    }
+    .rdf-iri-btn:focus-visible,
+    .rdf-btn-secondary:focus-visible,
+    .rdf-btn-primary:focus-visible {
+      outline: 2px solid var(--rdf-a2ui-focus-ring, #0369a1);
+      outline-offset: 2px;
     }
     .rdf-card-actions {
       margin-top: auto;
@@ -111558,16 +112083,16 @@ var RdfEntityGridElement = class extends RdfReactiveElement {
       color: var(--rdf-a2ui-fg, #0f172a);
     }
     .rdf-btn-primary {
-      background: #0f172a;
-      border-color: #0f172a;
-      color: #ffffff;
+      background: var(--rdf-a2ui-primary-bg, #0f172a);
+      border-color: var(--rdf-a2ui-primary-bg, #0f172a);
+      color: var(--rdf-a2ui-primary-fg, #ffffff);
     }
     .rdf-empty {
       padding: 1.25rem;
       border: 1px dashed var(--rdf-a2ui-border, #cbd5e1);
       border-radius: 0.65rem;
       text-align: center;
-      color: var(--rdf-a2ui-muted, #64748b);
+      color: var(--rdf-a2ui-muted, #475569);
       font-size: 0.85rem;
     }
   `;
@@ -111742,17 +112267,23 @@ var RdfFacetedTableElement = class extends RdfReactiveElement {
       white-space: nowrap;
     }
     .rdf-table tr:hover td {
-      background: rgba(241, 245, 249, 0.6);
+      background: var(--rdf-a2ui-hover, #f1f5f9);
     }
     .rdf-link-btn {
       border: none;
       background: transparent;
-      color: #0369a1;
+      color: var(--rdf-a2ui-link, #0369a1);
       font-weight: 600;
       cursor: pointer;
       padding: 0;
       text-align: left;
       text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+    .rdf-link-btn:focus-visible {
+      outline: 2px solid var(--rdf-a2ui-focus-ring, #0369a1);
+      outline-offset: 2px;
+      border-radius: 2px;
     }
   `;
   }
@@ -111777,7 +112308,7 @@ var RdfFacetedTableElement = class extends RdfReactiveElement {
       <div class="rdf-table-card">
         <div class="rdf-table-header">
           <span>${props.title ?? "Faceted Properties Table"}</span>
-          <span style="font-weight:500;opacity:0.7">${visible.length} rows</span>
+          <span style="font-weight:500;color:var(--rdf-a2ui-muted, #475569)">${visible.length} rows</span>
         </div>
         <div class="rdf-table-scroll">
           <table class="rdf-table">
@@ -111848,12 +112379,12 @@ var RdfEntityDetailElement = class extends RdfReactiveElement {
       width: min(640px, 92vw);
       max-height: 82vh;
       overflow-y: auto;
-      background: #ffffff;
-      color: #0f172a;
+      background: var(--rdf-a2ui-surface, #ffffff);
+      color: var(--rdf-a2ui-fg, #0f172a);
       border-radius: 0.85rem;
       padding: 1.25rem;
       box-shadow: 0 24px 60px rgba(15, 23, 42, 0.25);
-      border: 1px solid #e2e8f0;
+      border: 1px solid var(--rdf-a2ui-border, #cbd5e1);
       z-index: 9999;
     }
     .rdf-detail-head {
@@ -111864,12 +112395,18 @@ var RdfEntityDetailElement = class extends RdfReactiveElement {
       margin-bottom: 0.75rem;
     }
     .rdf-detail-close {
-      border: 1px solid #cbd5e1;
-      background: #f8fafc;
+      border: 1px solid var(--rdf-a2ui-border, #cbd5e1);
+      background: var(--rdf-a2ui-surface-subtle, #f8fafc);
+      color: var(--rdf-a2ui-fg, #0f172a);
       border-radius: 0.45rem;
       padding: 0.3rem 0.65rem;
       font-size: 0.78rem;
       cursor: pointer;
+    }
+    .rdf-detail-close:focus-visible,
+    .rdf-detail-iri:focus-visible {
+      outline: 2px solid var(--rdf-a2ui-focus-ring, #0369a1);
+      outline-offset: 2px;
     }
     .rdf-detail-table {
       width: 100%;
@@ -111880,20 +112417,21 @@ var RdfEntityDetailElement = class extends RdfReactiveElement {
     .rdf-detail-table th,
     .rdf-detail-table td {
       padding: 0.45rem 0.5rem;
-      border-bottom: 1px solid #f1f5f9;
+      border-bottom: 1px solid var(--rdf-a2ui-border, #e2e8f0);
       text-align: left;
       vertical-align: top;
     }
     .rdf-detail-iri {
       border: none;
-      background: #ecfeff;
-      color: #0e7490;
+      background: var(--rdf-a2ui-chip-bg, #ecfeff);
+      color: var(--rdf-a2ui-chip-fg, #0e7490);
       border-radius: 0.35rem;
       padding: 0.15rem 0.4rem;
       font-family: ui-monospace, monospace;
       font-size: 0.75rem;
       cursor: pointer;
       text-decoration: underline;
+      text-underline-offset: 2px;
     }
   `;
   }
@@ -111929,7 +112467,7 @@ var RdfEntityDetailElement = class extends RdfReactiveElement {
                 ${entity.label}
               </ui-dialog-title>
               <ui-dialog-description
-                style="font-family:ui-monospace,monospace;font-size:0.75rem;color:#64748b;display:block;margin-top:0.2rem;word-break:break-all"
+                style="font-family:ui-monospace,monospace;font-size:0.75rem;color:var(--rdf-a2ui-muted, #475569);display:block;margin-top:0.2rem;word-break:break-all"
               >
                 ${entity.id}
               </ui-dialog-description>
@@ -111968,7 +112506,7 @@ var RdfEntityDetailElement = class extends RdfReactiveElement {
               ${entity.properties.map(
       (p5) => b2`
                   <tr>
-                    <td style="font-weight:600;color:#475569">${p5.predicateCompact}</td>
+                    <td style="font-weight:600;color:var(--rdf-a2ui-muted, #475569)">${p5.predicateCompact}</td>
                     <td>
                       ${p5.values.map(
         (v4) => v4.isIri ? b2`
@@ -111998,7 +112536,7 @@ var RdfEntityDetailElement = class extends RdfReactiveElement {
 
           ${entity.incomingLinks.length > 0 ? b2`
                 <div style="margin-top:0.9rem">
-                  <strong style="font-size:0.78rem;color:#64748b">Incoming Links</strong>
+                  <strong style="font-size:0.78rem;color:var(--rdf-a2ui-muted, #475569)">Incoming Links</strong>
                   <div style="display:flex;flex-wrap:wrap;gap:0.4rem;margin-top:0.35rem">
                     ${entity.incomingLinks.map(
       (inc) => b2`
@@ -112558,19 +113096,55 @@ var A2uiDisplay = class extends i4 {
 A2uiDisplay.styles = i`
     :host {
       display: block;
-      --rdf-a2ui-surface: #ffffff;
-      --rdf-a2ui-surface-subtle: #f8fafc;
-      --rdf-a2ui-border: #e2e8f0;
-      --rdf-a2ui-fg: #0f172a;
-      --rdf-a2ui-muted: #64748b;
+      --rdf-a2ui-surface: var(--rdf-surface, #ffffff);
+      --rdf-a2ui-surface-subtle: var(--rdf-surface-subtle, #f8fafc);
+      --rdf-a2ui-hover: var(--rdf-surface-hover, #f1f5f9);
+      --rdf-a2ui-border: var(--rdf-border, #cbd5e1);
+      --rdf-a2ui-fg: var(--rdf-fg, #0f172a);
+      --rdf-a2ui-muted: var(--rdf-muted, #475569);
+      --rdf-a2ui-accent: var(--rdf-accent, #0369a1);
+      --rdf-a2ui-accent-border: var(--rdf-accent-border, #0284c7);
+      --rdf-a2ui-link: var(--rdf-link, #0369a1);
+      --rdf-a2ui-focus-ring: var(--rdf-focus-ring, #0369a1);
+      --rdf-a2ui-badge-bg: var(--rdf-accent-subtle, #e0f2fe);
+      --rdf-a2ui-badge-fg: var(--rdf-accent, #0369a1);
+      --rdf-a2ui-chip-bg: #f0fdfa;
+      --rdf-a2ui-chip-fg: #0f766e;
+      --rdf-a2ui-chip-hover: #ccfbf1;
+      --rdf-a2ui-primary-bg: #0f172a;
+      --rdf-a2ui-primary-fg: #ffffff;
+      --rdf-a2ui-error-bg: var(--rdf-error-bg, #fef2f2);
+      --rdf-a2ui-error-fg: var(--rdf-error-fg, #b91c1c);
+      --rdf-a2ui-error-border: var(--rdf-error-border, #fca5a5);
+      --rdf-a2ui-avatar-bg: linear-gradient(135deg, #0369a1, #4338ca);
+      --rdf-a2ui-rating-empty: var(--rdf-rating-empty, #64748b);
+      --rdf-a2ui-rating-filled: var(--rdf-rating-filled, #b45309);
     }
 
     :host([theme='dark']) {
       --rdf-a2ui-surface: #0f172a;
       --rdf-a2ui-surface-subtle: #1e293b;
-      --rdf-a2ui-border: #334155;
+      --rdf-a2ui-hover: #334155;
+      --rdf-a2ui-border: #475569;
       --rdf-a2ui-fg: #f8fafc;
-      --rdf-a2ui-muted: #94a3b8;
+      --rdf-a2ui-muted: #cbd5e1;
+      --rdf-a2ui-accent: #38bdf8;
+      --rdf-a2ui-accent-border: #38bdf8;
+      --rdf-a2ui-link: #38bdf8;
+      --rdf-a2ui-focus-ring: #38bdf8;
+      --rdf-a2ui-badge-bg: #0c4a6e;
+      --rdf-a2ui-badge-fg: #e0f2fe;
+      --rdf-a2ui-chip-bg: #134e4a;
+      --rdf-a2ui-chip-fg: #ccfbf1;
+      --rdf-a2ui-chip-hover: #115e59;
+      --rdf-a2ui-primary-bg: #38bdf8;
+      --rdf-a2ui-primary-fg: #0f172a;
+      --rdf-a2ui-error-bg: #450a0a;
+      --rdf-a2ui-error-fg: #fecaca;
+      --rdf-a2ui-error-border: #f87171;
+      --rdf-a2ui-avatar-bg: linear-gradient(135deg, #0369a1, #4338ca);
+      --rdf-a2ui-rating-empty: #94a3b8;
+      --rdf-a2ui-rating-filled: #fbbf24;
     }
 
     :host([hidden]) {
@@ -112597,9 +113171,9 @@ A2uiDisplay.styles = i`
     .a2ui-error {
       padding: 1rem;
       border-radius: 0.65rem;
-      border: 1px solid #fecaca;
-      background: #fef2f2;
-      color: #b91c1c;
+      border: 1px solid var(--rdf-a2ui-error-border);
+      background: var(--rdf-a2ui-error-bg);
+      color: var(--rdf-a2ui-error-fg);
       font-size: 0.85rem;
     }
 
@@ -112635,10 +113209,15 @@ A2uiDisplay.styles = i`
       cursor: pointer;
     }
 
+    .a2ui-crumb-btn:focus-visible {
+      outline: 2px solid var(--rdf-a2ui-focus-ring);
+      outline-offset: 2px;
+    }
+
     .a2ui-crumb-btn[data-active='true'] {
       font-weight: 700;
-      border-color: #0284c7;
-      color: #0369a1;
+      border-color: var(--rdf-a2ui-accent-border);
+      color: var(--rdf-a2ui-accent);
     }
   `;
 __decorateClass([

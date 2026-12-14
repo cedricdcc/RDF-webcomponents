@@ -57,19 +57,55 @@ export class A2uiDisplay extends LitElement implements A2uiDisplayProps {
   static override styles = css`
     :host {
       display: block;
-      --rdf-a2ui-surface: #ffffff;
-      --rdf-a2ui-surface-subtle: #f8fafc;
-      --rdf-a2ui-border: #e2e8f0;
-      --rdf-a2ui-fg: #0f172a;
-      --rdf-a2ui-muted: #64748b;
+      --rdf-a2ui-surface: var(--rdf-surface, #ffffff);
+      --rdf-a2ui-surface-subtle: var(--rdf-surface-subtle, #f8fafc);
+      --rdf-a2ui-hover: var(--rdf-surface-hover, #f1f5f9);
+      --rdf-a2ui-border: var(--rdf-border, #cbd5e1);
+      --rdf-a2ui-fg: var(--rdf-fg, #0f172a);
+      --rdf-a2ui-muted: var(--rdf-muted, #475569);
+      --rdf-a2ui-accent: var(--rdf-accent, #0369a1);
+      --rdf-a2ui-accent-border: var(--rdf-accent-border, #0284c7);
+      --rdf-a2ui-link: var(--rdf-link, #0369a1);
+      --rdf-a2ui-focus-ring: var(--rdf-focus-ring, #0369a1);
+      --rdf-a2ui-badge-bg: var(--rdf-accent-subtle, #e0f2fe);
+      --rdf-a2ui-badge-fg: var(--rdf-accent, #0369a1);
+      --rdf-a2ui-chip-bg: #f0fdfa;
+      --rdf-a2ui-chip-fg: #0f766e;
+      --rdf-a2ui-chip-hover: #ccfbf1;
+      --rdf-a2ui-primary-bg: #0f172a;
+      --rdf-a2ui-primary-fg: #ffffff;
+      --rdf-a2ui-error-bg: var(--rdf-error-bg, #fef2f2);
+      --rdf-a2ui-error-fg: var(--rdf-error-fg, #b91c1c);
+      --rdf-a2ui-error-border: var(--rdf-error-border, #fca5a5);
+      --rdf-a2ui-avatar-bg: linear-gradient(135deg, #0369a1, #4338ca);
+      --rdf-a2ui-rating-empty: var(--rdf-rating-empty, #64748b);
+      --rdf-a2ui-rating-filled: var(--rdf-rating-filled, #b45309);
     }
 
     :host([theme='dark']) {
       --rdf-a2ui-surface: #0f172a;
       --rdf-a2ui-surface-subtle: #1e293b;
-      --rdf-a2ui-border: #334155;
+      --rdf-a2ui-hover: #334155;
+      --rdf-a2ui-border: #475569;
       --rdf-a2ui-fg: #f8fafc;
-      --rdf-a2ui-muted: #94a3b8;
+      --rdf-a2ui-muted: #cbd5e1;
+      --rdf-a2ui-accent: #38bdf8;
+      --rdf-a2ui-accent-border: #38bdf8;
+      --rdf-a2ui-link: #38bdf8;
+      --rdf-a2ui-focus-ring: #38bdf8;
+      --rdf-a2ui-badge-bg: #0c4a6e;
+      --rdf-a2ui-badge-fg: #e0f2fe;
+      --rdf-a2ui-chip-bg: #134e4a;
+      --rdf-a2ui-chip-fg: #ccfbf1;
+      --rdf-a2ui-chip-hover: #115e59;
+      --rdf-a2ui-primary-bg: #38bdf8;
+      --rdf-a2ui-primary-fg: #0f172a;
+      --rdf-a2ui-error-bg: #450a0a;
+      --rdf-a2ui-error-fg: #fecaca;
+      --rdf-a2ui-error-border: #f87171;
+      --rdf-a2ui-avatar-bg: linear-gradient(135deg, #0369a1, #4338ca);
+      --rdf-a2ui-rating-empty: #94a3b8;
+      --rdf-a2ui-rating-filled: #fbbf24;
     }
 
     :host([hidden]) {
@@ -96,9 +132,9 @@ export class A2uiDisplay extends LitElement implements A2uiDisplayProps {
     .a2ui-error {
       padding: 1rem;
       border-radius: 0.65rem;
-      border: 1px solid #fecaca;
-      background: #fef2f2;
-      color: #b91c1c;
+      border: 1px solid var(--rdf-a2ui-error-border);
+      background: var(--rdf-a2ui-error-bg);
+      color: var(--rdf-a2ui-error-fg);
       font-size: 0.85rem;
     }
 
@@ -134,10 +170,15 @@ export class A2uiDisplay extends LitElement implements A2uiDisplayProps {
       cursor: pointer;
     }
 
+    .a2ui-crumb-btn:focus-visible {
+      outline: 2px solid var(--rdf-a2ui-focus-ring);
+      outline-offset: 2px;
+    }
+
     .a2ui-crumb-btn[data-active='true'] {
       font-weight: 700;
-      border-color: #0284c7;
-      color: #0369a1;
+      border-color: var(--rdf-a2ui-accent-border);
+      color: var(--rdf-a2ui-accent);
     }
   `;
 

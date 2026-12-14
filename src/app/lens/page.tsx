@@ -209,7 +209,7 @@ export default function RdfLensDocs() {
                 <h1 className="text-xl font-bold text-slate-900 dark:text-white">
                   &lt;rdf-lens&gt;
                 </h1>
-                <p className="text-sm text-slate-500 dark:text-slate-400">
+                <p className="text-sm text-muted-text">
                   SHACL Shape Extraction Component
                 </p>
               </div>
@@ -227,13 +227,13 @@ export default function RdfLensDocs() {
                 <CardTitle className="text-sm">On this page</CardTitle>
               </CardHeader>
               <CardContent className="text-sm space-y-2">
-                <a href="#overview" className="block text-green-600 hover:underline">Overview</a>
-                <a href="#shacl" className="block text-slate-600 hover:text-slate-900">SHACL Shapes</a>
-                <a href="#attributes" className="block text-slate-600 hover:text-slate-900">Config Vocabulary</a>
-                <a href="#events" className="block text-slate-600 hover:text-slate-900">Events</a>
-                <a href="#examples" className="block text-slate-600 hover:text-slate-900">Examples</a>
-                <a href="#workflow" className="block text-slate-600 hover:text-slate-900">Data Workflow</a>
-                <a href="#api" className="block text-slate-600 hover:text-slate-900">JavaScript API</a>
+                <a href="#overview" className="block text-code-accent font-medium hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring rounded-xs">Overview</a>
+                <a href="#shacl" className="block text-muted-text hover:text-slate-900 dark:hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring rounded-xs">SHACL Shapes</a>
+                <a href="#attributes" className="block text-muted-text hover:text-slate-900 dark:hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring rounded-xs">Config Vocabulary</a>
+                <a href="#events" className="block text-muted-text hover:text-slate-900 dark:hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring rounded-xs">Events</a>
+                <a href="#examples" className="block text-muted-text hover:text-slate-900 dark:hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring rounded-xs">Examples</a>
+                <a href="#workflow" className="block text-muted-text hover:text-slate-900 dark:hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring rounded-xs">Data Workflow</a>
+                <a href="#api" className="block text-muted-text hover:text-slate-900 dark:hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring rounded-xs">JavaScript API</a>
               </CardContent>
             </Card>
           </div>
@@ -288,7 +288,7 @@ export default function RdfLensDocs() {
                         {shaclProperties.map(prop => (
                           <tr key={prop.name} className="border-b">
                             <td className="py-2">
-                              <code className="text-green-600">{prop.name}</code>
+                              <code className="text-code-accent">{prop.name}</code>
                             </td>
                             <td className="py-2 text-slate-600">{prop.description}</td>
                           </tr>
@@ -336,11 +336,11 @@ export default function RdfLensDocs() {
                       {attributes.map(attr => (
                         <tr key={attr.name} className="border-b">
                           <td className="py-2">
-                            <code className="text-green-600">{attr.name}</code>
+                            <code className="text-code-accent">{attr.name}</code>
                           </td>
-                          <td className="py-2 text-slate-600">{attr.type}</td>
-                          <td className="py-2 text-slate-500">{attr.default || '-'}</td>
-                          <td className="py-2 text-slate-600">{attr.description}</td>
+                          <td className="py-2 text-muted-text">{attr.type}</td>
+                          <td className="py-2 text-muted-text">{attr.default || '-'}</td>
+                          <td className="py-2 text-muted-text">{attr.description}</td>
                         </tr>
                       ))}
                     </tbody>

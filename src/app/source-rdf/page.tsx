@@ -25,7 +25,7 @@ const basePath = rawBasePath
   : '';
 
 const withBasePath = (path: string) => `${basePath}${path}`;
-const WEB_COMPONENTS_VERSION = '20260506-new';
+const WEB_COMPONENTS_VERSION = '20261214-1';
 
 type DemoSourceRdfElement = HTMLElement & {
   url?: string;
@@ -467,7 +467,7 @@ export default function SourceRdfDocs() {
                 <div className="space-y-4">
                   {events.map(event => (
                     <div key={event.name} className="p-4 border rounded-lg">
-                      <code className="text-green-600 font-mono">{event.name}</code>
+                      <code className="text-code-accent font-mono">{event.name}</code>
                       <p className="text-slate-600 dark:text-slate-400 mt-1">{event.description}</p>
                       <pre className="text-xs bg-slate-100 dark:bg-slate-800 p-2 rounded mt-2 overflow-x-auto">
                         {event.detail}

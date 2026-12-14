@@ -40622,13 +40622,33 @@ var UI_SDK_THEME_CSS = `
   ui-dialog {
     display: inline-block;
   }
+  ui-tabs-tab button:focus-visible,
+  ui-accordion-trigger button:focus-visible,
+  ui-collapsible-trigger button:focus-visible,
+  ui-popover-trigger button:focus-visible,
+  ui-dialog-trigger button:focus-visible,
+  ui-tooltip-trigger button:focus-visible,
+  ui-hover-card-trigger button:focus-visible,
+  ui-dialog-close button:focus-visible,
+  ui-popover-close button:focus-visible,
+  ui-carousel-previous button:focus-visible,
+  ui-carousel-next button:focus-visible,
+  ui-segmented-control-item button:focus-visible,
+  ui-pagination-link button:focus-visible,
+  ui-pagination-previous button:focus-visible,
+  ui-pagination-next button:focus-visible,
+  ui-rating-item:focus-visible {
+    outline: 2px solid var(--rdf-a2ui-focus-ring, var(--rdf-focus-ring, #0369a1));
+    outline-offset: 2px;
+  }
+
   ui-popover-trigger button,
   ui-dialog-trigger button,
   ui-tooltip-trigger button,
   ui-hover-card-trigger button {
-    border: 1px solid #cbd5e1;
-    background: #f8fafc;
-    color: #0369a1;
+    border: 1px solid var(--rdf-a2ui-border, #cbd5e1);
+    background: var(--rdf-a2ui-surface-subtle, #f8fafc);
+    color: var(--rdf-a2ui-link, var(--rdf-link, #0369a1));
     border-radius: 0.4rem;
     padding: 0.25rem 0.55rem;
     font-size: 0.78rem;
@@ -40710,7 +40730,7 @@ var UI_SDK_THEME_CSS = `
     height: 40px;
     border-radius: 9999px;
     overflow: hidden;
-    background: linear-gradient(135deg, #0284c7, #6366f1);
+    background: var(--rdf-a2ui-avatar-bg, linear-gradient(135deg, #0369a1, #4338ca));
     color: #ffffff;
     font-weight: 700;
     font-size: 0.85rem;
@@ -40740,7 +40760,7 @@ var UI_SDK_THEME_CSS = `
   ui-progress-label {
     font-size: 0.76rem;
     font-weight: 600;
-    color: #475569;
+    color: var(--rdf-a2ui-muted, var(--rdf-muted, #475569));
     display: flex;
     justify-content: space-between;
   }
@@ -40750,7 +40770,7 @@ var UI_SDK_THEME_CSS = `
     width: 100%;
     height: 8px;
     border-radius: 9999px;
-    background: #e2e8f0;
+    background: var(--rdf-a2ui-border, #cbd5e1);
     overflow: hidden;
   }
   ui-meter-indicator,
@@ -40758,7 +40778,7 @@ var UI_SDK_THEME_CSS = `
     display: block;
     height: 100%;
     border-radius: 9999px;
-    background: linear-gradient(90deg, #0284c7, #14b8a6);
+    background: linear-gradient(90deg, #0369a1, #0f766e);
     width: var(--ui-meter-percent, var(--ui-progress-percent, 60%));
   }
 
@@ -40770,11 +40790,11 @@ var UI_SDK_THEME_CSS = `
   ui-rating-item {
     cursor: pointer;
     font-size: 1rem;
-    color: #cbd5e1;
+    color: var(--rdf-a2ui-rating-empty, var(--rdf-rating-empty, #64748b));
   }
   ui-rating-item[data-filled],
   ui-rating-item[aria-checked="true"] {
-    color: #f59e0b;
+    color: var(--rdf-a2ui-rating-filled, var(--rdf-rating-filled, #b45309));
   }
 
   ui-timeline {
@@ -40801,19 +40821,19 @@ var UI_SDK_THEME_CSS = `
     display: block;
     font-family: ui-monospace, monospace;
     font-size: 0.72rem;
-    color: #0369a1;
+    color: var(--rdf-a2ui-accent, var(--rdf-accent, #0369a1));
     font-weight: 600;
   }
   ui-timeline-title {
     display: block;
     font-size: 0.85rem;
     font-weight: 600;
-    color: #0f172a;
+    color: var(--rdf-a2ui-fg, var(--rdf-fg, #0f172a));
   }
   ui-timeline-description {
     display: block;
     font-size: 0.78rem;
-    color: #475569;
+    color: var(--rdf-a2ui-muted, var(--rdf-muted, #475569));
   }
 
   ui-carousel {
@@ -42278,17 +42298,20 @@ var isValidAttribute = purify.isValidAttribute.bind(purify);
 var version = purify.version;
 var removed = purify.removed;
 
-// src/rdf-webcomponents/components/lens-display.ts
-function shouldShowLensDisplayEmptyState(data, loading2, error, configError) {
-  const isEmpty = !data || Array.isArray(data) && data.length === 0;
-  return isEmpty && !loading2 && !error && !configError;
-}
-void registerUiSdkComponents();
-var ALLOWED_TEMPLATE_PROTOCOLS = /* @__PURE__ */ new Set(["http:", "https:", "blob:"]);
-var TEMPLATE_SANITIZE_CONFIG = {
-  ADD_TAGS: ["style"],
+// src/rdf-webcomponents/components/html-sanitizer.ts
+var FORBIDDEN_TAGS = [
+  "script",
+  "iframe",
+  "object",
+  "embed",
+  "applet",
+  "base",
+  "meta",
+  "link"
+];
+var BASE_SANITIZE_CONFIG = {
   ADD_ATTR: ["target"],
-  FORBID_TAGS: ["script", "iframe", "object", "embed"],
+  FORBID_ATTR: ["srcdoc"],
   FORCE_BODY: true,
   CUSTOM_ELEMENT_HANDLING: {
     tagNameCheck: /^ui-[a-z0-9-]+$/,
@@ -42296,8 +42319,36 @@ var TEMPLATE_SANITIZE_CONFIG = {
     allowCustomizedBuiltInElements: false
   }
 };
+var SANITIZE_CONFIG_WITH_STYLE = {
+  ...BASE_SANITIZE_CONFIG,
+  ADD_TAGS: ["style"],
+  FORBID_TAGS: FORBIDDEN_TAGS
+};
+var SANITIZE_CONFIG_WITHOUT_STYLE = {
+  ...BASE_SANITIZE_CONFIG,
+  ADD_TAGS: [],
+  FORBID_TAGS: [...FORBIDDEN_TAGS, "style"]
+};
+function sanitizeRenderedHtml(html2, options) {
+  if (!html2) {
+    return "";
+  }
+  const allowStyleTag = options?.allowStyleTag ?? true;
+  return browser_default.sanitize(
+    html2,
+    allowStyleTag ? SANITIZE_CONFIG_WITH_STYLE : SANITIZE_CONFIG_WITHOUT_STYLE
+  );
+}
+
+// src/rdf-webcomponents/components/lens-display.ts
+function shouldShowLensDisplayEmptyState(data, loading2, error, configError) {
+  const isEmpty = !data || Array.isArray(data) && data.length === 0;
+  return isEmpty && !loading2 && !error && !configError;
+}
+void registerUiSdkComponents();
+var ALLOWED_TEMPLATE_PROTOCOLS = /* @__PURE__ */ new Set(["http:", "https:", "blob:"]);
 function sanitizeTemplateHtml(renderedHtml) {
-  return browser_default.sanitize(renderedHtml, TEMPLATE_SANITIZE_CONFIG);
+  return sanitizeRenderedHtml(renderedHtml);
 }
 function validateTemplateUrl(rawUrl) {
   const trimmed = rawUrl.trim();
@@ -42363,7 +42414,7 @@ var TemplateEngine = class {
   render(template, data) {
     const items = Array.isArray(data) ? data : [data];
     const rendered2 = items.map((item) => this.renderItem(template, item)).join("");
-    return sanitizeTemplateHtml(rendered2);
+    return sanitizeRenderedHtml(rendered2);
   }
   /**
    * Renders a single item using a single-pass scanner so interpolated data
@@ -42418,7 +42469,7 @@ var TemplateEngine = class {
           const trimmedPath = rawPath.trim();
           const value = trimmedPath === "this" ? data : this.getNestedValue(data, trimmedPath);
           const rendered2 = pipes.length > 0 ? applyTemplatePipes(value, pipes.join("|")) : String(value ?? "");
-          parts.push(this.sanitizeHtml(rendered2));
+          parts.push(sanitizeRenderedHtml(rendered2));
           cursor = tripleBraceRe.lastIndex;
           continue;
         }
@@ -42641,18 +42692,6 @@ var TemplateEngine = class {
       }
     }
     return String(value);
-  }
-  /**
-   * Sanitizes HTML while preserving <ui-*> custom elements
-   */
-  sanitizeHtml(html2) {
-    return browser_default.sanitize(html2, {
-      CUSTOM_ELEMENT_HANDLING: {
-        tagNameCheck: /^ui-[a-z0-9-]+$/,
-        attributeNameCheck: /^(?!on|(?:formaction|srcdoc|dynsrc|lowsrc|ping|is)$)[a-z0-9-]+$/i,
-        allowCustomizedBuiltInElements: false
-      }
-    });
   }
   /**
    * Escapes HTML special characters
@@ -43053,6 +43092,27 @@ LensDisplay.styles = [
   i`
     :host {
       display: block;
+      --rdf-surface: var(--rdf-a2ui-surface, #ffffff);
+      --rdf-surface-subtle: var(--rdf-a2ui-surface-subtle, #f8fafc);
+      --rdf-border: var(--rdf-a2ui-border, #cbd5e1);
+      --rdf-fg: var(--rdf-a2ui-fg, #0f172a);
+      --rdf-muted: var(--rdf-a2ui-muted, #475569);
+      --rdf-link: var(--rdf-a2ui-link, #0369a1);
+      --rdf-focus-ring: var(--rdf-a2ui-focus-ring, #0369a1);
+      --rdf-error-color: var(--rdf-error-fg, #b91c1c);
+      --rdf-error-bg: var(--rdf-a2ui-error-bg, #fef2f2);
+    }
+
+    :host([theme='dark']) {
+      --rdf-surface: #0f172a;
+      --rdf-surface-subtle: #1e293b;
+      --rdf-border: #475569;
+      --rdf-fg: #f8fafc;
+      --rdf-muted: #cbd5e1;
+      --rdf-link: #38bdf8;
+      --rdf-focus-ring: #38bdf8;
+      --rdf-error-color: #fecaca;
+      --rdf-error-bg: #450a0a;
     }
     
     :host([hidden]) {
@@ -43063,7 +43123,7 @@ LensDisplay.styles = [
     .rdf-container {
       font-family: system-ui, -apple-system, sans-serif;
       line-height: 1.5;
-      color: #333;
+      color: var(--rdf-fg, #0f172a);
     }
     
     .rdf-loading {
@@ -43071,7 +43131,7 @@ LensDisplay.styles = [
       align-items: center;
       justify-content: center;
       padding: 1rem;
-      color: var(--rdf-loading-color, #666);
+      color: var(--rdf-loading-color, var(--rdf-muted, #475569));
     }
     
     .rdf-error {
@@ -43080,31 +43140,32 @@ LensDisplay.styles = [
       align-items: center;
       justify-content: center;
       padding: 1rem;
-      color: var(--rdf-error-color, #c00);
-      background: var(--rdf-error-bg, #fee);
+      color: var(--rdf-error-color, #b91c1c);
+      background: var(--rdf-error-bg, #fef2f2);
       border-radius: 4px;
     }
     
     .rdf-empty {
       text-align: center;
       padding: 2rem;
-      color: #999;
+      color: var(--rdf-muted, #475569);
     }
     
     /* Card styles */
     .rdf-card {
-      border: 1px solid #e0e0e0;
+      border: 1px solid var(--rdf-border, #cbd5e1);
       border-radius: 8px;
       padding: 1rem;
       margin-bottom: 1rem;
-      background: #fff;
+      background: var(--rdf-surface, #ffffff);
+      color: var(--rdf-fg, #0f172a);
       box-shadow: 0 2px 4px rgba(0,0,0,0.1);
     }
     
     .rdf-card-title {
       margin: 0 0 1rem;
       font-size: 1.25rem;
-      color: #333;
+      color: var(--rdf-fg, #0f172a);
     }
     
     .rdf-card-content {
@@ -43135,11 +43196,11 @@ LensDisplay.styles = [
     
     .rdf-list-item {
       padding: 0.75rem;
-      border-bottom: 1px solid #eee;
+      border-bottom: 1px solid var(--rdf-border, #e2e8f0);
     }
     
     .rdf-list-item:hover {
-      background: #f5f5f5;
+      background: var(--rdf-surface-subtle, #f8fafc);
     }
     
     /* Table styles */
@@ -43152,11 +43213,12 @@ LensDisplay.styles = [
     .rdf-table td {
       padding: 0.75rem;
       text-align: left;
-      border-bottom: 1px solid #eee;
+      border-bottom: 1px solid var(--rdf-border, #e2e8f0);
     }
     
     .rdf-table th {
-      background: #f5f5f5;
+      background: var(--rdf-surface-subtle, #f8fafc);
+      color: var(--rdf-fg, #0f172a);
       font-weight: 500;
     }
     

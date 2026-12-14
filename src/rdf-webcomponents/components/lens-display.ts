@@ -41,7 +41,7 @@ import { applyTemplatePipes, evaluateIfCondition } from './template-pipes';
 import { registerUiSdkComponents } from './ui-sdk-runtime';
 import { UI_SDK_THEME_CSS } from './ui-sdk-theme';
 import { LiveRegionController } from '../core/a11y/live-region-controller';
-import DOMPurify from 'isomorphic-dompurify';
+import { sanitizeRenderedHtml } from './html-sanitizer';
 
 /**
  * Determines whether `<lens-display>` should show its empty state slot.
@@ -68,28 +68,10 @@ void registerUiSdkComponents();
 const ALLOWED_TEMPLATE_PROTOCOLS = new Set(['http:', 'https:', 'blob:']);
 
 /**
- * Shared DOMPurify configuration for sanitizing rendered template HTML.
- * Preserves Shadow-DOM-scoped <style> blocks and <ui-*> custom elements while
- * stripping active content (<script>, <iframe>, <object>, <embed>, on* handlers,
- * and unsafe URI schemes).
- */
-const TEMPLATE_SANITIZE_CONFIG = {
-  ADD_TAGS: ['style'],
-  ADD_ATTR: ['target'],
-  FORBID_TAGS: ['script', 'iframe', 'object', 'embed'],
-  FORCE_BODY: true,
-  CUSTOM_ELEMENT_HANDLING: {
-    tagNameCheck: /^ui-[a-z0-9-]+$/,
-    attributeNameCheck: /^(?!on|(?:formaction|srcdoc|dynsrc|lowsrc|ping|is)$)[a-z0-9-]+$/i,
-    allowCustomizedBuiltInElements: false,
-  },
-};
-
-/**
  * Sanitizes rendered template HTML using the shared DOMPurify configuration.
  */
 export function sanitizeTemplateHtml(renderedHtml: string): string {
-  return DOMPurify.sanitize(renderedHtml, TEMPLATE_SANITIZE_CONFIG);
+  return sanitizeRenderedHtml(renderedHtml);
 }
 
 /**
@@ -191,9 +173,8 @@ export class TemplateEngine {
    */
   render(template: string, data: unknown | unknown[]): string {
     const items = Array.isArray(data) ? data : [data];
-
     const rendered = items.map(item => this.renderItem(template, item)).join('');
-    return sanitizeTemplateHtml(rendered);
+    return sanitizeRenderedHtml(rendered);
   }
 
   /**
@@ -259,7 +240,7 @@ export class TemplateEngine {
           const value = trimmedPath === 'this' ? data : this.getNestedValue(data, trimmedPath);
           const rendered =
             pipes.length > 0 ? applyTemplatePipes(value, pipes.join('|')) : String(value ?? '');
-          parts.push(this.sanitizeHtml(rendered));
+          parts.push(sanitizeRenderedHtml(rendered));
           cursor = tripleBraceRe.lastIndex;
           continue;
         }
@@ -533,19 +514,6 @@ export class TemplateEngine {
   }
 
   /**
-   * Sanitizes HTML while preserving <ui-*> custom elements
-   */
-  private sanitizeHtml(html: string): string {
-    return DOMPurify.sanitize(html, {
-      CUSTOM_ELEMENT_HANDLING: {
-        tagNameCheck: /^ui-[a-z0-9-]+$/,
-        attributeNameCheck: /^(?!on|(?:formaction|srcdoc|dynsrc|lowsrc|ping|is)$)[a-z0-9-]+$/i,
-        allowCustomizedBuiltInElements: false,
-      },
-    });
-  }
-
-  /**
    * Escapes HTML special characters
    */
   private escapeHtml(str: string): string {
@@ -608,6 +576,27 @@ export class LensDisplay extends LitElement implements LensDisplayProps {
     css`
     :host {
       display: block;
+      --rdf-surface: var(--rdf-a2ui-surface, #ffffff);
+      --rdf-surface-subtle: var(--rdf-a2ui-surface-subtle, #f8fafc);
+      --rdf-border: var(--rdf-a2ui-border, #cbd5e1);
+      --rdf-fg: var(--rdf-a2ui-fg, #0f172a);
+      --rdf-muted: var(--rdf-a2ui-muted, #475569);
+      --rdf-link: var(--rdf-a2ui-link, #0369a1);
+      --rdf-focus-ring: var(--rdf-a2ui-focus-ring, #0369a1);
+      --rdf-error-color: var(--rdf-error-fg, #b91c1c);
+      --rdf-error-bg: var(--rdf-a2ui-error-bg, #fef2f2);
+    }
+
+    :host([theme='dark']) {
+      --rdf-surface: #0f172a;
+      --rdf-surface-subtle: #1e293b;
+      --rdf-border: #475569;
+      --rdf-fg: #f8fafc;
+      --rdf-muted: #cbd5e1;
+      --rdf-link: #38bdf8;
+      --rdf-focus-ring: #38bdf8;
+      --rdf-error-color: #fecaca;
+      --rdf-error-bg: #450a0a;
     }
     
     :host([hidden]) {
@@ -618,7 +607,7 @@ export class LensDisplay extends LitElement implements LensDisplayProps {
     .rdf-container {
       font-family: system-ui, -apple-system, sans-serif;
       line-height: 1.5;
-      color: #333;
+      color: var(--rdf-fg, #0f172a);
     }
     
     .rdf-loading {
@@ -626,7 +615,7 @@ export class LensDisplay extends LitElement implements LensDisplayProps {
       align-items: center;
       justify-content: center;
       padding: 1rem;
-      color: var(--rdf-loading-color, #666);
+      color: var(--rdf-loading-color, var(--rdf-muted, #475569));
     }
     
     .rdf-error {
@@ -635,31 +624,32 @@ export class LensDisplay extends LitElement implements LensDisplayProps {
       align-items: center;
       justify-content: center;
       padding: 1rem;
-      color: var(--rdf-error-color, #c00);
-      background: var(--rdf-error-bg, #fee);
+      color: var(--rdf-error-color, #b91c1c);
+      background: var(--rdf-error-bg, #fef2f2);
       border-radius: 4px;
     }
     
     .rdf-empty {
       text-align: center;
       padding: 2rem;
-      color: #999;
+      color: var(--rdf-muted, #475569);
     }
     
     /* Card styles */
     .rdf-card {
-      border: 1px solid #e0e0e0;
+      border: 1px solid var(--rdf-border, #cbd5e1);
       border-radius: 8px;
       padding: 1rem;
       margin-bottom: 1rem;
-      background: #fff;
+      background: var(--rdf-surface, #ffffff);
+      color: var(--rdf-fg, #0f172a);
       box-shadow: 0 2px 4px rgba(0,0,0,0.1);
     }
     
     .rdf-card-title {
       margin: 0 0 1rem;
       font-size: 1.25rem;
-      color: #333;
+      color: var(--rdf-fg, #0f172a);
     }
     
     .rdf-card-content {
@@ -690,11 +680,11 @@ export class LensDisplay extends LitElement implements LensDisplayProps {
     
     .rdf-list-item {
       padding: 0.75rem;
-      border-bottom: 1px solid #eee;
+      border-bottom: 1px solid var(--rdf-border, #e2e8f0);
     }
     
     .rdf-list-item:hover {
-      background: #f5f5f5;
+      background: var(--rdf-surface-subtle, #f8fafc);
     }
     
     /* Table styles */
@@ -707,11 +697,12 @@ export class LensDisplay extends LitElement implements LensDisplayProps {
     .rdf-table td {
       padding: 0.75rem;
       text-align: left;
-      border-bottom: 1px solid #eee;
+      border-bottom: 1px solid var(--rdf-border, #e2e8f0);
     }
     
     .rdf-table th {
-      background: #f5f5f5;
+      background: var(--rdf-surface-subtle, #f8fafc);
+      color: var(--rdf-fg, #0f172a);
       font-weight: 500;
     }
     
